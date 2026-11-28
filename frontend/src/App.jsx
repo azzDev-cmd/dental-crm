@@ -968,6 +968,23 @@ export default function App() {
       }
     } catch (err) {
       console.error("Bemor ma'lumotlarini yuklashda xatolik:", err);
+      try {
+        const fallbackResponse = await dentalApi.getPatientAppointments(patient.id, { retries: 0 });
+        const fallbackAppointments = Array.isArray(fallbackResponse.data)
+          ? fallbackResponse.data
+          : fallbackResponse.data?.results;
+        if (Array.isArray(fallbackAppointments) && requestId === patientDetailsRequestId.current) {
+          setPatientDetails((current) => ({
+            ...(current || initialCardData),
+            appointments: fallbackAppointments,
+          }));
+          setPatientDetailsError('');
+          setPatientDetailsErrorDetail('');
+          return;
+        }
+      } catch (fallbackErr) {
+        console.warn("Bemor qabullarini fallback orqali yuklab bo'lmadi:", fallbackErr);
+      }
       if (requestId === patientDetailsRequestId.current) {
         const status = err.response?.status;
         setPatientDetailsError(
@@ -1975,6 +1992,11 @@ export default function App() {
                       </button>
                     </div>
                   )}
+                  {!patientDetailsLoading && !patientDetailsError && (!patientDetails.appointments || patientDetails.appointments.length === 0) && (
+                    <div className="glass-card rounded-2xl border-dashed p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {t('noAppointmentsFound')}
+                    </div>
+                  )}
                   {patientDetails.appointments?.map((appointment) => (
                     <article
                       key={appointment.id}
@@ -1987,8 +2009,23 @@ export default function App() {
                           <p className="text-sm font-semibold text-slate-800">
                             {formatDateTime(appointment.appointment_time)}
                           </p>
+                          {appointment.treatments?.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {appointment.treatments.map((treatment) => (
+                                <span
+                                  key={treatment.id}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/80 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300"
+                                >
+                                  <span aria-hidden="true">🦷</span>
+                                  <span>{treatment.procedure_name}</span>
+                                  <span aria-hidden="true">•</span>
+                                  <span>{formatMoney(treatment.price)}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           {appointment.complaint_or_note && (
-                            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">
+                            <p className="mt-1.5 whitespace-pre-wrap text-xs text-slate-500">
                               {appointment.complaint_or_note}
                             </p>
                           )}

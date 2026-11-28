@@ -359,8 +359,8 @@ export const dentalApi = {
     }
   },
   getPatient: async (id, config = {}) => {
-    const detailTimeout = config.timeout ?? 15000;
-    const detailMaxDuration = config.maxDurationMs ?? 15000;
+    const detailTimeout = config.timeout ?? 12000;
+    const detailMaxDuration = config.maxDurationMs ?? 28000;
     try {
       const response = await withRetry(
         (attemptSignal) => api.get(
@@ -368,8 +368,8 @@ export const dentalApi = {
           noCacheParams({}, { timeout: detailTimeout, ...config }, attemptSignal)
         ),
         {
-          retries: config.retries ?? 0,
-          delayMs: config.retryDelayMs,
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs ?? 2000,
           maxDurationMs: detailMaxDuration,
           signal: config.signal,
         }
@@ -389,6 +389,19 @@ export const dentalApi = {
     }
   },
   getPatientDetail: (id, config = {}) => dentalApi.getPatient(id, config),
+  getPatientAppointments: (patientId, config = {}) =>
+    withRetry(
+      (attemptSignal) => api.get(
+        '/appointments/',
+        noCacheParams({ patient: patientId }, { timeout: config.timeout ?? 12000, ...config }, attemptSignal)
+      ),
+      {
+        retries: config.retries ?? 1,
+        delayMs: config.retryDelayMs ?? 2000,
+        maxDurationMs: config.maxDurationMs ?? 28000,
+        signal: config.signal,
+      }
+    ),
   createPatient: (data) => api.post('/patients/', {
     ...data,
     ...(data.phone !== undefined ? { phone: normalizeUzbekPhoneForApi(data.phone) } : {}),

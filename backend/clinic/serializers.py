@@ -163,7 +163,7 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         prefetched = getattr(appointment, '_prefetched_objects_cache', {})
         if 'treatments' in prefetched:
             return _format_decimal(
-                sum((item.price for item in appointment.treatments.all()), Decimal('0.00'))
+                sum(((item.price or Decimal('0.00')) for item in appointment.treatments.all()), Decimal('0.00'))
             )
         return _format_decimal(appointment.appointment_total)
     treatment_id = serializers.IntegerField(write_only=True, required=False)
@@ -279,7 +279,7 @@ class PatientDetailSerializer(serializers.ModelSerializer):
         if 'appointments' in prefetched:
             total = sum(
                 (
-                    item.price
+                    (item.price or Decimal('0.00'))
                     for appointment in patient.appointments.all()
                     for item in appointment.treatments.all()
                     if item.status == Treatment.Status.COMPLETED
@@ -293,10 +293,11 @@ class PatientDetailSerializer(serializers.ModelSerializer):
         paid_deposits = Decimal('0.00')
         service_charges = Decimal('0.00')
         for payment in patient.payments.all():
+            amount = payment.amount_paid or Decimal('0.00')
             if payment.treatment_id is None:
-                paid_deposits += payment.amount_paid
+                paid_deposits += amount
             else:
-                service_charges += payment.amount_paid
+                service_charges += amount
         return paid_deposits, paid_deposits - service_charges
 
     def get_total_paid(self, patient):
