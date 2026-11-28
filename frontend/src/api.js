@@ -21,24 +21,92 @@ const api = axios.create({
   },
 });
 
-const noCacheParams = (params = {}, config = {}) => ({
-  ...config,
-  params: {
-    ...params,
-    _t: Date.now(),
-  },
-});
+const DEFAULT_RETRY_COUNT = 2;
+const DEFAULT_RETRY_DELAY_MS = 2500;
+
+const isCanceledError = (error, signal) =>
+  Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
+
+const shouldRetryRequest = (error, signal) => {
+  if (isCanceledError(error, signal)) return false;
+  const status = error?.response?.status;
+  if (!status) return true; // network error or timeout (ECONNABORTED)
+  return status >= 500 || status === 429;
+};
+
+const sleepWithSignal = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new axios.CanceledError('Request canceled'));
+      return;
+    }
+
+    const onAbort = () => {
+      clearTimeout(timerId);
+      reject(new axios.CanceledError('Request canceled'));
+    };
+
+    const timerId = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+export const withRetry = async (
+  requestFn,
+  { retries = DEFAULT_RETRY_COUNT, delayMs = DEFAULT_RETRY_DELAY_MS, signal } = {}
+) => {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await requestFn();
+    } catch (error) {
+      if (attempt >= retries || !shouldRetryRequest(error, signal)) {
+        throw error;
+      }
+      attempt += 1;
+      await sleepWithSignal(delayMs, signal);
+    }
+  }
+};
+
+const noCacheParams = (params = {}, config = {}) => {
+  const { retries: _retries, retryDelayMs: _retryDelayMs, ...axiosConfig } = config;
+  return {
+    ...axiosConfig,
+    params: {
+      ...params,
+      _t: Date.now(),
+    },
+  };
+};
 
 export const dentalApi = {
   // Statistika
   getStats: (date, config = {}) =>
-    api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
+    withRetry(
+      () => api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
+      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+    ),
   
   // Bugungi va haftalik qabullar
-  getTodayAppointments: (config = {}) => api.get('/appointments/today/', noCacheParams({}, config)),
+  getTodayAppointments: (config = {}) =>
+    withRetry(
+      () => api.get('/appointments/today/', noCacheParams({}, config)),
+      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+    ),
   getAppointmentsForDate: (date, config = {}) =>
-    api.get('/appointments/', noCacheParams({ date }, config)),
-  getWeekAppointments: (config = {}) => api.get('/appointments/this_week/', noCacheParams({}, config)),
+    withRetry(
+      () => api.get('/appointments/', noCacheParams({ date }, config)),
+      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+    ),
+  getWeekAppointments: (config = {}) =>
+    withRetry(
+      () => api.get('/appointments/this_week/', noCacheParams({}, config)),
+      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+    ),
   
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
   updateAppointmentStatus: (id, status) => api.patch(`/appointments/${id}/status/`, { status }),
@@ -57,9 +125,12 @@ export const dentalApi = {
   // Bemorlar
   getPatients: (search = '', config = {}) => {
     const normalizedSearch = normalizePatientSearchParam(search);
-    return api.get(
-      '/patients/',
-      noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
+    return withRetry(
+      () => api.get(
+        '/patients/',
+        noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
+      ),
+      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
     );
   },
   getPatient: (id) => api.get(`/patients/${id}/`, noCacheParams()),

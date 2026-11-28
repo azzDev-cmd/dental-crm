@@ -39,6 +39,18 @@ const formatDate = (dateString) => {
   const [year, month, day] = dateString.split('-');
   return `${day}.${month}.${year}`;
 };
+const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
+const getInitialCachedPatients = () => {
+  try {
+    const raw = window.localStorage.getItem(PATIENTS_CACHE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn('Could not read cached patients:', error);
+    return [];
+  }
+};
 const DOCTOR_PROFILE_STORAGE_KEY = 'doctor_profile';
 const DEFAULT_DOCTOR_PROFILE = {
   name: 'Dr. Azizbek',
@@ -321,8 +333,8 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [dashboardLoadError, setDashboardLoadError] = useState('');
   const [selectedDate, setSelectedDate] = useState(getLocalDateString);
-  const [patients, setPatients] = useState([]);
-  const [cachedPatients, setCachedPatients] = useState([]);
+  const [cachedPatients, setCachedPatients] = useState(getInitialCachedPatients);
+  const [patients, setPatients] = useState(getInitialCachedPatients);
   const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsLoadError, setPatientsLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -343,6 +355,13 @@ export default function App() {
   const patientRequestId = useRef(0);
   const patientSearchRequestId = useRef(0);
   const dashboardRequestId = useRef(0);
+  const visibilityStateRef = useRef({
+    activeTab: 'today',
+    patientsCount: 0,
+    patientsLoadError: '',
+    todayCount: 0,
+    dashboardLoadError: '',
+  });
   const datePickerRef = useRef(null);
   const lastObservedDate = useRef(getLocalDateString());
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -440,7 +459,7 @@ export default function App() {
     }
   }, [selectedDate, t]);
 
-  const fetchPatients = useCallback(async (query = '', { silent = false, signal } = {}) => {
+  const fetchPatients = useCallback(async (query = '', { silent = false, signal, retries } = {}) => {
     const requestId = silent
       ? ++patientSearchRequestId.current
       : ++patientRequestId.current;
@@ -451,7 +470,11 @@ export default function App() {
     }
 
     try {
-      const res = await dentalApi.getPatients(query, signal ? { signal } : {});
+      const requestConfig = {
+        ...(signal ? { signal } : {}),
+        ...(retries !== undefined ? { retries } : {}),
+      };
+      const res = await dentalApi.getPatients(query, requestConfig);
       const data = Array.isArray(res.data) ? res.data : res.data?.results;
       if (!Array.isArray(data)) {
         throw new Error('Patients API returned an unexpected response.');
@@ -464,6 +487,11 @@ export default function App() {
         setPatientsLoadError('');
         if (!String(query ?? '').trim()) {
           setCachedPatients(data);
+          try {
+            window.localStorage.setItem(PATIENTS_CACHE_STORAGE_KEY, JSON.stringify(data));
+          } catch (storageError) {
+            console.warn('Could not cache patients to localStorage:', storageError);
+          }
         }
       }
       return true;
@@ -485,6 +513,16 @@ export default function App() {
       }
     }
   }, [t]);
+
+  useEffect(() => {
+    visibilityStateRef.current = {
+      activeTab,
+      patientsCount: cachedPatients.length || patients.length,
+      patientsLoadError,
+      todayCount: todayData.results?.length || 0,
+      dashboardLoadError,
+    };
+  }, [activeTab, cachedPatients.length, patients.length, patientsLoadError, todayData.results, dashboardLoadError]);
 
   useEffect(() => {
     fetchDashboardData(selectedDate);
@@ -515,10 +553,18 @@ export default function App() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        if (!handleDateRollover()) {
-          fetchDashboardData(selectedDate);
-        }
+      if (document.visibilityState !== 'visible') return;
+
+      const snapshot = visibilityStateRef.current;
+      const rolledOver = handleDateRollover();
+      if (!rolledOver && (snapshot.activeTab === 'today' || snapshot.todayCount === 0 || snapshot.dashboardLoadError)) {
+        fetchDashboardData(selectedDate);
+      }
+      if (
+        (snapshot.activeTab === 'patients' || snapshot.activeTab === 'add') &&
+        (snapshot.patientsCount === 0 || Boolean(snapshot.patientsLoadError))
+      ) {
+        fetchPatients('');
       }
     };
 
@@ -529,7 +575,7 @@ export default function App() {
       window.clearTimeout(midnightTimeout);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [selectedDate, fetchDashboardData]);
+  }, [selectedDate, fetchDashboardData, fetchPatients]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -563,7 +609,7 @@ export default function App() {
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => {
-      fetchPatients(trimmed, { silent: true, signal: controller.signal });
+      fetchPatients(trimmed, { silent: true, signal: controller.signal, retries: 1 });
     }, 250);
 
     return () => {
@@ -1124,7 +1170,7 @@ export default function App() {
               aria-label={t('refreshData')}
               className="rounded-2xl border border-slate-200 bg-slate-100/90 p-2 text-slate-700 shadow-xs backdrop-blur-md transition-colors hover:bg-slate-200/90 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700/90"
             >
-              <RefreshCw className={`h-5 w-5 ${isRefreshing || loading ? 'animate-spin text-sky-600' : ''}`} />
+              <RefreshCw className={`h-5 w-5 ${isRefreshing || loading || patientsLoading ? 'animate-spin text-sky-600' : ''}`} />
             </button>
           </div>
         </div>
@@ -1149,7 +1195,7 @@ export default function App() {
               type="button"
               onClick={() => activeTab === 'today'
                 ? fetchDashboardData(selectedDate)
-                : fetchPatients(searchQuery)}
+                : fetchPatients(activeTab === 'add' ? '' : searchQuery)}
               disabled={activeTab === 'today' ? loading : patientsLoading}
               className="shrink-0 font-semibold underline disabled:opacity-60"
             >
