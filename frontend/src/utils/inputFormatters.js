@@ -265,3 +265,56 @@ export const normalizeDateForApi = (rawValue = '', options = {}) => {
 
   return parseDisplayDateToIso(text, options);
 };
+
+/**
+ * Strips spaces, '+', and common phone punctuation for flexible phone matching.
+ */
+export const normalizePhoneSearchText = (rawValue = '') =>
+  String(rawValue ?? '').trim().replace(/[\s+()-]/g, '').toLowerCase();
+
+/**
+ * Normalizes a patient search query before sending it to the backend API
+ * (collapses formatted phone queries like "+998 94 466 86 00" to "998944668600").
+ */
+export const normalizePatientSearchParam = (query = '') => {
+  const trimmed = String(query ?? '').trim();
+  if (!trimmed) return '';
+
+  const isPhoneLike = /\d/.test(trimmed) && /^[+\d\s()-]+$/.test(trimmed);
+  if (isPhoneLike) {
+    return trimmed.replace(/[\s+()-]/g, '');
+  }
+  return trimmed;
+};
+
+/**
+ * Filters a patient list synchronously by first_name, last_name, full_name, and phone
+ * (case-insensitive, plus space/plus-insensitive phone comparison).
+ */
+export const filterPatients = (patients = [], query = '') => {
+  if (!Array.isArray(patients)) return [];
+
+  const trimmed = String(query ?? '').trim().toLowerCase();
+  if (!trimmed) return patients;
+
+  const normalizedPhoneQuery = normalizePhoneSearchText(trimmed);
+
+  return patients.filter((patient) => {
+    if (!patient) return false;
+    const firstName = String(patient.first_name ?? '').toLowerCase();
+    const lastName = String(patient.last_name ?? '').toLowerCase();
+    const fullName = String(
+      patient.full_name ?? `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim()
+    ).toLowerCase();
+    const rawPhone = String(patient.phone ?? '').toLowerCase();
+    const normalizedPhone = normalizePhoneSearchText(rawPhone);
+
+    return (
+      firstName.includes(trimmed) ||
+      lastName.includes(trimmed) ||
+      fullName.includes(trimmed) ||
+      rawPhone.includes(trimmed) ||
+      (normalizedPhoneQuery.length > 0 && normalizedPhone.includes(normalizedPhoneQuery))
+    );
+  });
+};

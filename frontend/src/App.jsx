@@ -11,6 +11,7 @@ import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
 import {
+  filterPatients,
   formatUzbekPhoneDisplay,
   isoToDisplayDate,
   isValidUzbekPhone,
@@ -318,6 +319,7 @@ export default function App() {
   const [dashboardLoadError, setDashboardLoadError] = useState('');
   const [selectedDate, setSelectedDate] = useState(getLocalDateString);
   const [patients, setPatients] = useState([]);
+  const [cachedPatients, setCachedPatients] = useState([]);
   const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsLoadError, setPatientsLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -467,6 +469,9 @@ export default function App() {
       }
       if (requestId === patientRequestId.current) {
         setPatients(data);
+        if (!String(query ?? '').trim()) {
+          setCachedPatients(data);
+        }
       }
       return true;
     } catch (err) {
@@ -504,9 +509,19 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (activeTab === 'patients' || activeTab === 'add') {
-      fetchPatients(searchQuery);
+    if (activeTab !== 'patients' && activeTab !== 'add') return;
+
+    const queryToFetch = activeTab === 'add' ? '' : searchQuery;
+    if (!queryToFetch.trim()) {
+      fetchPatients('');
+      return;
     }
+
+    const timeoutId = window.setTimeout(() => {
+      fetchPatients(queryToFetch);
+    }, 200);
+
+    return () => window.clearTimeout(timeoutId);
   }, [activeTab, searchQuery]);
 
   const persistDoctorProfile = (nextProfile) => {
@@ -954,6 +969,12 @@ export default function App() {
     setPaymentTarget(null);
   };
 
+  const patientSearchSource = searchQuery.trim()
+    ? Array.from(
+        new Map([...cachedPatients, ...patients].map((item) => [item.id, item])).values()
+      )
+    : patients;
+  const filteredPatients = filterPatients(patientSearchSource, searchQuery);
   const patientTreatments = patientDetails?.appointments?.flatMap((appointment) =>
     (appointment.treatments || []).map((treatment) => ({
       ...treatment,
@@ -1040,8 +1061,18 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchPatients')}
-                className="patients-search w-full rounded-2xl border border-white/60 bg-white/50 px-3.5 py-2.5 text-sm text-slate-800 shadow-xs backdrop-blur-md placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500 dark:border-white/10 dark:bg-slate-800/50 dark:text-slate-100 dark:placeholder:text-slate-400"
+                className="patients-search w-full rounded-2xl border border-white/60 bg-white/50 py-2.5 pl-3.5 pr-9 text-sm text-slate-800 shadow-xs backdrop-blur-md placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500 dark:border-white/10 dark:bg-slate-800/50 dark:text-slate-100 dark:placeholder:text-slate-400"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('closeModal')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <button
               type="button"
@@ -1276,17 +1307,17 @@ export default function App() {
         {/* EKRAN 2: BEMORLAR RO'YXATI */}
         {activeTab === 'patients' && (
           <div className="patients-list space-y-2.5 pt-0">
-              {patientsLoading && patients.length === 0 ? (
+              {patientsLoading && filteredPatients.length === 0 && !searchQuery.trim() ? (
                 <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
                   <RefreshCw className="h-4 w-4 animate-spin" />
                   {t('loading')}
                 </p>
-              ) : !patientsLoading && !patientsLoadError && patients.length === 0 ? (
+              ) : !patientsLoadError && filteredPatients.length === 0 && (!patientsLoading || Boolean(searchQuery.trim())) ? (
                 <p className="py-8 text-center text-sm text-slate-500">
                   {t('noPatientsFound')}
                 </p>
               ) : null}
-              {patients.map((p) => (
+              {filteredPatients.map((p) => (
                 <button
                   type="button"
                   key={p.id}

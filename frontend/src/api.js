@@ -1,6 +1,7 @@
 import axios from 'axios';
 import {
   normalizeDateForApi,
+  normalizePatientSearchParam,
   normalizeTelegramUsernameForApi,
   normalizeUzbekPhoneForApi,
 } from './utils/inputFormatters';
@@ -50,7 +51,10 @@ export const dentalApi = {
   createAppointment: (data) => api.post('/appointments/', data),
 
   // Bemorlar
-  getPatients: (search = '') => api.get('/patients/', noCacheParams(search ? { search } : {})),
+  getPatients: (search = '') => {
+    const normalizedSearch = normalizePatientSearchParam(search);
+    return api.get('/patients/', noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}));
+  },
   getPatient: (id) => api.get(`/patients/${id}/`, noCacheParams()),
   createPatient: (data) => api.post('/patients/', {
     ...data,
