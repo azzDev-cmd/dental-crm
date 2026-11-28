@@ -163,7 +163,7 @@ const getInitialLanguage = () => {
 const formatBalance = (value, language, currency) => {
   const balance = Number(value || 0);
   const formatted = Math.abs(balance).toLocaleString(language === 'uz' ? 'uz-UZ' : language);
-  return `${balance > 0 ? '+' : balance < 0 ? '-' : ''}${formatted} ${currency}`;
+  return `${balance < 0 ? '-' : ''}${formatted} ${currency}`;
 };
 const formatDateTime = (dateString) => {
   if (!dateString) return '';
