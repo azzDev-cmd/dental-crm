@@ -103,7 +103,8 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
-const DEFAULT_PAYMENT_TIMEOUT_MS = 75000;
+const DEFAULT_MUTATION_TIMEOUT_MS = 30000;
+const DEFAULT_MUTATION_MAX_DURATION_MS = 35000;
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: DEFAULT_REQUEST_TIMEOUT_MS,
@@ -114,14 +115,15 @@ const api = axios.create({
 
 const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 2000;
+const DEFAULT_MUTATION_RETRY_DELAY_MS = 1000;
 const DEFAULT_MAX_DURATION_MS = 95000;
 
 const isCanceledError = (error, signal) =>
   Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
 
-const shouldRetryRequest = (error, signal) => {
+const shouldRetryRequest = (error, signal, retryOnTimeout = true) => {
   if (isCanceledError(error, signal)) return false;
-  if (error?.code === 'ECONNABORTED') return true;
+  if (error?.code === 'ECONNABORTED') return retryOnTimeout;
   const status = error?.response?.status;
   if (!status) return true; // network error
   return status >= 500 || status === 429;
@@ -153,6 +155,7 @@ export const withRetry = async (
     retries = DEFAULT_RETRY_COUNT,
     delayMs = DEFAULT_RETRY_DELAY_MS,
     maxDurationMs = DEFAULT_MAX_DURATION_MS,
+    retryOnTimeout = true,
     signal,
   } = {}
 ) => {
@@ -182,7 +185,7 @@ export const withRetry = async (
             'ECONNABORTED'
           );
         }
-        if (attempt >= retries || !shouldRetryRequest(error, signal)) {
+        if (attempt >= retries || !shouldRetryRequest(error, signal, retryOnTimeout)) {
           throw error;
         }
         attempt += 1;
@@ -202,6 +205,21 @@ export const withRetry = async (
     signal?.removeEventListener('abort', onExternalAbort);
   }
 };
+
+const runMutationRequest = (requestFn, config = {}) =>
+  withRetry(
+    (attemptSignal) => requestFn({
+      timeout: config.timeout ?? DEFAULT_MUTATION_TIMEOUT_MS,
+      ...(attemptSignal ? { signal: attemptSignal } : {}),
+    }),
+    {
+      retries: config.retries ?? DEFAULT_RETRY_COUNT,
+      delayMs: config.retryDelayMs ?? DEFAULT_MUTATION_RETRY_DELAY_MS,
+      maxDurationMs: config.maxDurationMs ?? DEFAULT_MUTATION_MAX_DURATION_MS,
+      retryOnTimeout: config.retryOnTimeout ?? true,
+      signal: config.signal,
+    }
+  );
 
 const noCacheParams = (params = {}, config = {}, attemptSignal) => {
   const {
@@ -311,10 +329,26 @@ export const dentalApi = {
     ),
 
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
-  updateAppointmentStatus: (id, status) => api.patch(`/appointments/${id}/status/`, { status }),
-  updateAppointment: (id, data) => api.patch(`/appointments/${id}/`, data),
-  cancelAppointment: (id) => api.post(`/appointments/${id}/cancel/`),
-  deleteAppointment: (id) => api.delete(`/appointments/${id}/`),
+  updateAppointmentStatus: (id, status, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/appointments/${id}/status/`, { status }, reqConfig),
+      config
+    ),
+  updateAppointment: (id, data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/appointments/${id}/`, data, reqConfig),
+      config
+    ),
+  cancelAppointment: (id, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post(`/appointments/${id}/cancel/`, {}, reqConfig),
+      config
+    ),
+  deleteAppointment: (id, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.delete(`/appointments/${id}/`, reqConfig),
+      config
+    ),
   sendAppointmentReminder: (id, initData) => api.post(
     `/appointments/${id}/send-reminder/`,
     {},
@@ -322,7 +356,11 @@ export const dentalApi = {
   ),
 
   // Yangi qabul yaratish
-  createAppointment: (data) => api.post('/appointments/', data),
+  createAppointment: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/appointments/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
 
   // Bemorlar
   getPatients: async (search = '', config = {}) => {
@@ -405,53 +443,38 @@ export const dentalApi = {
         signal: config.signal,
       }
     ),
-  createPatient: (data) => api.post('/patients/', {
-    ...data,
-    ...(data.phone !== undefined ? { phone: normalizeUzbekPhoneForApi(data.phone) } : {}),
-    ...(data.telegram_username !== undefined
-      ? { telegram_username: normalizeTelegramUsernameForApi(data.telegram_username) }
-      : {}),
-    ...(data.birth_date !== undefined
-      ? { birth_date: normalizeDateForApi(data.birth_date) }
-      : {}),
-  }),
+  createPatient: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/patients/', {
+        ...data,
+        ...(data.phone !== undefined ? { phone: normalizeUzbekPhoneForApi(data.phone) } : {}),
+        ...(data.telegram_username !== undefined
+          ? { telegram_username: normalizeTelegramUsernameForApi(data.telegram_username) }
+          : {}),
+        ...(data.birth_date !== undefined
+          ? { birth_date: normalizeDateForApi(data.birth_date) }
+          : {}),
+      }, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
 
   // Bemor uchun rejalashtirilgan xizmat
-  planPatientService: (data, config = {}) => api.post('/appointments/plan-service/', data, {
-    timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
-    ...config,
-  }),
+  planPatientService: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/appointments/plan-service/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
   updateTreatmentStatus: async (id, status, config = {}) => {
-    const requestConfig = {
-      retries: config.retries ?? DEFAULT_RETRY_COUNT,
-      delayMs: config.retryDelayMs ?? 1500,
-      maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
-      signal: config.signal,
-    };
     try {
-      return await withRetry(
-        (attemptSignal) => api.patch(
-          `/treatments/${id}/`,
-          { status },
-          {
-            timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
-            ...(attemptSignal ? { signal: attemptSignal } : {}),
-          }
-        ),
-        requestConfig
+      return await runMutationRequest(
+        (reqConfig) => api.patch(`/treatments/${id}/`, { status }, reqConfig),
+        config
       );
     } catch (error) {
       if (error?.response?.status === 405 && status === 'COMPLETED') {
-        return withRetry(
-          (attemptSignal) => api.post(
-            `/treatments/${id}/complete/`,
-            {},
-            {
-              timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
-              ...(attemptSignal ? { signal: attemptSignal } : {}),
-            }
-          ),
-          requestConfig
+        return runMutationRequest(
+          (reqConfig) => api.post(`/treatments/${id}/complete/`, {}, reqConfig),
+          config
         );
       }
       throw error;
@@ -459,35 +482,27 @@ export const dentalApi = {
   },
 
   // Bemor balansi va xizmat to'lovlari
-  createPayment: (data, config = {}) => api.post('/payments/', data, {
-    timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
-    ...config,
-  }),
+  createPayment: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/payments/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
   topUpBalance: (data, config = {}) =>
-    api.post(
-      '/payments/',
-      {
+    runMutationRequest(
+      (reqConfig) => api.post('/payments/', {
         ...data,
         ...(data?.amount_paid !== undefined
           ? { amount_paid: String(data.amount_paid).trim().replace(/\s+/g, '').replace(',', '.') }
           : {}),
         payment_method: data?.payment_method || 'CASH',
-      },
-      {
-        timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
-        ...config,
-      }
+      }, reqConfig),
+      { retryOnTimeout: false, ...config }
     ),
-  payTreatment: (treatmentId, config = {}) => api.post(
-    '/payments/pay-treatment/',
-    {
-      treatment_id: treatmentId,
-    },
-    {
-      timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
-      ...config,
-    }
-  ),
+  payTreatment: (treatmentId, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/payments/pay-treatment/', { treatment_id: treatmentId }, reqConfig),
+      config
+    ),
 };
 
 export default api;

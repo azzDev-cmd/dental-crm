@@ -54,6 +54,9 @@ class PatientViewSet(viewsets.ModelViewSet):
                     ),
                     distinct=True
                 )
+            ).prefetch_related(
+                'appointments__treatments',
+                'payments__treatment__appointment',
             )
         if self.action == 'retrieve':
             return queryset.prefetch_related(
@@ -214,8 +217,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             status=Treatment.Status.PLANNED
         )
 
+        appointment_prefetched = Appointment.objects.select_related('patient').prefetch_related(
+            'treatments__payments',
+            'payments',
+        ).get(pk=appointment.pk)
         return Response(
-            AppointmentDetailSerializer(appointment).data,
+            AppointmentDetailSerializer(appointment_prefetched).data,
             status=status.HTTP_201_CREATED
         )
 
@@ -405,9 +412,23 @@ class TreatmentViewSet(viewsets.ModelViewSet):
 
 def _payment_response_data(payment):
     patient = payment.patient
+    payment_totals = patient.payments.aggregate(
+        total_paid=Sum('amount_paid', filter=Q(treatment__isnull=True)),
+        service_charges=Sum(
+            'amount_paid',
+            filter=(
+                Q(treatment__isnull=False)
+                & ~Q(treatment__status=Treatment.Status.CANCELLED)
+                & ~Q(treatment__appointment__status=Appointment.Status.CANCELLED)
+            ),
+        ),
+    )
+    total_paid = Decimal(payment_totals.get('total_paid') or 0)
+    service_charges = Decimal(payment_totals.get('service_charges') or 0)
+    balance_due = total_paid - service_charges
     data = PaymentSerializer(payment).data
-    data['patient_balance_due'] = f"{Decimal(patient.balance_due or 0):.2f}"
-    data['patient_total_paid'] = f"{Decimal(patient.total_paid or 0):.2f}"
+    data['patient_balance_due'] = f"{balance_due:.2f}"
+    data['patient_total_paid'] = f"{total_paid:.2f}"
     data['patient_total_cost'] = f"{Decimal(patient.total_cost or 0):.2f}"
     return data
 

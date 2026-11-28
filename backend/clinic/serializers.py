@@ -128,13 +128,73 @@ class PatientSummarySerializer(serializers.ModelSerializer):
         ]
 
 
-class PatientListSerializer(serializers.ModelSerializer):
+class _PatientFinancialsMixin(serializers.ModelSerializer):
+    """Bemor moliyaviy yig'indilarini prefetch keshidan N+1 so'rovlarsiz hisoblaydi."""
+
+    def get_total_cost(self, patient):
+        prefetched = getattr(patient, '_prefetched_objects_cache', {})
+        if 'appointments' in prefetched:
+            total = sum(
+                (
+                    (item.price or Decimal('0.00'))
+                    for appointment in patient.appointments.all()
+                    if appointment.status != Appointment.Status.CANCELLED
+                    for item in appointment.treatments.all()
+                    if item.status == Treatment.Status.COMPLETED
+                ),
+                Decimal('0.00'),
+            )
+            return _format_decimal(total)
+        return _format_decimal(patient.total_cost)
+
+    def _compute_prefetched_totals(self, patient):
+        paid_deposits = Decimal('0.00')
+        service_charges = Decimal('0.00')
+        for payment in patient.payments.all():
+            amount = payment.amount_paid or Decimal('0.00')
+            if payment.treatment_id is None:
+                paid_deposits += amount
+            else:
+                treatment = getattr(payment, 'treatment', None)
+                if treatment is not None and (
+                    treatment.status == Treatment.Status.CANCELLED
+                    or (
+                        treatment.appointment is not None
+                        and treatment.appointment.status == Appointment.Status.CANCELLED
+                    )
+                ):
+                    continue
+                service_charges += amount
+        return paid_deposits, paid_deposits - service_charges
+
+    def get_total_paid(self, patient):
+        prefetched = getattr(patient, '_prefetched_objects_cache', {})
+        if 'payments' in prefetched:
+            total_paid, _ = self._compute_prefetched_totals(patient)
+            return _format_decimal(total_paid)
+        return _format_decimal(patient.total_paid)
+
+    def get_balance_due(self, patient):
+        prefetched = getattr(patient, '_prefetched_objects_cache', {})
+        if 'payments' in prefetched:
+            _, balance_due = self._compute_prefetched_totals(patient)
+            return _format_decimal(balance_due)
+        return _format_decimal(patient.balance_due)
+
+
+class PatientListSerializer(_PatientFinancialsMixin):
     """Bemorlar umumiy ro'yxati (katalog) uchun serializer"""
-    total_cost = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
-    total_paid = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
-    balance_due = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
-    appointments_count = serializers.IntegerField(source='appointments.count', read_only=True)
+    total_cost = serializers.SerializerMethodField()
+    total_paid = serializers.SerializerMethodField()
+    balance_due = serializers.SerializerMethodField()
+    appointments_count = serializers.SerializerMethodField()
     unpaid_services_count = serializers.IntegerField(read_only=True)
+
+    def get_appointments_count(self, patient):
+        prefetched = getattr(patient, '_prefetched_objects_cache', {})
+        if 'appointments' in prefetched:
+            return len(patient.appointments.all())
+        return patient.appointments.count()
 
     class Meta:
         model = Patient
@@ -164,14 +224,28 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     """Kalendar va kunlik qabullar ro'yxati uchun serializer"""
     patient = PatientSummarySerializer(read_only=True)
     patient_id = serializers.PrimaryKeyRelatedField(
-        queryset=Patient.objects.all(),
+        queryset=Patient.objects.only('id'),
         source='patient',
         write_only=True
     )
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    appointment_total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
-    treatments_count = serializers.IntegerField(source='treatments.count', read_only=True)
+    appointment_total = serializers.SerializerMethodField()
+    treatments_count = serializers.SerializerMethodField()
     treatments = TreatmentSerializer(many=True, read_only=True)
+
+    def get_appointment_total(self, appointment):
+        prefetched = getattr(appointment, '_prefetched_objects_cache', {})
+        if 'treatments' in prefetched:
+            return _format_decimal(
+                sum(((item.price or Decimal('0.00')) for item in appointment.treatments.all()), Decimal('0.00'))
+            )
+        return _format_decimal(appointment.appointment_total)
+
+    def get_treatments_count(self, appointment):
+        prefetched = getattr(appointment, '_prefetched_objects_cache', {})
+        if 'treatments' in prefetched:
+            return len(appointment.treatments.all())
+        return appointment.treatments.count()
 
     class Meta:
         model = Appointment
@@ -312,7 +386,7 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         return appointment
 
 
-class PatientDetailSerializer(serializers.ModelSerializer):
+class PatientDetailSerializer(_PatientFinancialsMixin):
     """Bemorning to‘liq kartasi: uning barcha tashriflari va to‘lovlari bilan"""
     total_cost = serializers.SerializerMethodField()
     total_paid = serializers.SerializerMethodField()
@@ -324,56 +398,6 @@ class PatientDetailSerializer(serializers.ModelSerializer):
 
     def get_telegram_linked(self, patient):
         return patient.telegram_chat_id is not None
-
-    def get_total_cost(self, patient):
-        prefetched = getattr(patient, '_prefetched_objects_cache', {})
-        if 'appointments' in prefetched:
-            total = sum(
-                (
-                    (item.price or Decimal('0.00'))
-                    for appointment in patient.appointments.all()
-                    if appointment.status != Appointment.Status.CANCELLED
-                    for item in appointment.treatments.all()
-                    if item.status == Treatment.Status.COMPLETED
-                ),
-                Decimal('0.00'),
-            )
-            return _format_decimal(total)
-        return _format_decimal(patient.total_cost)
-
-    def _compute_prefetched_totals(self, patient):
-        paid_deposits = Decimal('0.00')
-        service_charges = Decimal('0.00')
-        for payment in patient.payments.all():
-            amount = payment.amount_paid or Decimal('0.00')
-            if payment.treatment_id is None:
-                paid_deposits += amount
-            else:
-                treatment = getattr(payment, 'treatment', None)
-                if treatment is not None and (
-                    treatment.status == Treatment.Status.CANCELLED
-                    or (
-                        treatment.appointment is not None
-                        and treatment.appointment.status == Appointment.Status.CANCELLED
-                    )
-                ):
-                    continue
-                service_charges += amount
-        return paid_deposits, paid_deposits - service_charges
-
-    def get_total_paid(self, patient):
-        prefetched = getattr(patient, '_prefetched_objects_cache', {})
-        if 'payments' in prefetched:
-            total_paid, _ = self._compute_prefetched_totals(patient)
-            return _format_decimal(total_paid)
-        return _format_decimal(patient.total_paid)
-
-    def get_balance_due(self, patient):
-        prefetched = getattr(patient, '_prefetched_objects_cache', {})
-        if 'payments' in prefetched:
-            _, balance_due = self._compute_prefetched_totals(patient)
-            return _format_decimal(balance_due)
-        return _format_decimal(patient.balance_due)
 
     def get_unpaid_services_count(self, patient):
         annotated_count = getattr(patient, 'unpaid_services_count', None)
