@@ -167,7 +167,7 @@ function LanguageDropdown({ language, onChange, t }) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={t('chooseLanguage')}
-        className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/90 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs backdrop-blur-md transition-colors hover:bg-slate-200/90 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700/90"
+        className="flex items-center gap-1.5 rounded-2xl border border-white/80 bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-md transition-colors hover:bg-white/95 dark:border-white/10 dark:bg-slate-800/80 dark:text-slate-200 dark:ring-0 dark:hover:bg-slate-700/90"
       >
         <span aria-hidden="true">🌐</span>
         {languageCodes[language]}
@@ -239,7 +239,7 @@ function ThemeDropdown({ theme, onChange, t }) {
         aria-expanded={isOpen}
         aria-label={t('theme')}
         title={t(activeOption.label)}
-        className="cursor-pointer rounded-2xl border border-slate-200 bg-slate-100/90 p-2 text-slate-700 shadow-xs backdrop-blur-md transition-colors hover:bg-slate-200/90 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700/90"
+        className="cursor-pointer rounded-2xl border border-white/80 bg-white/80 p-2 text-slate-700 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-md transition-colors hover:bg-white/95 dark:border-white/10 dark:bg-slate-800/80 dark:text-slate-200 dark:ring-0 dark:hover:bg-slate-700/90"
       >
         <ActiveIcon className="h-4 w-4" />
       </button>
@@ -1198,7 +1198,7 @@ export default function App() {
       <header className="app-header relative z-50 shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/85"
+          className="pointer-events-none absolute inset-0 border-b border-white/80 bg-white/80 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/75 dark:ring-0"
         />
         <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -1224,7 +1224,7 @@ export default function App() {
               onClick={handleRefresh}
               disabled={isRefreshing}
               aria-label={t('refreshData')}
-              className="rounded-2xl border border-slate-200 bg-slate-100/90 p-2 text-slate-700 shadow-xs backdrop-blur-md transition-colors hover:bg-slate-200/90 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700/90"
+              className="rounded-2xl border border-white/80 bg-white/80 p-2 text-slate-700 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-md transition-colors hover:bg-white/95 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-slate-800/80 dark:text-slate-200 dark:ring-0 dark:hover:bg-slate-700/90"
             >
               <RefreshCw className={`h-5 w-5 ${isRefreshing || loading || patientsLoading ? 'animate-spin text-sky-600' : ''}`} />
             </button>
@@ -1272,7 +1272,7 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchPatients')}
-                className="patients-search w-full rounded-2xl border border-white/60 bg-white/50 py-2.5 pl-3.5 pr-9 text-sm text-slate-800 shadow-xs backdrop-blur-md placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500 dark:border-white/10 dark:bg-slate-800/50 dark:text-slate-100 dark:placeholder:text-slate-400"
+                className="patients-search w-full rounded-2xl border border-white/80 bg-white/80 py-2.5 pl-3.5 pr-9 text-sm text-slate-800 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-md placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-sky-500 dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-100 dark:ring-0 dark:placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
@@ -2787,7 +2787,7 @@ export default function App() {
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
       <div className="relative z-40 shrink-0 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/50 bg-white/70 px-4 py-2 shadow-xl shadow-black/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/70">
+        <nav className="app-bottom-nav mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/80 px-4 py-2 shadow-sm shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/75 dark:ring-0">
           <button 
             onClick={() => setActiveTab('today')}
             className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
