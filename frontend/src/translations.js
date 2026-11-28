@@ -9,6 +9,8 @@ export const languageNames = {
 const translations = {
   uz: {
     doctorDashboard: "Shifokor boshqaruv paneli",
+    welcomeDoctor: 'Xush kelibsiz, {name}',
+    tapToContinue: 'Davom etish uchun bosing',
     today: 'Bugun',
     newAppointment: 'Yangi qabul',
     patients: 'Bemorlar',
@@ -166,6 +168,8 @@ const translations = {
   },
   ru: {
     doctorDashboard: 'Панель врача',
+    welcomeDoctor: 'Добро пожаловать, {name}',
+    tapToContinue: 'Нажмите, чтобы продолжить',
     today: 'Сегодня',
     newAppointment: 'Новый приём',
     patients: 'Пациенты',
@@ -323,6 +327,8 @@ const translations = {
   },
   en: {
     doctorDashboard: 'Doctor dashboard',
+    welcomeDoctor: 'Welcome, {name}',
+    tapToContinue: 'Tap anywhere to continue',
     today: 'Today',
     newAppointment: 'New appointment',
     patients: 'Patients',
