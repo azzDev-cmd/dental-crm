@@ -7,6 +7,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from urllib.parse import urlencode
 
+from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -228,3 +229,58 @@ class TelegramReminderTests(APITestCase):
         self.assertEqual(self.patient.telegram_chat_id, 5678)
         self.assertEqual(self.patient.telegram_username, 'reminder_patient')
         send_message.assert_called_once()
+
+
+class DemoPatientCommandsTests(APITestCase):
+    def setUp(self):
+        self.real_patient = Patient.objects.create(
+            first_name='Haqiqiy',
+            last_name='Bemor',
+            phone='+998901112233',
+            medical_notes='Allergiya yoq',
+        )
+        self.real_appointment = Appointment.objects.create(
+            patient=self.real_patient,
+            appointment_time=timezone.now() + timedelta(days=1),
+        )
+
+    def test_seed_demo_patients_is_idempotent_and_creates_25_patients(self):
+        call_command('seed_demo_patients')
+        demo_qs = Patient.objects.filter(medical_notes__contains='[DEMO_SEED]')
+        self.assertEqual(demo_qs.count(), 25)
+        self.assertEqual(Patient.objects.count(), 26)
+
+        # Running a second time must not raise duplicate errors or add extra rows
+        call_command('seed_demo_patients')
+        self.assertEqual(demo_qs.count(), 25)
+        self.assertEqual(Patient.objects.count(), 26)
+
+    def test_clear_demo_patients_deletes_only_demo_patients_and_preserves_real_ones(self):
+        call_command('seed_demo_patients')
+        demo_patient = Patient.objects.filter(medical_notes__contains='[DEMO_SEED]').first()
+        demo_appointment = Appointment.objects.create(
+            patient=demo_patient,
+            appointment_time=timezone.now() + timedelta(days=2),
+        )
+        Treatment.objects.create(
+            appointment=demo_appointment,
+            procedure_name='Demo cleaning',
+            price=Decimal('100000.00'),
+        )
+        Payment.objects.create(
+            patient=demo_patient,
+            appointment=demo_appointment,
+            amount_paid=Decimal('100000.00'),
+        )
+
+        call_command('clear_demo_patients')
+
+        self.assertEqual(
+            Patient.objects.filter(medical_notes__contains='[DEMO_SEED]').count(),
+            0,
+        )
+        self.assertTrue(Patient.objects.filter(pk=self.real_patient.pk).exists())
+        self.assertTrue(Appointment.objects.filter(pk=self.real_appointment.pk).exists())
+        self.assertFalse(Appointment.objects.filter(pk=demo_appointment.pk).exists())
+        self.assertEqual(Payment.objects.count(), 0)
+        self.assertEqual(Treatment.objects.count(), 0)

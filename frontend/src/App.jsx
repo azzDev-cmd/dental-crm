@@ -967,8 +967,8 @@ export default function App() {
   );
 
   return (
-    <div className="app-shell flex h-dvh flex-col overflow-hidden bg-[#F2F4F7] font-sans text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
-      <header className="app-header fixed inset-x-0 top-0 z-50">
+    <div className="app-shell fixed inset-0 flex h-dvh flex-col overflow-hidden bg-[#F2F4F7] font-sans text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
+      <header className="app-header relative z-50 shrink-0">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/85"
@@ -1006,7 +1006,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className={`mx-auto min-h-0 w-full max-w-md flex-1 overflow-y-auto overscroll-y-contain px-4 pt-[calc(5rem+env(safe-area-inset-top))] pb-[calc(4rem+max(0.75rem,env(safe-area-inset-bottom))+0.75rem)] text-slate-900 dark:text-slate-100 ${
+      <main className={`mx-auto min-h-0 w-full max-w-md flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-4 text-slate-900 dark:text-slate-100 ${
         activeTab === 'add'
           ? 'flex flex-col items-center justify-center'
           : 'flex flex-col space-y-3'
@@ -2542,44 +2542,46 @@ export default function App() {
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
-      <nav className="app-bottom-nav fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/50 bg-white/70 px-4 py-2 shadow-xl shadow-black/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/70">
-        <button 
-          onClick={() => setActiveTab('today')}
-          className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
-        >
-          <Calendar className="w-5 h-5 mb-0.5" />
-          {t('today')}
-        </button>
-        <button 
-          onClick={() => setActiveTab('add')}
-          className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'add' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
-        >
-          <PlusCircle className="w-5 h-5 mb-0.5" />
-          {t('newAppointment')}
-        </button>
-        <button 
-          onClick={() => setActiveTab('patients')}
-          className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'patients' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
-        >
-          <Users className="w-5 h-5 mb-0.5" />
-          {t('patients')}
-        </button>
-        <button 
-          onClick={() => setActiveTab('profile')}
-          className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
-        >
-          {doctorProfile.avatar ? (
-            <DoctorAvatar
-              name={doctorProfile.name}
-              avatar={doctorProfile.avatar}
-              className="mb-0.5 h-5 w-5 ring-1 ring-sky-500/40"
-            />
-          ) : (
-            <UserCircle className="mb-0.5 h-5 w-5" />
-          )}
-          {t('profile')}
-        </button>
-      </nav>
+      <div className="relative z-40 shrink-0 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <nav className="app-bottom-nav mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/50 bg-white/70 px-4 py-2 shadow-xl shadow-black/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/70">
+          <button 
+            onClick={() => setActiveTab('today')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
+          >
+            <Calendar className="w-5 h-5 mb-0.5" />
+            {t('today')}
+          </button>
+          <button 
+            onClick={() => setActiveTab('add')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'add' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
+          >
+            <PlusCircle className="w-5 h-5 mb-0.5" />
+            {t('newAppointment')}
+          </button>
+          <button 
+            onClick={() => setActiveTab('patients')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'patients' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
+          >
+            <Users className="w-5 h-5 mb-0.5" />
+            {t('patients')}
+          </button>
+          <button 
+            onClick={() => setActiveTab('profile')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
+          >
+            {doctorProfile.avatar ? (
+              <DoctorAvatar
+                name={doctorProfile.name}
+                avatar={doctorProfile.avatar}
+                className="mb-0.5 h-5 w-5 ring-1 ring-sky-500/40"
+              />
+            ) : (
+              <UserCircle className="mb-0.5 h-5 w-5" />
+            )}
+            {t('profile')}
+          </button>
+        </nav>
+      </div>
     </div>
   );
 }
