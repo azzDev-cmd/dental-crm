@@ -333,11 +333,7 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             )
 
         appointment = super().update(instance, validated_data)
-        if appointment.status == Appointment.Status.CANCELLED:
-            appointment.treatments.exclude(status=Treatment.Status.CANCELLED).update(
-                status=Treatment.Status.CANCELLED
-            )
-            Payment.objects.filter(treatment__appointment=appointment).delete()
+        appointment.sync_status_effects()
         if (
             appointment.reminder_sent_at
             and (

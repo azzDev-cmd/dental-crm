@@ -579,3 +579,65 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         )
         self.assertEqual(alias_res.status_code, status.HTTP_200_OK)
         self.assertEqual(alias_res.data['status'], Treatment.Status.COMPLETED)
+
+    def test_completing_appointment_marks_all_active_treatments_completed(self):
+        extra_appt = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=timezone.now() + timedelta(hours=3),
+            complaint_or_note='Ikki xizmat',
+        )
+        t1 = Treatment.objects.create(
+            appointment=extra_appt,
+            procedure_name='Plomba',
+            price=Decimal('150000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        t2 = Treatment.objects.create(
+            appointment=extra_appt,
+            procedure_name='Tozalash',
+            price=Decimal('100000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        res = self.client.patch(
+            reverse('appointment-change-status', kwargs={'pk': extra_appt.pk}),
+            {'status': Appointment.Status.COMPLETED},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertEqual(t1.status, Treatment.Status.COMPLETED)
+        self.assertEqual(t2.status, Treatment.Status.COMPLETED)
+
+    def test_multi_treatment_appointment_completes_only_when_all_treatments_finish(self):
+        multi_appt = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=timezone.now() + timedelta(hours=4),
+        )
+        t1 = Treatment.objects.create(
+            appointment=multi_appt,
+            procedure_name='Rentgen',
+            price=Decimal('50000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        t2 = Treatment.objects.create(
+            appointment=multi_appt,
+            procedure_name='Plomba',
+            price=Decimal('200000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': t1.pk}),
+            {'status': Treatment.Status.COMPLETED},
+            format='json',
+        )
+        multi_appt.refresh_from_db()
+        self.assertEqual(multi_appt.status, Appointment.Status.PENDING)
+
+        self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': t2.pk}),
+            {'status': Treatment.Status.COMPLETED},
+            format='json',
+        )
+        multi_appt.refresh_from_db()
+        self.assertEqual(multi_appt.status, Appointment.Status.COMPLETED)

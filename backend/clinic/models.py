@@ -151,6 +151,21 @@ class Appointment(models.Model):
         total = self.treatments.aggregate(total=Sum('price'))['total']
         return total or 0
 
+    def sync_status_effects(self):
+        """Qabul holatiga mos ravishda bog'langan muolajalar va to'lovlarni sinxronlaydi."""
+        if self.status == self.Status.COMPLETED:
+            self.treatments.exclude(
+                status__in=[Treatment.Status.COMPLETED, Treatment.Status.CANCELLED]
+            ).update(
+                status=Treatment.Status.COMPLETED,
+                performed_at=timezone.now(),
+            )
+        elif self.status == self.Status.CANCELLED:
+            self.treatments.exclude(status=Treatment.Status.CANCELLED).update(
+                status=Treatment.Status.CANCELLED
+            )
+            Payment.objects.filter(treatment__appointment=self).delete()
+
     def __str__(self):
         return f"{self.patient.full_name} - {self.appointment_time.strftime('%d.%m.%Y %H:%M')} [{self.get_status_display()}]"
 
@@ -205,6 +220,24 @@ class Treatment(models.Model):
         verbose_name = "Muolaja"
         verbose_name_plural = "Muolajalar"
         ordering = ['-performed_at']
+
+    def sync_appointment_completion(self):
+        """Barcha faol muolajalar tugagan bo'lsa, tegishli qabulni COMPLETED holatiga o'tkazadi."""
+        appointment = getattr(self, 'appointment', None)
+        if (
+            appointment is not None
+            and self.status == self.Status.COMPLETED
+            and appointment.status not in (
+                Appointment.Status.COMPLETED,
+                Appointment.Status.CANCELLED,
+            )
+        ):
+            has_unfinished = appointment.treatments.exclude(
+                status__in=[self.Status.COMPLETED, self.Status.CANCELLED]
+            ).exists()
+            if not has_unfinished:
+                appointment.status = Appointment.Status.COMPLETED
+                appointment.save(update_fields=['status', 'updated_at'])
 
     def __str__(self):
         tooth_str = f" (#{self.tooth_number}-tish)" if self.tooth_number else ""

@@ -839,6 +839,27 @@ export default function App() {
   }, []);
 
   const handleStatusChange = async (id, newStatus) => {
+    const targetAppointment = (todayData.results || []).find((item) => item.id === id)
+      || (patientDetails?.appointments || []).find((item) => item.id === id);
+    const targetPatientId = targetAppointment?.patient?.id ?? selectedPatient?.id;
+
+    const applyStatusToAppointment = (appointment) => {
+      if (appointment.id !== id) return appointment;
+      return {
+        ...appointment,
+        status: newStatus,
+        treatments: (appointment.treatments || []).map((treatment) => {
+          if (newStatus === 'COMPLETED' && treatment.status !== 'CANCELLED') {
+            return { ...treatment, status: 'COMPLETED', performed_at: treatment.performed_at || new Date().toISOString() };
+          }
+          if (newStatus === 'CANCELLED' && treatment.status !== 'CANCELLED') {
+            return { ...treatment, status: 'CANCELLED', is_paid: false };
+          }
+          return treatment;
+        }),
+      };
+    };
+
     await runMutation({
       setSubmitting: (busy) => setAppointmentActionId(busy ? id : null),
       execute: () => dentalApi.updateAppointmentStatus(id, newStatus),
@@ -855,18 +876,23 @@ export default function App() {
       onSuccess: () => {
         setTodayData((current) => ({
           ...current,
-          results: (current.results || []).map((item) =>
-            item.id === id ? { ...item, status: newStatus } : item
-          ),
+          results: (current.results || []).map(applyStatusToAppointment),
         }));
+        setPatientDetails((current) => {
+          if (!current || (targetPatientId && current.id !== targetPatientId)) return current;
+          const nextDetails = {
+            ...current,
+            appointments: (current.appointments || []).map(applyStatusToAppointment),
+          };
+          saveCachedPatientDetail(nextDetails);
+          return nextDetails;
+        });
       },
       onError: (err) => {
         console.error('Qabul holatini yangilashda xatolik:', err);
         alert(formatPaymentErrorMessage(err, t('statusUpdateFailed')));
       },
-      refreshTasks: () => [
-        fetchDashboardData(selectedDate, { background: true }),
-      ],
+      refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
   };
 
@@ -930,18 +956,28 @@ export default function App() {
         console.error("Qabulni tahrirlashda xatolik:", error);
         setAppointmentEditError(formatPaymentErrorMessage(error, t('appointmentUpdateFailed')));
       },
-      refreshTasks: () => [
-        fetchDashboardData(selectedDate, { background: true }),
-        patientDetails?.id === editingPatientId
-          ? refreshPatientDetails(patientDetails.id, { background: true })
-          : Promise.resolve(true),
-      ],
+      refreshTasks: () => syncAllData({ patientId: editingPatientId }),
     });
   };
 
   const handleCancelAppointment = async (appointment) => {
     if (appointment.status === 'CANCELLED' || appointmentActionId !== null) return;
     if (!window.confirm(t('confirmCancelAppointment'))) return;
+
+    const targetPatientId = appointment.patient?.id ?? selectedPatient?.id;
+    const cancelAppointmentAndTreatments = (item) => (
+      item.id === appointment.id
+        ? {
+            ...item,
+            status: 'CANCELLED',
+            treatments: (item.treatments || []).map((treatment) => ({
+              ...treatment,
+              status: 'CANCELLED',
+              is_paid: false,
+            })),
+          }
+        : item
+    );
 
     await runMutation({
       setSubmitting: (busy) => setAppointmentActionId(busy ? appointment.id : null),
@@ -959,17 +995,13 @@ export default function App() {
       onSuccess: () => {
         setTodayData((current) => ({
           ...current,
-          results: (current.results || []).map((item) =>
-            item.id === appointment.id ? { ...item, status: 'CANCELLED' } : item
-          ),
+          results: (current.results || []).map(cancelAppointmentAndTreatments),
         }));
         setPatientDetails((current) => {
-          if (!current || current.id !== appointment.patient?.id) return current;
+          if (!current || (targetPatientId && current.id !== targetPatientId)) return current;
           const nextDetails = {
             ...current,
-            appointments: (current.appointments || []).map((item) =>
-              item.id === appointment.id ? { ...item, status: 'CANCELLED' } : item
-            ),
+            appointments: (current.appointments || []).map(cancelAppointmentAndTreatments),
           };
           saveCachedPatientDetail(nextDetails);
           return nextDetails;
@@ -979,12 +1011,7 @@ export default function App() {
         console.error("Qabulni bekor qilishda xatolik:", error);
         window.alert(formatPaymentErrorMessage(error, t('appointmentCancelFailed')));
       },
-      refreshTasks: () => [
-        fetchDashboardData(selectedDate, { background: true }),
-        patientDetails?.id === appointment.patient?.id
-          ? refreshPatientDetails(patientDetails.id, { background: true })
-          : Promise.resolve(true),
-      ],
+      refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
   };
 
@@ -1054,10 +1081,7 @@ export default function App() {
         console.error("Qabul va xizmatni saqlashda xatolik:", err);
         alert(formatPaymentErrorMessage(err, t('appointmentSaveFailed')));
       },
-      refreshTasks: () => [
-        fetchDashboardData(selectedDate, { background: true }),
-        fetchPatients('', { background: true }),
-      ],
+      refreshTasks: () => syncAllData({ patientId: Number(payload.patient_id) }),
     });
   };
 
@@ -1253,7 +1277,7 @@ export default function App() {
     }
   };
 
-  const refreshPatientDetails = async (patientId, { background = false } = {}) => {
+  const refreshPatientDetails = useCallback(async (patientId, { background = false } = {}) => {
     const [detailOutcome, patientsOutcome] = await Promise.allSettled([
       dentalApi.getPatientDetail(patientId),
       fetchPatients('', { background })
@@ -1267,7 +1291,26 @@ export default function App() {
       patientsOutcome.status === 'fulfilled' &&
       patientsOutcome.value === true
     );
-  };
+  }, [fetchPatients, syncPatientAcrossState]);
+
+  const syncAllData = useCallback(async ({ patientId, date = selectedDate } = {}) => {
+    const targetPatientId = patientId ?? selectedPatient?.id ?? patientDetails?.id ?? null;
+    return Promise.allSettled([
+      fetchDashboardData(date, { background: true }),
+      fetchPatients('', { background: true }),
+      targetPatientId
+        ? dentalApi.getPatientDetail(targetPatientId).then((res) => {
+            if (res?.data) {
+              if (selectedPatient?.id === targetPatientId || patientDetails?.id === targetPatientId) {
+                setPatientDetails(res.data);
+              }
+              syncPatientAcrossState(res.data);
+            }
+            return res;
+          })
+        : Promise.resolve(null),
+    ]);
+  }, [fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
 
   const handleSendAppointmentReminder = async (appointment) => {
     if (reminderActionId !== null) return;
@@ -1349,6 +1392,7 @@ export default function App() {
         }
         const updatedTreatment = response?.data || null;
         let completedAppointmentId = updatedTreatment?.appointment || null;
+        let appointmentCompletedAll = false;
         setPatientDetails((current) => {
           if (!current || current.id !== targetPatientId) return current;
           const nextAppointments = (current.appointments || []).map((appointment) => {
@@ -1357,19 +1401,24 @@ export default function App() {
             );
             if (!containsTreatment) return appointment;
             completedAppointmentId = appointment.id;
+            const nextTreatments = (appointment.treatments || []).map((item) =>
+              item.id === treatmentId
+                ? {
+                    ...item,
+                    ...(updatedTreatment || {}),
+                    status: 'COMPLETED',
+                    performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
+                  }
+                : item
+            );
+            const hasRemainingUnfinished = nextTreatments.some(
+              (item) => item.status !== 'COMPLETED' && item.status !== 'CANCELLED'
+            );
+            appointmentCompletedAll = !hasRemainingUnfinished && appointment.status !== 'CANCELLED';
             return {
               ...appointment,
-              status: appointment.status === 'CANCELLED' ? appointment.status : 'COMPLETED',
-              treatments: (appointment.treatments || []).map((item) =>
-                item.id === treatmentId
-                  ? {
-                      ...item,
-                      ...(updatedTreatment || {}),
-                      status: 'COMPLETED',
-                      performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
-                    }
-                  : item
-              ),
+              status: appointmentCompletedAll ? 'COMPLETED' : appointment.status,
+              treatments: nextTreatments,
             };
           });
           const nextDetails = {
@@ -1382,11 +1431,27 @@ export default function App() {
         if (completedAppointmentId) {
           setTodayData((current) => ({
             ...current,
-            results: (current.results || []).map((item) =>
-              item.id === completedAppointmentId && item.status !== 'CANCELLED'
-                ? { ...item, status: 'COMPLETED' }
-                : item
-            ),
+            results: (current.results || []).map((item) => {
+              if (item.id !== completedAppointmentId) return item;
+              const nextTreatments = (item.treatments || []).map((tr) =>
+                tr.id === treatmentId
+                  ? {
+                      ...tr,
+                      ...(updatedTreatment || {}),
+                      status: 'COMPLETED',
+                      performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
+                    }
+                  : tr
+              );
+              const allFinished = !nextTreatments.some(
+                (tr) => tr.status !== 'COMPLETED' && tr.status !== 'CANCELLED'
+              );
+              return {
+                ...item,
+                status: allFinished && item.status !== 'CANCELLED' ? 'COMPLETED' : item.status,
+                treatments: nextTreatments,
+              };
+            }),
           }));
         }
       },
@@ -1394,10 +1459,7 @@ export default function App() {
         console.error("Xizmat holatini yangilashda xatolik:", err);
         setServiceError(formatPaymentErrorMessage(err, t('serviceCompleteFailed')));
       },
-      refreshTasks: () => [
-        refreshPatientDetails(targetPatientId, { background: true }),
-        fetchDashboardData(selectedDate, { background: true }),
-      ],
+      refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
   };
 
@@ -1545,6 +1607,17 @@ export default function App() {
                 payments: hasSavedPayment ? existingPayments : [savedPayment, ...existingPayments],
               };
             });
+            if (targetType === 'treatment' && paidTreatmentId) {
+              setTodayData((current) => ({
+                ...current,
+                results: (current.results || []).map((appointment) => ({
+                  ...appointment,
+                  treatments: (appointment.treatments || []).map((item) =>
+                    item.id === paidTreatmentId ? { ...item, is_paid: true } : item
+                  ),
+                })),
+              }));
+            }
             syncPatientAcrossState(optimisticPatientUpdate);
           }
         }
@@ -1568,15 +1641,26 @@ export default function App() {
           )
         );
       },
-      refreshTasks: () => [
-        refreshPatientDetails(targetPatientId, { background: true }),
-        fetchDashboardData(selectedDate, { background: true }),
-      ],
+      refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
   };
 
   const openAppointmentPayment = async (appointment) => {
-    setPatientDetails(null);
+    const patientSummary = appointment.patient || {};
+    const listMatch = patients.find((item) => item.id === patientSummary.id) || {};
+    const cachedDetail = getCachedPatientDetail(patientSummary.id) || {};
+    const initialPatient = {
+      ...cachedDetail,
+      ...patientSummary,
+      ...listMatch,
+      appointments: cachedDetail.appointments || [],
+      payments: cachedDetail.payments || [],
+    };
+    const unpaidTreatments = (appointment.treatments || []).filter(
+      (item) => !item.is_paid && item.status !== 'CANCELLED'
+    );
+
+    setPatientDetails(initialPatient);
     setPatientDetailsError('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
@@ -1588,15 +1672,22 @@ export default function App() {
     setPaymentError('');
     setPaymentAmount('');
     setPaymentMethod('CASH');
-    setPaymentTarget({ type: 'appointment', appointment });
+    if (unpaidTreatments.length === 1) {
+      setPaymentTarget({ type: 'treatment', treatment: unpaidTreatments[0] });
+    } else {
+      setPaymentTarget({ type: 'appointment', appointment });
+    }
 
     try {
-      const response = await dentalApi.getPatient(appointment.patient.id);
+      const response = await dentalApi.getPatient(patientSummary.id);
       setPatientDetails(response.data);
+      syncPatientAcrossState(response.data);
     } catch (err) {
       console.error("To'lov uchun bemor ma'lumotlarini yuklashda xatolik:", err);
-      setPaymentTarget(null);
-      setPatientDetailsError(t('patientLoadFailed'));
+      if (!initialPatient.id) {
+        setPaymentTarget(null);
+        setPatientDetailsError(t('patientLoadFailed'));
+      }
     } finally {
       setPatientDetailsLoading(false);
     }
@@ -1695,6 +1786,8 @@ export default function App() {
 
   const renderTodayAppointmentCard = (item) => {
     const statusBadge = getAppointmentStatusBadge(item.status, t);
+    const activeTreatments = (item.treatments || []).filter((tr) => tr.status !== 'CANCELLED');
+    const allTreatmentsPaid = activeTreatments.length > 0 && activeTreatments.every((tr) => tr.is_paid);
     return (
       <div
         key={item.id}
@@ -1792,15 +1885,22 @@ export default function App() {
                     : <Ban className="h-3.5 w-3.5" />}
                   {t('cancelAppointment')}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openAppointmentPayment(item)}
-                  disabled={isSavingPayment}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/60 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                >
-                  <Wallet className="h-3.5 w-3.5" />
-                  {t('makePayment')}
-                </button>
+                {allTreatmentsPaid ? (
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {t('paid')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openAppointmentPayment(item)}
+                    disabled={isSavingPayment}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/60 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+                  >
+                    <Wallet className="h-3.5 w-3.5" />
+                    {t('makePayment')}
+                  </button>
+                )}
               </>
             )}
           </div>
