@@ -77,14 +77,15 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45000,
+  timeout: 5500,
   headers: {
     Accept: 'application/json',
   },
 });
 
 const DEFAULT_RETRY_COUNT = 1;
-const DEFAULT_RETRY_DELAY_MS = 2500;
+const DEFAULT_RETRY_DELAY_MS = 1000;
+const DEFAULT_MAX_DURATION_MS = 11500;
 
 const isCanceledError = (error, signal) =>
   Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
@@ -119,26 +120,70 @@ const sleepWithSignal = (ms, signal) =>
 
 export const withRetry = async (
   requestFn,
-  { retries = DEFAULT_RETRY_COUNT, delayMs = DEFAULT_RETRY_DELAY_MS, signal } = {}
+  {
+    retries = DEFAULT_RETRY_COUNT,
+    delayMs = DEFAULT_RETRY_DELAY_MS,
+    maxDurationMs = DEFAULT_MAX_DURATION_MS,
+    signal,
+  } = {}
 ) => {
+  const deadlineController = new AbortController();
+  let deadlineExceeded = false;
+
+  const onExternalAbort = () => deadlineController.abort();
+  if (signal?.aborted) {
+    throw new axios.CanceledError('Request canceled');
+  }
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  const deadlineTimer = setTimeout(() => {
+    deadlineExceeded = true;
+    deadlineController.abort();
+  }, maxDurationMs);
+
   let attempt = 0;
-  while (true) {
-    try {
-      return await requestFn();
-    } catch (error) {
-      if (attempt >= retries || !shouldRetryRequest(error, signal)) {
-        throw error;
+  try {
+    while (true) {
+      try {
+        return await requestFn(deadlineController.signal);
+      } catch (error) {
+        if (deadlineExceeded && !signal?.aborted) {
+          throw new axios.AxiosError(
+            `Request exceeded ${Math.round(maxDurationMs / 1000)}s limit`,
+            'ECONNABORTED'
+          );
+        }
+        if (attempt >= retries || !shouldRetryRequest(error, signal)) {
+          throw error;
+        }
+        attempt += 1;
+        await sleepWithSignal(delayMs, deadlineController.signal);
       }
-      attempt += 1;
-      await sleepWithSignal(delayMs, signal);
     }
+  } catch (error) {
+    if (deadlineExceeded && !signal?.aborted) {
+      throw new axios.AxiosError(
+        `Request exceeded ${Math.round(maxDurationMs / 1000)}s limit`,
+        'ECONNABORTED'
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(deadlineTimer);
+    signal?.removeEventListener('abort', onExternalAbort);
   }
 };
 
-const noCacheParams = (params = {}, config = {}) => {
-  const { retries: _retries, retryDelayMs: _retryDelayMs, ...axiosConfig } = config;
+const noCacheParams = (params = {}, config = {}, attemptSignal) => {
+  const {
+    retries: _retries,
+    retryDelayMs: _retryDelayMs,
+    maxDurationMs: _maxDurationMs,
+    ...axiosConfig
+  } = config;
   return {
     ...axiosConfig,
+    ...(attemptSignal ? { signal: attemptSignal } : {}),
     params: {
       ...params,
       _t: Date.now(),
@@ -151,8 +196,14 @@ export const dentalApi = {
   getStats: async (date, config = {}) => {
     try {
       const response = await withRetry(
-        () => api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
-        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+        (attemptSignal) =>
+          api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config, attemptSignal)),
+        {
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs,
+          maxDurationMs: config.maxDurationMs,
+          signal: config.signal,
+        }
       );
       if (response?.data && typeof response.data === 'object') {
         saveCachedDashboard(date, { stats: response.data });
@@ -172,14 +223,26 @@ export const dentalApi = {
   // Bugungi va haftalik qabullar
   getTodayAppointments: (config = {}) =>
     withRetry(
-      () => api.get('/appointments/today/', noCacheParams({}, config)),
-      { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+      (attemptSignal) =>
+        api.get('/appointments/today/', noCacheParams({}, config, attemptSignal)),
+      {
+        retries: config.retries ?? 1,
+        delayMs: config.retryDelayMs,
+        maxDurationMs: config.maxDurationMs,
+        signal: config.signal,
+      }
     ),
   getAppointmentsForDate: async (date, config = {}) => {
     try {
       const response = await withRetry(
-        () => api.get('/appointments/', noCacheParams({ date }, config)),
-        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+        (attemptSignal) =>
+          api.get('/appointments/', noCacheParams({ date }, config, attemptSignal)),
+        {
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs,
+          maxDurationMs: config.maxDurationMs,
+          signal: config.signal,
+        }
       );
       if (date && response?.data) {
         const appointments = Array.isArray(response.data)
@@ -208,8 +271,14 @@ export const dentalApi = {
   },
   getWeekAppointments: (config = {}) =>
     withRetry(
-      () => api.get('/appointments/this_week/', noCacheParams({}, config)),
-      { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+      (attemptSignal) =>
+        api.get('/appointments/this_week/', noCacheParams({}, config, attemptSignal)),
+      {
+        retries: config.retries ?? 1,
+        delayMs: config.retryDelayMs,
+        maxDurationMs: config.maxDurationMs,
+        signal: config.signal,
+      }
     ),
 
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
@@ -231,11 +300,16 @@ export const dentalApi = {
     const normalizedSearch = normalizePatientSearchParam(search);
     try {
       const response = await withRetry(
-        () => api.get(
+        (attemptSignal) => api.get(
           '/patients/',
-          noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
+          noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config, attemptSignal)
         ),
-        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+        {
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs,
+          maxDurationMs: config.maxDurationMs,
+          signal: config.signal,
+        }
       );
       if (!normalizedSearch) {
         const list = Array.isArray(response.data) ? response.data : response.data?.results;

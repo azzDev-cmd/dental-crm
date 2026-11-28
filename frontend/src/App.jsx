@@ -440,10 +440,12 @@ export default function App() {
     };
   }, []);
 
-  const fetchDashboardData = useCallback(async (date = selectedDate) => {
+  const fetchDashboardData = useCallback(async (date = selectedDate, { background = false } = {}) => {
     const requestId = ++dashboardRequestId.current;
-    activeDashboardRequestsRef.current += 1;
-    setLoading(true);
+    if (!background) {
+      activeDashboardRequestsRef.current += 1;
+      setLoading(true);
+    }
     try {
       const [appointmentsRes, statsRes] = await Promise.all([
         dentalApi.getAppointmentsForDate(date),
@@ -483,19 +485,24 @@ export default function App() {
       }
       return false;
     } finally {
-      activeDashboardRequestsRef.current = Math.max(0, activeDashboardRequestsRef.current - 1);
+      if (!background) {
+        activeDashboardRequestsRef.current = Math.max(0, activeDashboardRequestsRef.current - 1);
+      }
       if (activeDashboardRequestsRef.current === 0) {
         setLoading(false);
       }
     }
   }, [selectedDate, t]);
 
-  const fetchPatients = useCallback(async (query = '', { silent = false, signal, retries } = {}) => {
+  const fetchPatients = useCallback(async (
+    query = '',
+    { silent = false, background = false, signal, retries } = {}
+  ) => {
     const requestId = silent
       ? ++patientSearchRequestId.current
       : ++patientRequestId.current;
 
-    if (!silent) {
+    if (!silent && !background) {
       activePatientRequestsRef.current += 1;
       setPatientsLoading(true);
       setPatientsLoadError('');
@@ -546,11 +553,11 @@ export default function App() {
       }
       return false;
     } finally {
-      if (!silent) {
+      if (!silent && !background) {
         activePatientRequestsRef.current = Math.max(0, activePatientRequestsRef.current - 1);
-        if (activePatientRequestsRef.current === 0) {
-          setPatientsLoading(false);
-        }
+      }
+      if (!silent && activePatientRequestsRef.current === 0) {
+        setPatientsLoading(false);
       }
     }
   }, [t]);
@@ -567,8 +574,13 @@ export default function App() {
 
   // Dastlabki yuklanish (faqat 1 marta mount bo'lganda)
   useEffect(() => {
-    fetchDashboardData(initialDateRef.current);
-    fetchPatients('');
+    const initialDate = initialDateRef.current;
+    const cachedDashboard = getCachedDashboard(initialDate);
+    const hasDashboardCache = Boolean(cachedDashboard?.todayData || cachedDashboard?.stats);
+    const hasPatientsCache = getCachedPatients().length > 0;
+
+    fetchDashboardData(initialDate, { background: hasDashboardCache });
+    fetchPatients('', { background: hasPatientsCache });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
