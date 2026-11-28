@@ -6,7 +6,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
   Camera, Trash2
 } from 'lucide-react';
-import { dentalApi } from './api';
+import { dentalApi, getCachedPatients } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -39,17 +39,15 @@ const formatDate = (dateString) => {
   const [year, month, day] = dateString.split('-');
   return `${day}.${month}.${year}`;
 };
-const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
-const getInitialCachedPatients = () => {
-  try {
-    const raw = window.localStorage.getItem(PATIENTS_CACHE_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn('Could not read cached patients:', error);
-    return [];
-  }
+const formatErrorDetail = (err) => {
+  const status = err?.response?.status;
+  const code = err?.code;
+  const message = err?.message;
+  return [
+    status ? `HTTP ${status}` : null,
+    code && code !== 'ERR_BAD_REQUEST' && code !== 'ERR_BAD_RESPONSE' ? code : null,
+    message || null,
+  ].filter(Boolean).join(' • ');
 };
 const DOCTOR_PROFILE_STORAGE_KEY = 'doctor_profile';
 const DEFAULT_DOCTOR_PROFILE = {
@@ -332,11 +330,13 @@ export default function App() {
   const [todayData, setTodayData] = useState({ results: [], count: 0 });
   const [stats, setStats] = useState(null);
   const [dashboardLoadError, setDashboardLoadError] = useState('');
+  const [dashboardLoadErrorDetail, setDashboardLoadErrorDetail] = useState('');
   const [selectedDate, setSelectedDate] = useState(getLocalDateString);
-  const [cachedPatients, setCachedPatients] = useState(getInitialCachedPatients);
-  const [patients, setPatients] = useState(getInitialCachedPatients);
+  const [cachedPatients, setCachedPatients] = useState(getCachedPatients);
+  const [patients, setPatients] = useState(getCachedPatients);
   const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsLoadError, setPatientsLoadError] = useState('');
+  const [patientsLoadErrorDetail, setPatientsLoadErrorDetail] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -435,6 +435,7 @@ export default function App() {
       if (requestId === dashboardRequestId.current) {
         const appointments = appointmentsRes.data.results || appointmentsRes.data;
         setDashboardLoadError('');
+        setDashboardLoadErrorDetail('');
         setTodayData({
           date,
           count: appointmentsRes.data.count ?? appointments.length,
@@ -450,6 +451,7 @@ export default function App() {
         setDashboardLoadError(t('dashboardLoadFailed', {
           status: status ? ` (${status})` : '',
         }));
+        setDashboardLoadErrorDetail(formatErrorDetail(err));
       }
       return false;
     } finally {
@@ -467,6 +469,7 @@ export default function App() {
     if (!silent) {
       setPatientsLoading(true);
       setPatientsLoadError('');
+      setPatientsLoadErrorDetail('');
     }
 
     try {
@@ -485,13 +488,9 @@ export default function App() {
       if (isLatest) {
         setPatients(data);
         setPatientsLoadError('');
+        setPatientsLoadErrorDetail('');
         if (!String(query ?? '').trim()) {
           setCachedPatients(data);
-          try {
-            window.localStorage.setItem(PATIENTS_CACHE_STORAGE_KEY, JSON.stringify(data));
-          } catch (storageError) {
-            console.warn('Could not cache patients to localStorage:', storageError);
-          }
         }
       }
       return true;
@@ -505,6 +504,14 @@ export default function App() {
         setPatientsLoadError(t('patientsLoadFailed', {
           status: status ? ` (${status})` : '',
         }));
+        setPatientsLoadErrorDetail(formatErrorDetail(err));
+        const fallbackPatients = Array.isArray(err?.cachedPatients)
+          ? err.cachedPatients
+          : getCachedPatients();
+        if (fallbackPatients.length > 0) {
+          setCachedPatients(fallbackPatients);
+          setPatients((current) => (current.length > 0 ? current : fallbackPatients));
+        }
       }
       return false;
     } finally {
@@ -581,7 +588,7 @@ export default function App() {
     setIsRefreshing(true);
     try {
       const results = await Promise.all([
-        fetchPatients(searchQuery),
+        fetchPatients(''),
         fetchDashboardData(selectedDate),
         selectedPatient ? refreshPatientDetails(selectedPatient.id) : Promise.resolve(true),
       ]);
@@ -600,23 +607,6 @@ export default function App() {
       fetchPatients('');
     }
   }, [activeTab, fetchPatients]);
-
-  useEffect(() => {
-    if (activeTab !== 'patients') return;
-
-    const trimmed = searchQuery.trim();
-    if (!trimmed) return;
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      fetchPatients(trimmed, { silent: true, signal: controller.signal, retries: 1 });
-    }, 250);
-
-    return () => {
-      controller.abort();
-      window.clearTimeout(timeoutId);
-    };
-  }, [activeTab, searchQuery, fetchPatients]);
 
   const persistDoctorProfile = (nextProfile) => {
     setDoctorProfile(nextProfile);
@@ -1186,16 +1176,21 @@ export default function App() {
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+            className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:text-rose-200"
           >
-            <span>
-              {activeTab === 'today' ? dashboardLoadError : patientsLoadError}
-            </span>
+            <div className="min-w-0 flex-1">
+              <p>{activeTab === 'today' ? dashboardLoadError : patientsLoadError}</p>
+              {(activeTab === 'today' ? dashboardLoadErrorDetail : patientsLoadErrorDetail) && (
+                <p className="mt-1 break-words font-mono text-[11px] opacity-80">
+                  {activeTab === 'today' ? dashboardLoadErrorDetail : patientsLoadErrorDetail}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => activeTab === 'today'
                 ? fetchDashboardData(selectedDate)
-                : fetchPatients(activeTab === 'add' ? '' : searchQuery)}
+                : fetchPatients('')}
               disabled={activeTab === 'today' ? loading : patientsLoading}
               className="shrink-0 font-semibold underline disabled:opacity-60"
             >

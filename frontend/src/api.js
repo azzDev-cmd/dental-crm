@@ -6,12 +6,38 @@ import {
   normalizeUzbekPhoneForApi,
 } from './utils/inputFormatters';
 
-const configuredApiUrl = import.meta.env.VITE_API_URL;
+const PRODUCTION_API_URL = 'https://dental-crm-backend-516l.onrender.com/api';
+const configuredApiUrl = import.meta.env.VITE_API_URL
+  ?.trim()
+  .replace('dental-crm-backend-5161.onrender.com', 'dental-crm-backend-516l.onrender.com');
 const apiUrl = (
   configuredApiUrl ||
-  (import.meta.env.DEV ? '/api' : 'https://dental-crm-backend-516l.onrender.com/api')
+  (import.meta.env.DEV ? '/api' : PRODUCTION_API_URL)
 ).replace(/\/+$/, '');
-const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
+export const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
+
+export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
+
+export const getCachedPatients = () => {
+  try {
+    const raw = window.localStorage.getItem(PATIENTS_CACHE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn('Could not read cached patients:', error);
+    return [];
+  }
+};
+
+export const saveCachedPatients = (patientsList) => {
+  if (!Array.isArray(patientsList)) return;
+  try {
+    window.localStorage.setItem(PATIENTS_CACHE_STORAGE_KEY, JSON.stringify(patientsList));
+  } catch (error) {
+    console.warn('Could not save cached patients:', error);
+  }
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -123,15 +149,32 @@ export const dentalApi = {
   createAppointment: (data) => api.post('/appointments/', data),
 
   // Bemorlar
-  getPatients: (search = '', config = {}) => {
+  getPatients: async (search = '', config = {}) => {
     const normalizedSearch = normalizePatientSearchParam(search);
-    return withRetry(
-      () => api.get(
-        '/patients/',
-        noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
-      ),
-      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
-    );
+    try {
+      const response = await withRetry(
+        () => api.get(
+          '/patients/',
+          noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
+        ),
+        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+      );
+      if (!normalizedSearch) {
+        const list = Array.isArray(response.data) ? response.data : response.data?.results;
+        if (Array.isArray(list)) {
+          saveCachedPatients(list);
+        }
+      }
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedPatients();
+        if (cached.length > 0 && error && typeof error === 'object') {
+          error.cachedPatients = cached;
+        }
+      }
+      throw error;
+    }
   },
   getPatient: (id) => api.get(`/patients/${id}/`, noCacheParams()),
   createPatient: (data) => api.post('/patients/', {
