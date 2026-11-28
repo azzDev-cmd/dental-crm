@@ -267,13 +267,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         selected_pending = selected_appointments.filter(status=Appointment.Status.PENDING).count()
         selected_completed = selected_appointments.filter(status=Appointment.Status.COMPLETED).count()
 
-        # Tanlangan kundagi tushum (bekor qilingan xizmat va qabullar bundan mustasno)
-        active_payments = Payment.objects.exclude(
-            treatment__status=Treatment.Status.CANCELLED
+        # Tanlangan kundagi tushum (faqat kassaga kirgan depozitlar; xizmat balansidan yechishlar ikki marta qo'shilmaydi)
+        active_payments = Payment.objects.filter(
+            treatment__isnull=True
         ).exclude(
-            treatment__appointment__status=Appointment.Status.CANCELLED
-        ).exclude(
-            treatment__isnull=True,
             appointment__status=Appointment.Status.CANCELLED
         )
         selected_income = active_payments.filter(

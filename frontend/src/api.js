@@ -475,11 +475,10 @@ export const dentalApi = {
         ...config,
       }
     ),
-  payTreatment: (treatmentId, paymentMethod = 'CASH', config = {}) => api.post(
+  payTreatment: (treatmentId, config = {}) => api.post(
     '/payments/pay-treatment/',
     {
       treatment_id: treatmentId,
-      payment_method: paymentMethod || 'CASH',
     },
     {
       timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,

@@ -469,7 +469,7 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         )
 
         stats_before = self.client.get(reverse('appointment-stats')).data
-        self.assertEqual(Decimal(str(stats_before['today']['income'])), Decimal('500000.00'))
+        self.assertEqual(Decimal(str(stats_before['today']['income'])), Decimal('300000.00'))
         self.assertEqual(stats_before['today']['total_appointments'], 1)
 
         cancel_res = self.client.post(
@@ -479,6 +479,7 @@ class PaymentMethodAndRecalculationTests(APITestCase):
 
         self.patient.refresh_from_db()
         self.assertEqual(self.patient.balance_due, Decimal('300000.00'))
+        self.assertEqual(self.patient.total_paid, Decimal('300000.00'))
         self.assertEqual(self.patient.total_cost, Decimal('0'))
 
         stats_after = self.client.get(reverse('appointment-stats')).data
@@ -488,14 +489,14 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         self.assertEqual(stats_after['all_time']['total_appointments'], 0)
 
     def test_updating_or_cancelling_paid_treatment_updates_balance_and_revenue(self):
-        self.client.post(
+        pay_res = self.client.post(
             reverse('payment-pay-treatment'),
-            {
-                'treatment_id': self.treatment.pk,
-                'payment_method': Payment.PaymentMethod.CARD,
-            },
+            {'treatment_id': self.treatment.pk},
             format='json',
         )
+        self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(pay_res.data['patient_balance_due'], '-200000.00')
+        self.assertEqual(pay_res.data['patient_total_paid'], '0.00')
 
         update_res = self.client.patch(
             reverse('treatment-detail', kwargs={'pk': self.treatment.pk}),
@@ -506,7 +507,7 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         self.patient.refresh_from_db()
         self.assertEqual(self.patient.balance_due, Decimal('-250000.00'))
         stats_updated = self.client.get(reverse('appointment-stats')).data
-        self.assertEqual(Decimal(str(stats_updated['today']['income'])), Decimal('250000.00'))
+        self.assertEqual(Decimal(str(stats_updated['today']['income'])), Decimal('0'))
 
         cancel_res = self.client.patch(
             reverse('treatment-detail', kwargs={'pk': self.treatment.pk}),

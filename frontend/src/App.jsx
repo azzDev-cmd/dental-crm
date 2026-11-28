@@ -1273,6 +1273,7 @@ export default function App() {
 
     const targetType = paymentTarget.type;
     const targetPatientId = patientDetails.id;
+    const targetTreatmentId = paymentTarget.treatment?.id || null;
     const previousBalance = Number(patientDetails.balance_due || 0);
     const previousPaymentIds = new Set((patientDetails.payments || []).map((item) => item.id));
     const submittedAmount = Number(String(paymentAmount).trim().replace(/\s+/g, '').replace(',', '.')) || 0;
@@ -1291,7 +1292,7 @@ export default function App() {
         });
         savedPayment = paymentRes?.data || null;
       } else if (targetType === 'treatment') {
-        const paymentRes = await dentalApi.payTreatment(paymentTarget.treatment.id, paymentMethod);
+        const paymentRes = await dentalApi.payTreatment(targetTreatmentId);
         savedPayment = paymentRes?.data || null;
       } else {
         setIsSavingPayment(false);
@@ -1394,9 +1395,20 @@ export default function App() {
         if (!current || current.id !== targetPatientId) return current;
         const existingPayments = Array.isArray(current.payments) ? current.payments : [];
         const hasSavedPayment = existingPayments.some((item) => item.id === savedPayment.id);
+        const paidTreatmentId = savedPayment.treatment || targetTreatmentId;
+        const nextAppointments =
+          targetType === 'treatment' && paidTreatmentId
+            ? (current.appointments || []).map((appointment) => ({
+                ...appointment,
+                treatments: (appointment.treatments || []).map((item) =>
+                  item.id === paidTreatmentId ? { ...item, is_paid: true } : item
+                ),
+              }))
+            : current.appointments;
         return {
           ...current,
           ...optimisticPatientUpdate,
+          appointments: nextAppointments,
           payments: hasSavedPayment ? existingPayments : [savedPayment, ...existingPayments],
         };
       });
@@ -2515,7 +2527,7 @@ export default function App() {
                                 <span>{formatDateTime(payment.payment_date)}</span>
                                 <span aria-hidden="true">•</span>
                                 <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                  {getPaymentMethodLabel(payment.payment_method, t)}
+                                  {isDeposit ? getPaymentMethodLabel(payment.payment_method, t) : t('balanceDeductionLabel')}
                                 </span>
                               </div>
                             </div>
@@ -2986,7 +2998,6 @@ export default function App() {
                       {formatMoney(paymentTarget.treatment.price)}
                     </p>
                   </div>
-                  {renderPaymentMethodSelector()}
                   <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500">{t('currentBalance')}</span>
@@ -3056,7 +3067,7 @@ export default function App() {
                       ? t('saving')
                       : paymentTarget.type === 'deposit'
                         ? t('topUpBalance')
-                        : t('confirmPayment')}
+                        : t('deductFromBalance')}
                   </button>
                 )}
               </div>
