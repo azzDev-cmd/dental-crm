@@ -263,7 +263,6 @@ export default function App() {
   const [profileEdit, setProfileEdit] = useState(null);
   const [profilePhotoError, setProfilePhotoError] = useState('');
   const [isProcessingAvatar, setIsProcessingAvatar] = useState(false);
-  const profileAvatarInputRef = useRef(null);
   const modalAvatarInputRef = useRef(null);
   const [language, setLanguage] = useState(getInitialLanguage);
   const [theme, setTheme] = useState(() => {
@@ -531,7 +530,7 @@ export default function App() {
     });
   };
 
-  const handleProfileAvatarUpload = async (event, inModal = false) => {
+  const handleProfileAvatarUpload = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || isProcessingAvatar) return;
@@ -540,14 +539,7 @@ export default function App() {
     setIsProcessingAvatar(true);
     try {
       const compressedAvatar = await compressProfileImage(file, { maxSize: 256, quality: 0.82 });
-      if (inModal) {
-        setProfileEdit((current) => current ? { ...current, avatar: compressedAvatar } : current);
-      } else {
-        const saved = persistDoctorProfile({ ...doctorProfile, avatar: compressedAvatar });
-        if (!saved) {
-          setProfilePhotoError(t('photoUploadFailed'));
-        }
-      }
+      setProfileEdit((current) => current ? { ...current, avatar: compressedAvatar } : current);
     } catch (error) {
       console.warn('Could not process profile avatar:', error);
       setProfilePhotoError(t('photoUploadFailed'));
@@ -556,13 +548,9 @@ export default function App() {
     }
   };
 
-  const handleRemoveProfileAvatar = (inModal = false) => {
+  const handleRemoveProfileAvatar = () => {
     setProfilePhotoError('');
-    if (inModal) {
-      setProfileEdit((current) => current ? { ...current, avatar: '' } : current);
-    } else {
-      persistDoctorProfile({ ...doctorProfile, avatar: '' });
-    }
+    setProfileEdit((current) => current ? { ...current, avatar: '' } : current);
   };
 
   const handleSaveProfile = (event) => {
@@ -1493,66 +1481,17 @@ export default function App() {
 
             <div className="glass-card mb-3 overflow-hidden rounded-3xl">
               <div className="bg-linear-to-br from-sky-600 to-blue-700 p-5 text-white">
-                <input
-                  ref={profileAvatarInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) => handleProfileAvatarUpload(event, false)}
-                  className="hidden"
-                />
                 <div className="flex items-center gap-3.5">
-                  <div className="relative shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => profileAvatarInputRef.current?.click()}
-                      disabled={isProcessingAvatar}
-                      aria-label={doctorProfile.avatar ? t('changePhoto') : t('uploadPhoto')}
-                      className="group relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      <DoctorAvatar
-                        name={doctorProfile.name}
-                        avatar={doctorProfile.avatar}
-                        className="h-16 w-16 bg-white/20 text-lg text-white ring-2 ring-white/35 backdrop-blur-md transition group-hover:brightness-95"
-                      />
-                      <span className="absolute -right-0.5 -bottom-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-sky-500 text-white shadow-md">
-                        {isProcessingAvatar
-                          ? <RefreshCw className="h-3 w-3 animate-spin" />
-                          : <Camera className="h-3 w-3" />}
-                      </span>
-                    </button>
-                  </div>
+                  <DoctorAvatar
+                    name={doctorProfile.name}
+                    avatar={doctorProfile.avatar}
+                    className="h-16 w-16 bg-white/20 text-lg text-white ring-2 ring-white/35 backdrop-blur-md"
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-sky-100">{t('doctor')}</p>
                     <h3 className="truncate text-lg font-bold">{doctorProfile.name}</h3>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => profileAvatarInputRef.current?.click()}
-                        disabled={isProcessingAvatar}
-                        className="inline-flex items-center gap-1 rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-white/25 disabled:opacity-60"
-                      >
-                        <Camera className="h-3 w-3" />
-                        {doctorProfile.avatar ? t('changePhoto') : t('uploadPhoto')}
-                      </button>
-                      {doctorProfile.avatar && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveProfileAvatar(false)}
-                          disabled={isProcessingAvatar}
-                          className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-rose-500/40 disabled:opacity-60"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          {t('removePhoto')}
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </div>
-                {profilePhotoError && !profileEdit && (
-                  <p role="alert" className="mt-3 rounded-xl bg-rose-950/35 px-3 py-1.5 text-xs text-rose-100">
-                    {profilePhotoError}
-                  </p>
-                )}
               </div>
 
               <div className="divide-y divide-slate-100 px-4">
@@ -2495,7 +2434,7 @@ export default function App() {
                   ref={modalAvatarInputRef}
                   type="file"
                   accept="image/*"
-                  onChange={(event) => handleProfileAvatarUpload(event, true)}
+                  onChange={handleProfileAvatarUpload}
                   className="hidden"
                 />
                 <DoctorAvatar
@@ -2520,7 +2459,7 @@ export default function App() {
                     {profileEdit.avatar && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveProfileAvatar(true)}
+                        onClick={handleRemoveProfileAvatar}
                         disabled={isProcessingAvatar}
                         className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
                       >
