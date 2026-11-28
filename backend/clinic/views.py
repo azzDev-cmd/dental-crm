@@ -74,7 +74,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     - Klinika statistikasi (/api/appointments/stats/)
     - Holatni o'zgartirish (/api/appointments/{id}/status/)
     """
-    queryset = Appointment.objects.select_related('patient').prefetch_related('treatments', 'payments').order_by('appointment_time')
+    queryset = Appointment.objects.select_related('patient').prefetch_related('treatments__payments', 'payments').order_by('appointment_time')
     filter_backends = [filters.SearchFilter]
     search_fields = ['patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note']
 
@@ -366,7 +366,7 @@ class TreatmentViewSet(viewsets.ModelViewSet):
         if (
             updated_treatment.status == Treatment.Status.CANCELLED
             or updated_treatment.appointment.status == Appointment.Status.CANCELLED
-            or updated_treatment.price <= 0
+            or (updated_treatment.price or Decimal('0.00')) <= 0
         ):
             linked_payments.delete()
         else:
@@ -374,6 +374,27 @@ class TreatmentViewSet(viewsets.ModelViewSet):
                 amount_paid=updated_treatment.price,
                 note=f"Xizmat to'lovi: {updated_treatment.procedure_name}"
             )
+
+    @action(detail=True, methods=['post', 'patch'], url_path='complete')
+    @transaction.atomic
+    def complete(self, request, pk=None):
+        treatment = get_object_or_404(
+            Treatment.objects.select_for_update().select_related('appointment'),
+            pk=pk
+        )
+        if (
+            treatment.status == Treatment.Status.CANCELLED
+            or treatment.appointment.status == Appointment.Status.CANCELLED
+        ):
+            return Response(
+                {'error': "Bekor qilingan xizmatni bajarilgan deb belgilab bo'lmaydi."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if treatment.status != Treatment.Status.COMPLETED:
+            treatment.status = Treatment.Status.COMPLETED
+            treatment.performed_at = timezone.now()
+            treatment.save(update_fields=['status', 'performed_at'])
+        return Response(TreatmentSerializer(treatment).data, status=status.HTTP_200_OK)
 
     @transaction.atomic
     def perform_destroy(self, instance):

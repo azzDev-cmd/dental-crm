@@ -535,3 +535,30 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         self.patient.refresh_from_db()
         self.assertEqual(self.patient.total_paid, Decimal('0'))
         self.assertEqual(self.patient.balance_due, Decimal('0'))
+
+    def test_completing_planned_treatment_via_patch_and_complete_action(self):
+        planned = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Tish tozalash',
+            price=Decimal('120000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        patch_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': planned.pk}),
+            {'status': Treatment.Status.COMPLETED},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['status'], Treatment.Status.COMPLETED)
+
+        planned_second = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Rentgen',
+            price=Decimal('50000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        action_res = self.client.post(
+            reverse('treatment-complete', kwargs={'pk': planned_second.pk})
+        )
+        self.assertEqual(action_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(action_res.data['status'], Treatment.Status.COMPLETED)

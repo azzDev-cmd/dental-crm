@@ -25,6 +25,17 @@ class TreatmentSerializer(serializers.ModelSerializer):
         except Payment.DoesNotExist:
             return False
 
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and 'status' not in data and 'is_completed' in data:
+            normalized = data.copy()
+            normalized['status'] = (
+                Treatment.Status.COMPLETED
+                if bool(normalized.pop('is_completed'))
+                else Treatment.Status.PLANNED
+            )
+            data = normalized
+        return super().to_internal_value(data)
+
     class Meta:
         model = Treatment
         fields = [

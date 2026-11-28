@@ -417,6 +417,7 @@ export default function App() {
   const patientRequestId = useRef(0);
   const patientSearchRequestId = useRef(0);
   const patientDetailsRequestId = useRef(0);
+  const patientDetailsAbortRef = useRef(null);
   const dashboardRequestId = useRef(0);
   const activeDashboardRequestsRef = useRef(0);
   const activePatientRequestsRef = useRef(0);
@@ -1037,6 +1038,10 @@ export default function App() {
 
   const openPatientDetails = async (patient) => {
     const requestId = ++patientDetailsRequestId.current;
+    patientDetailsAbortRef.current?.abort();
+    const abortController = new AbortController();
+    patientDetailsAbortRef.current = abortController;
+
     const cachedDetail = getCachedPatientDetail(patient.id);
     const initialCardData = {
       ...(cachedDetail || {}),
@@ -1058,7 +1063,13 @@ export default function App() {
     setServiceError('');
 
     try {
-      const response = await dentalApi.getPatientDetail(patient.id);
+      const response = await dentalApi.getPatientDetail(patient.id, {
+        timeout: 20000,
+        maxDurationMs: 25000,
+        retries: 1,
+        retryDelayMs: 1500,
+        signal: abortController.signal,
+      });
       if (requestId === patientDetailsRequestId.current) {
         setPatientDetails(response.data);
         syncPatientAcrossState(response.data);
@@ -1066,23 +1077,35 @@ export default function App() {
         setPatientDetailsErrorDetail('');
       }
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') {
+        return;
+      }
       console.error("Bemor ma'lumotlarini yuklashda xatolik:", err);
-      try {
-        const fallbackResponse = await dentalApi.getPatientAppointments(patient.id);
-        const fallbackAppointments = Array.isArray(fallbackResponse.data)
-          ? fallbackResponse.data
-          : fallbackResponse.data?.results;
-        if (Array.isArray(fallbackAppointments) && requestId === patientDetailsRequestId.current) {
-          setPatientDetails((current) => ({
-            ...(current || initialCardData),
-            appointments: fallbackAppointments,
-          }));
-          setPatientDetailsError('');
-          setPatientDetailsErrorDetail('');
-          return;
+      const isTimeoutOrNetwork =
+        err?.code === 'ECONNABORTED' || err?.code === 'ERR_NETWORK' || !err?.response;
+      if (!isTimeoutOrNetwork) {
+        try {
+          const fallbackResponse = await dentalApi.getPatientAppointments(patient.id, {
+            timeout: 15000,
+            maxDurationMs: 15000,
+            retries: 0,
+            signal: abortController.signal,
+          });
+          const fallbackAppointments = Array.isArray(fallbackResponse.data)
+            ? fallbackResponse.data
+            : fallbackResponse.data?.results;
+          if (Array.isArray(fallbackAppointments) && requestId === patientDetailsRequestId.current) {
+            setPatientDetails((current) => ({
+              ...(current || initialCardData),
+              appointments: fallbackAppointments,
+            }));
+            setPatientDetailsError('');
+            setPatientDetailsErrorDetail('');
+            return;
+          }
+        } catch (fallbackErr) {
+          console.warn("Bemor qabullarini fallback orqali yuklab bo'lmadi:", fallbackErr);
         }
-      } catch (fallbackErr) {
-        console.warn("Bemor qabullarini fallback orqali yuklab bo'lmadi:", fallbackErr);
       }
       if (requestId === patientDetailsRequestId.current) {
         const status = err.response?.status;
@@ -1098,6 +1121,9 @@ export default function App() {
         }
       }
     } finally {
+      if (patientDetailsAbortRef.current === abortController) {
+        patientDetailsAbortRef.current = null;
+      }
       if (requestId === patientDetailsRequestId.current) {
         setPatientDetailsLoading(false);
       }
@@ -1173,15 +1199,51 @@ export default function App() {
   };
 
   const handleCompleteTreatment = async (treatmentId) => {
-    if (!selectedPatient) return;
+    if (!selectedPatient || serviceActionId !== null) return;
+    const targetPatientId = selectedPatient.id;
     setServiceError('');
     setServiceActionId(treatmentId);
+    let updatedTreatment = null;
     try {
-      await dentalApi.updateTreatmentStatus(treatmentId, 'COMPLETED');
-      await refreshPatientDetails(selectedPatient.id);
+      const response = await dentalApi.updateTreatmentStatus(treatmentId, 'COMPLETED');
+      updatedTreatment = response?.data || null;
     } catch (err) {
       console.error("Xizmat holatini yangilashda xatolik:", err);
-      setServiceError(t('serviceCompleteFailed'));
+      setServiceError(formatPaymentErrorMessage(err, t('serviceCompleteFailed')));
+      setServiceActionId(null);
+      return;
+    }
+
+    setPatientDetails((current) => {
+      if (!current || current.id !== targetPatientId) return current;
+      const nextAppointments = (current.appointments || []).map((appointment) => ({
+        ...appointment,
+        treatments: (appointment.treatments || []).map((item) =>
+          item.id === treatmentId
+            ? {
+                ...item,
+                ...(updatedTreatment || {}),
+                status: 'COMPLETED',
+                performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
+              }
+            : item
+        ),
+      }));
+      const nextDetails = {
+        ...current,
+        appointments: nextAppointments,
+      };
+      saveCachedPatientDetail(nextDetails);
+      return nextDetails;
+    });
+
+    try {
+      await Promise.allSettled([
+        refreshPatientDetails(targetPatientId),
+        fetchDashboardData(selectedDate, { background: true })
+      ]);
+    } catch (refreshErr) {
+      console.warn("Xizmat yakunlandi, ammo ma'lumotlarni yangilashda xatolik:", refreshErr);
     } finally {
       setServiceActionId(null);
     }
@@ -1404,6 +1466,8 @@ export default function App() {
     if (serviceActionId !== null || isSavingPayment) return;
     window.clearTimeout(paymentSuccessTimerRef.current);
     patientDetailsRequestId.current += 1;
+    patientDetailsAbortRef.current?.abort();
+    patientDetailsAbortRef.current = null;
     setSelectedPatient(null);
     setPatientDetails(null);
     setPatientDetailsLoading(false);

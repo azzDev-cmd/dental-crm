@@ -418,7 +418,23 @@ export const dentalApi = {
 
   // Bemor uchun rejalashtirilgan xizmat
   planPatientService: (data) => api.post('/appointments/plan-service/', data),
-  updateTreatmentStatus: (id, status) => api.patch(`/treatments/${id}/`, { status }),
+  updateTreatmentStatus: (id, status, config = {}) =>
+    withRetry(
+      (attemptSignal) => api.patch(
+        `/treatments/${id}/`,
+        { status },
+        {
+          timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+          ...(attemptSignal ? { signal: attemptSignal } : {}),
+        }
+      ),
+      {
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? 1500,
+        maxDurationMs: config.maxDurationMs ?? 30000,
+        signal: config.signal,
+      }
+    ),
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data, config = {}) => api.post('/payments/', data, {
