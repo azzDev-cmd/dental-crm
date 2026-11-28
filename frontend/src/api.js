@@ -103,6 +103,7 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
+const DEFAULT_PAYMENT_TIMEOUT_MS = 75000;
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: DEFAULT_REQUEST_TIMEOUT_MS,
@@ -421,7 +422,7 @@ export const dentalApi = {
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data, config = {}) => api.post('/payments/', data, {
-    timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
     ...config,
   }),
   topUpBalance: (data, config = {}) =>
@@ -435,7 +436,7 @@ export const dentalApi = {
         payment_method: data?.payment_method || 'CASH',
       },
       {
-        timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
         ...config,
       }
     ),
@@ -446,7 +447,7 @@ export const dentalApi = {
       payment_method: paymentMethod || 'CASH',
     },
     {
-      timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      timeout: config.timeout ?? DEFAULT_PAYMENT_TIMEOUT_MS,
       ...config,
     }
   ),

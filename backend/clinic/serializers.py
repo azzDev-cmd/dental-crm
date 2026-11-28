@@ -42,6 +42,7 @@ class TreatmentSerializer(serializers.ModelSerializer):
 
 class PaymentSerializer(serializers.ModelSerializer):
     """To‘lov serializeri"""
+    patient = serializers.PrimaryKeyRelatedField(queryset=Patient.objects.only('id'))
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
 
     class Meta:

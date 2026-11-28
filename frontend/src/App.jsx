@@ -1191,13 +1191,27 @@ export default function App() {
         setPaymentStatusNotice(t('verifyingPaymentStatus'));
         await new Promise((resolve) => window.setTimeout(resolve, 3500));
         try {
-          const [verifyResult] = await Promise.all([
-            dentalApi.getPatientDetail(targetPatientId, { retries: 0 }),
-            fetchPatients('', { background: true, retries: 0 }),
+          const [detailOutcome, patientsOutcome] = await Promise.allSettled([
+            dentalApi.getPatientDetail(targetPatientId, { retries: 1 }),
+            dentalApi.getPatients('', { retries: 0 }),
             fetchDashboardData(selectedDate, { background: true })
           ]);
-          const freshDetail = verifyResult?.data;
-          const freshBalance = Number(freshDetail?.balance_due || 0);
+          const freshDetail =
+            detailOutcome.status === 'fulfilled' ? detailOutcome.value?.data : null;
+          const patientsPayload =
+            patientsOutcome.status === 'fulfilled' ? patientsOutcome.value?.data : null;
+          const freshPatientsList = Array.isArray(patientsPayload)
+            ? patientsPayload
+            : patientsPayload?.results;
+          if (Array.isArray(freshPatientsList)) {
+            setPatients(freshPatientsList);
+          }
+          const freshListPatient = Array.isArray(freshPatientsList)
+            ? freshPatientsList.find((item) => item.id === targetPatientId)
+            : null;
+          const verifiedBalance = Number(
+            freshDetail?.balance_due ?? freshListPatient?.balance_due ?? previousBalance
+          );
           const hasNewMatchingDeposit = (freshDetail?.payments || []).some(
             (item) =>
               !previousPaymentIds.has(item.id) &&
@@ -1205,10 +1219,23 @@ export default function App() {
               Math.abs(Number(item.amount_paid || 0) - submittedAmount) < 0.01
           );
           if (
-            freshDetail &&
-            (freshBalance > previousBalance + 0.001 || hasNewMatchingDeposit)
+            (freshDetail || freshListPatient) &&
+            (verifiedBalance > previousBalance + 0.001 || hasNewMatchingDeposit)
           ) {
-            setPatientDetails(freshDetail);
+            if (freshDetail) {
+              setPatientDetails(freshDetail);
+            } else if (freshListPatient) {
+              setPatientDetails((current) => ({
+                ...(current || {}),
+                balance_due: freshListPatient.balance_due,
+                total_paid: freshListPatient.total_paid,
+              }));
+              dentalApi.getPatientDetail(targetPatientId)
+                .then((res) => {
+                  if (res?.data) setPatientDetails(res.data);
+                })
+                .catch(() => {});
+            }
             setPaymentTarget(null);
             setPaymentAmount('');
             setPaymentMethod('CASH');
