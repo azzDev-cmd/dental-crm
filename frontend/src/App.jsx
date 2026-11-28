@@ -442,7 +442,10 @@ export default function App() {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [paymentError, setPaymentError] = useState('');
+  const [paymentStatusNotice, setPaymentStatusNotice] = useState('');
+  const [paymentSuccessNotice, setPaymentSuccessNotice] = useState('');
   const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
@@ -1010,6 +1013,8 @@ export default function App() {
     setPatientServiceTab('planned');
     setShowCancelledPatient(false);
     setShowAllPayments(false);
+    window.clearTimeout(paymentSuccessTimerRef.current);
+    setPaymentSuccessNotice('');
     setServiceError('');
 
     try {
@@ -1134,39 +1139,110 @@ export default function App() {
     }
   };
 
+  const isAmbiguousPaymentNetworkError = (err) => {
+    const status = err?.response?.status;
+    return (
+      err?.code === 'ECONNABORTED' ||
+      err?.code === 'ERR_NETWORK' ||
+      !err?.response ||
+      status >= 500
+    );
+  };
+
+  const showBalanceTopUpSuccess = () => {
+    window.clearTimeout(paymentSuccessTimerRef.current);
+    setPaymentSuccessNotice(t('balanceTopUpSuccess'));
+    paymentSuccessTimerRef.current = window.setTimeout(() => {
+      setPaymentSuccessNotice('');
+    }, 5000);
+  };
+
   const handleSavePayment = async (e) => {
     e.preventDefault();
-    if (!patientDetails || !paymentTarget) return;
+    if (!patientDetails || !paymentTarget || isSavingPayment) return;
+
+    const targetType = paymentTarget.type;
+    const targetPatientId = patientDetails.id;
+    const previousBalance = Number(patientDetails.balance_due || 0);
+    const previousPaymentIds = new Set((patientDetails.payments || []).map((item) => item.id));
+    const submittedAmount = Number(String(paymentAmount).trim().replace(/\s+/g, '').replace(',', '.')) || 0;
 
     setPaymentError('');
+    setPaymentStatusNotice('');
     setIsSavingPayment(true);
     try {
-      if (paymentTarget.type === 'deposit') {
+      if (targetType === 'deposit') {
         await dentalApi.topUpBalance({
-          patient: patientDetails.id,
+          patient: targetPatientId,
           amount_paid: paymentAmount,
           payment_method: paymentMethod,
           note: t('topUpBalance')
         });
-      } else if (paymentTarget.type === 'treatment') {
+      } else if (targetType === 'treatment') {
         await dentalApi.payTreatment(paymentTarget.treatment.id, paymentMethod);
       } else {
+        setIsSavingPayment(false);
         return;
       }
 
     } catch (err) {
       console.error("To'lovni saqlashda xatolik:", err);
+      if (targetType === 'deposit' && isAmbiguousPaymentNetworkError(err)) {
+        setPaymentStatusNotice(t('verifyingPaymentStatus'));
+        await new Promise((resolve) => window.setTimeout(resolve, 3500));
+        try {
+          const [verifyResult] = await Promise.all([
+            dentalApi.getPatientDetail(targetPatientId, { retries: 0 }),
+            fetchPatients('', { background: true, retries: 0 }),
+            fetchDashboardData(selectedDate, { background: true })
+          ]);
+          const freshDetail = verifyResult?.data;
+          const freshBalance = Number(freshDetail?.balance_due || 0);
+          const hasNewMatchingDeposit = (freshDetail?.payments || []).some(
+            (item) =>
+              !previousPaymentIds.has(item.id) &&
+              !item.treatment &&
+              Math.abs(Number(item.amount_paid || 0) - submittedAmount) < 0.01
+          );
+          if (
+            freshDetail &&
+            (freshBalance > previousBalance + 0.001 || hasNewMatchingDeposit)
+          ) {
+            setPatientDetails(freshDetail);
+            setPaymentTarget(null);
+            setPaymentAmount('');
+            setPaymentMethod('CASH');
+            setPaymentStatusNotice('');
+            setPaymentError('');
+            showBalanceTopUpSuccess();
+            setIsSavingPayment(false);
+            return;
+          }
+        } catch (verifyErr) {
+          console.warn("Balansni qayta tekshirishda xatolik:", verifyErr);
+        }
+        setPaymentStatusNotice('');
+        setPaymentError(formatPaymentErrorMessage(err, t('paymentNotConfirmedRetry')));
+        setIsSavingPayment(false);
+        return;
+      }
+
+      setPaymentStatusNotice('');
       setPaymentError(formatPaymentErrorMessage(err, t('paymentSaveFailed')));
       setIsSavingPayment(false);
       return;
     }
 
+    setPaymentStatusNotice('');
     setPaymentTarget(null);
     setPaymentAmount('');
     setPaymentMethod('CASH');
+    if (targetType === 'deposit') {
+      showBalanceTopUpSuccess();
+    }
     try {
       const [patientRefreshed, dashboardRefreshed] = await Promise.all([
-        refreshPatientDetails(patientDetails.id),
+        refreshPatientDetails(targetPatientId),
         fetchDashboardData()
       ]);
       if (!patientRefreshed || !dashboardRefreshed) {
@@ -1187,6 +1263,8 @@ export default function App() {
     setPatientServiceTab('planned');
     setShowCancelledPatient(false);
     setShowAllPayments(false);
+    window.clearTimeout(paymentSuccessTimerRef.current);
+    setPaymentSuccessNotice('');
     setServiceError('');
     setPaymentError('');
     setPaymentAmount('');
@@ -1210,17 +1288,21 @@ export default function App() {
     setPaymentTarget(null);
     setPaymentAmount('');
     setPaymentMethod('CASH');
+    setPaymentStatusNotice('');
     setPaymentError('');
   };
 
   const closePatientDetails = () => {
     if (serviceActionId !== null || isSavingPayment) return;
+    window.clearTimeout(paymentSuccessTimerRef.current);
     patientDetailsRequestId.current += 1;
     setSelectedPatient(null);
     setPatientDetails(null);
     setPatientDetailsLoading(false);
     setPatientDetailsError('');
     setPatientDetailsErrorDetail('');
+    setPaymentStatusNotice('');
+    setPaymentSuccessNotice('');
     setServiceError('');
     setPaymentTarget(null);
   };
@@ -2093,6 +2175,15 @@ export default function App() {
 
             {patientDetails ? (
               <div className="space-y-4">
+                {paymentSuccessNotice && (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{paymentSuccessNotice}</span>
+                  </div>
+                )}
                 <div className="glass-card rounded-2xl p-4">
                   <h3 className="text-lg font-bold text-slate-800">{patientDetails.full_name}</h3>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -2691,7 +2782,8 @@ export default function App() {
                       step="0.01"
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      disabled={isSavingPayment}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       required
                       autoFocus
                     />
@@ -2751,6 +2843,16 @@ export default function App() {
                     </p>
                   )}
                 </>
+              )}
+
+              {paymentStatusNotice && (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-700 dark:bg-sky-500/10 dark:text-sky-300"
+                >
+                  <RefreshCw className="h-4 w-4 shrink-0 animate-spin" />
+                  <span>{paymentStatusNotice}</span>
+                </p>
               )}
 
               {paymentError && (

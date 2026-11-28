@@ -420,19 +420,36 @@ export const dentalApi = {
   updateTreatmentStatus: (id, status) => api.patch(`/treatments/${id}/`, { status }),
 
   // Bemor balansi va xizmat to'lovlari
-  createPayment: (data) => api.post('/payments/', data),
-  topUpBalance: (data) =>
-    api.post('/payments/', {
-      ...data,
-      ...(data?.amount_paid !== undefined
-        ? { amount_paid: String(data.amount_paid).trim().replace(/\s+/g, '').replace(',', '.') }
-        : {}),
-      payment_method: data?.payment_method || 'CASH',
-    }),
-  payTreatment: (treatmentId, paymentMethod = 'CASH') => api.post('/payments/pay-treatment/', {
-    treatment_id: treatmentId,
-    payment_method: paymentMethod || 'CASH',
+  createPayment: (data, config = {}) => api.post('/payments/', data, {
+    timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    ...config,
   }),
+  topUpBalance: (data, config = {}) =>
+    api.post(
+      '/payments/',
+      {
+        ...data,
+        ...(data?.amount_paid !== undefined
+          ? { amount_paid: String(data.amount_paid).trim().replace(/\s+/g, '').replace(',', '.') }
+          : {}),
+        payment_method: data?.payment_method || 'CASH',
+      },
+      {
+        timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        ...config,
+      }
+    ),
+  payTreatment: (treatmentId, paymentMethod = 'CASH', config = {}) => api.post(
+    '/payments/pay-treatment/',
+    {
+      treatment_id: treatmentId,
+      payment_method: paymentMethod || 'CASH',
+    },
+    {
+      timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      ...config,
+    }
+  ),
 };
 
 export default api;
