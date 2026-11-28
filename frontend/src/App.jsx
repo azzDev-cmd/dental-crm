@@ -6,7 +6,12 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
   Camera, Trash2
 } from 'lucide-react';
-import { dentalApi, getCachedPatients } from './api';
+import {
+  dentalApi,
+  getCachedDashboard,
+  getCachedPatients,
+  saveCachedDashboard,
+} from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -327,11 +332,17 @@ export default function App() {
 
     return () => mediaQuery.removeEventListener('change', applyTheme);
   }, [theme]);
-  const [todayData, setTodayData] = useState({ results: [], count: 0 });
-  const [stats, setStats] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(getLocalDateString);
+  const [todayData, setTodayData] = useState(() => {
+    const cached = getCachedDashboard(getLocalDateString());
+    return cached?.todayData || { results: [], count: 0 };
+  });
+  const [stats, setStats] = useState(() => {
+    const cached = getCachedDashboard(getLocalDateString());
+    return cached?.stats || null;
+  });
   const [dashboardLoadError, setDashboardLoadError] = useState('');
   const [dashboardLoadErrorDetail, setDashboardLoadErrorDetail] = useState('');
-  const [selectedDate, setSelectedDate] = useState(getLocalDateString);
   const [cachedPatients, setCachedPatients] = useState(getCachedPatients);
   const [patients, setPatients] = useState(getCachedPatients);
   const [patientsLoading, setPatientsLoading] = useState(false);
@@ -355,6 +366,11 @@ export default function App() {
   const patientRequestId = useRef(0);
   const patientSearchRequestId = useRef(0);
   const dashboardRequestId = useRef(0);
+  const activeDashboardRequestsRef = useRef(0);
+  const activePatientRequestsRef = useRef(0);
+  const hasLoadedPatientsRef = useRef(false);
+  const isFirstDateEffectRef = useRef(true);
+  const initialDateRef = useRef(selectedDate);
   const visibilityStateRef = useRef({
     activeTab: 'today',
     patientsCount: 0,
@@ -426,6 +442,7 @@ export default function App() {
 
   const fetchDashboardData = useCallback(async (date = selectedDate) => {
     const requestId = ++dashboardRequestId.current;
+    activeDashboardRequestsRef.current += 1;
     setLoading(true);
     try {
       const [appointmentsRes, statsRes] = await Promise.all([
@@ -434,14 +451,16 @@ export default function App() {
       ]);
       if (requestId === dashboardRequestId.current) {
         const appointments = appointmentsRes.data.results || appointmentsRes.data;
-        setDashboardLoadError('');
-        setDashboardLoadErrorDetail('');
-        setTodayData({
+        const nextTodayData = {
           date,
           count: appointmentsRes.data.count ?? appointments.length,
           results: appointments
-        });
+        };
+        setDashboardLoadError('');
+        setDashboardLoadErrorDetail('');
+        setTodayData(nextTodayData);
         setStats(statsRes.data);
+        saveCachedDashboard(date, { todayData: nextTodayData, stats: statsRes.data });
       }
       return true;
     } catch (err) {
@@ -452,10 +471,20 @@ export default function App() {
           status: status ? ` (${status})` : '',
         }));
         setDashboardLoadErrorDetail(formatErrorDetail(err));
+        const cachedDashboard = getCachedDashboard(date);
+        if (cachedDashboard?.todayData) {
+          setTodayData((current) =>
+            current.date === date && current.results?.length > 0 ? current : cachedDashboard.todayData
+          );
+        }
+        if (cachedDashboard?.stats) {
+          setStats((current) => current || cachedDashboard.stats);
+        }
       }
       return false;
     } finally {
-      if (requestId === dashboardRequestId.current) {
+      activeDashboardRequestsRef.current = Math.max(0, activeDashboardRequestsRef.current - 1);
+      if (activeDashboardRequestsRef.current === 0) {
         setLoading(false);
       }
     }
@@ -467,6 +496,7 @@ export default function App() {
       : ++patientRequestId.current;
 
     if (!silent) {
+      activePatientRequestsRef.current += 1;
       setPatientsLoading(true);
       setPatientsLoadError('');
       setPatientsLoadErrorDetail('');
@@ -486,6 +516,7 @@ export default function App() {
         ? requestId === patientSearchRequestId.current
         : requestId === patientRequestId.current;
       if (isLatest) {
+        hasLoadedPatientsRef.current = true;
         setPatients(data);
         setPatientsLoadError('');
         setPatientsLoadErrorDetail('');
@@ -515,8 +546,11 @@ export default function App() {
       }
       return false;
     } finally {
-      if (!silent && requestId === patientRequestId.current) {
-        setPatientsLoading(false);
+      if (!silent) {
+        activePatientRequestsRef.current = Math.max(0, activePatientRequestsRef.current - 1);
+        if (activePatientRequestsRef.current === 0) {
+          setPatientsLoading(false);
+        }
       }
     }
   }, [t]);
@@ -531,7 +565,22 @@ export default function App() {
     };
   }, [activeTab, cachedPatients.length, patients.length, patientsLoadError, todayData.results, dashboardLoadError]);
 
+  // Dastlabki yuklanish (faqat 1 marta mount bo'lganda)
   useEffect(() => {
+    fetchDashboardData(initialDateRef.current);
+    fetchPatients('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (isFirstDateEffectRef.current) {
+      isFirstDateEffectRef.current = false;
+      return;
+    }
+    const cachedDashboard = getCachedDashboard(selectedDate);
+    if (cachedDashboard?.todayData) {
+      setTodayData(cachedDashboard.todayData);
+    }
     fetchDashboardData(selectedDate);
   }, [selectedDate, fetchDashboardData]);
 
@@ -603,10 +652,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (activeTab === 'patients' || activeTab === 'add') {
+    if (
+      (activeTab === 'patients' || activeTab === 'add') &&
+      (!hasLoadedPatientsRef.current || Boolean(patientsLoadError)) &&
+      activePatientRequestsRef.current === 0
+    ) {
       fetchPatients('');
     }
-  }, [activeTab, fetchPatients]);
+  }, [activeTab, patientsLoadError, fetchPatients]);
 
   const persistDoctorProfile = (nextProfile) => {
     setDoctorProfile(nextProfile);

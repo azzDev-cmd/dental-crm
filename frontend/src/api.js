@@ -17,6 +17,7 @@ const apiUrl = (
 export const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
 
 export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
+export const DASHBOARD_CACHE_STORAGE_KEY = 'cached_dashboard';
 
 export const getCachedPatients = () => {
   try {
@@ -39,15 +40,50 @@ export const saveCachedPatients = (patientsList) => {
   }
 };
 
+export const getCachedDashboard = (date) => {
+  try {
+    const raw = window.localStorage.getItem(DASHBOARD_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      todayData: parsed.byDate?.[date] || null,
+      stats: parsed.stats || null,
+    };
+  } catch (error) {
+    console.warn('Could not read cached dashboard:', error);
+    return null;
+  }
+};
+
+export const saveCachedDashboard = (date, { todayData, stats }) => {
+  try {
+    const raw = window.localStorage.getItem(DASHBOARD_CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existingByDate =
+      parsed?.byDate && typeof parsed.byDate === 'object' ? parsed.byDate : {};
+    const nextCache = {
+      byDate: {
+        ...existingByDate,
+        ...(date && todayData ? { [date]: todayData } : {}),
+      },
+      stats: stats ?? parsed?.stats ?? null,
+    };
+    window.localStorage.setItem(DASHBOARD_CACHE_STORAGE_KEY, JSON.stringify(nextCache));
+  } catch (error) {
+    console.warn('Could not save cached dashboard:', error);
+  }
+};
+
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 12000,
+  timeout: 10000,
   headers: {
     Accept: 'application/json',
   },
 });
 
-const DEFAULT_RETRY_COUNT = 2;
+const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 2500;
 
 const isCanceledError = (error, signal) =>
