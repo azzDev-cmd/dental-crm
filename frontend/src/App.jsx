@@ -3,11 +3,13 @@ import {
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
-  ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban
+  ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
+  Camera, Trash2
 } from 'lucide-react';
 import { dentalApi } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
+import { compressProfileImage, getInitials } from './utils/imageUtils';
 import {
   formatUzbekPhoneDisplay,
   isoToDisplayDate,
@@ -41,6 +43,7 @@ const DEFAULT_DOCTOR_PROFILE = {
   name: 'Dr. Azizbek',
   specialty: 'Stomatolog-terapevt',
   clinic: 'Dental CRM',
+  avatar: '',
 };
 const getInitialDoctorProfile = () => {
   try {
@@ -48,16 +51,35 @@ const getInitialDoctorProfile = () => {
     if (!rawProfile) return DEFAULT_DOCTOR_PROFILE;
     const parsed = JSON.parse(rawProfile);
     if (!parsed || typeof parsed !== 'object') return DEFAULT_DOCTOR_PROFILE;
+    const avatar = typeof parsed.avatar === 'string' && parsed.avatar.startsWith('data:image/')
+      ? parsed.avatar
+      : '';
     return {
       name: String(parsed.name ?? '').trim() || DEFAULT_DOCTOR_PROFILE.name,
       specialty: String(parsed.specialty ?? '').trim() || DEFAULT_DOCTOR_PROFILE.specialty,
       clinic: String(parsed.clinic ?? '').trim() || DEFAULT_DOCTOR_PROFILE.clinic,
+      avatar,
     };
   } catch (error) {
     console.warn('Could not read the saved doctor profile:', error);
     return DEFAULT_DOCTOR_PROFILE;
   }
 };
+function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base' }) {
+  return (
+    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none ${className}`}>
+      {avatar ? (
+        <img
+          src={avatar}
+          alt={name}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{getInitials(name)}</span>
+      )}
+    </div>
+  );
+}
 const getInitialLanguage = () => {
   try {
     const savedLanguage = window.localStorage.getItem('app_lang');
@@ -239,6 +261,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
   const [doctorProfile, setDoctorProfile] = useState(getInitialDoctorProfile);
   const [profileEdit, setProfileEdit] = useState(null);
+  const [profilePhotoError, setProfilePhotoError] = useState('');
+  const [isProcessingAvatar, setIsProcessingAvatar] = useState(false);
+  const profileAvatarInputRef = useRef(null);
+  const modalAvatarInputRef = useRef(null);
   const [language, setLanguage] = useState(getInitialLanguage);
   const [theme, setTheme] = useState(() => {
     try {
@@ -484,12 +510,59 @@ export default function App() {
     }
   }, [activeTab, searchQuery]);
 
+  const persistDoctorProfile = (nextProfile) => {
+    setDoctorProfile(nextProfile);
+    try {
+      window.localStorage.setItem(DOCTOR_PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
+      return true;
+    } catch (error) {
+      console.warn('Could not save the doctor profile:', error);
+      return false;
+    }
+  };
+
   const openProfileEdit = () => {
+    setProfilePhotoError('');
     setProfileEdit({
       name: doctorProfile.name,
       specialty: doctorProfile.specialty,
       clinic: doctorProfile.clinic,
+      avatar: doctorProfile.avatar || '',
     });
+  };
+
+  const handleProfileAvatarUpload = async (event, inModal = false) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || isProcessingAvatar) return;
+
+    setProfilePhotoError('');
+    setIsProcessingAvatar(true);
+    try {
+      const compressedAvatar = await compressProfileImage(file, { maxSize: 256, quality: 0.82 });
+      if (inModal) {
+        setProfileEdit((current) => current ? { ...current, avatar: compressedAvatar } : current);
+      } else {
+        const saved = persistDoctorProfile({ ...doctorProfile, avatar: compressedAvatar });
+        if (!saved) {
+          setProfilePhotoError(t('photoUploadFailed'));
+        }
+      }
+    } catch (error) {
+      console.warn('Could not process profile avatar:', error);
+      setProfilePhotoError(t('photoUploadFailed'));
+    } finally {
+      setIsProcessingAvatar(false);
+    }
+  };
+
+  const handleRemoveProfileAvatar = (inModal = false) => {
+    setProfilePhotoError('');
+    if (inModal) {
+      setProfileEdit((current) => current ? { ...current, avatar: '' } : current);
+    } else {
+      persistDoctorProfile({ ...doctorProfile, avatar: '' });
+    }
   };
 
   const handleSaveProfile = (event) => {
@@ -500,12 +573,12 @@ export default function App() {
       name: profileEdit.name.trim() || DEFAULT_DOCTOR_PROFILE.name,
       specialty: profileEdit.specialty.trim() || DEFAULT_DOCTOR_PROFILE.specialty,
       clinic: profileEdit.clinic.trim() || DEFAULT_DOCTOR_PROFILE.clinic,
+      avatar: profileEdit.avatar || '',
     };
-    setDoctorProfile(updatedProfile);
-    try {
-      window.localStorage.setItem(DOCTOR_PROFILE_STORAGE_KEY, JSON.stringify(updatedProfile));
-    } catch (error) {
-      console.warn('Could not save the doctor profile:', error);
+    const saved = persistDoctorProfile(updatedProfile);
+    if (!saved) {
+      setProfilePhotoError(t('photoUploadFailed'));
+      return;
     }
     setProfileEdit(null);
   };
@@ -913,14 +986,21 @@ export default function App() {
           className="pointer-events-none absolute inset-0 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/85"
         />
         <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-bold text-sky-600 dark:text-sky-400">
-              {doctorProfile.clinic}
-            </h1>
-            <p className="flex items-center gap-1.5 truncate text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span className="truncate">{doctorProfile.name}</span>
-            </p>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <DoctorAvatar
+              name={doctorProfile.name}
+              avatar={doctorProfile.avatar}
+              className="h-9 w-9 border border-sky-200/80 bg-sky-100/90 text-xs text-sky-700 shadow-xs dark:border-white/15 dark:bg-sky-500/20 dark:text-sky-300"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg leading-tight font-bold text-sky-600 dark:text-sky-400">
+                {doctorProfile.clinic}
+              </h1>
+              <p className="flex items-center gap-1.5 truncate text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span className="truncate">{doctorProfile.name}</span>
+              </p>
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ThemeDropdown theme={theme} onChange={setTheme} t={t} />
@@ -1413,15 +1493,66 @@ export default function App() {
 
             <div className="glass-card mb-3 overflow-hidden rounded-3xl">
               <div className="bg-linear-to-br from-sky-600 to-blue-700 p-5 text-white">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25">
-                    <UserCircle className="h-8 w-8" />
+                <input
+                  ref={profileAvatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => handleProfileAvatarUpload(event, false)}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-3.5">
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => profileAvatarInputRef.current?.click()}
+                      disabled={isProcessingAvatar}
+                      aria-label={doctorProfile.avatar ? t('changePhoto') : t('uploadPhoto')}
+                      className="group relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                      <DoctorAvatar
+                        name={doctorProfile.name}
+                        avatar={doctorProfile.avatar}
+                        className="h-16 w-16 bg-white/20 text-lg text-white ring-2 ring-white/35 backdrop-blur-md transition group-hover:brightness-95"
+                      />
+                      <span className="absolute -right-0.5 -bottom-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-sky-500 text-white shadow-md">
+                        {isProcessingAvatar
+                          ? <RefreshCw className="h-3 w-3 animate-spin" />
+                          : <Camera className="h-3 w-3" />}
+                      </span>
+                    </button>
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-sky-100">{t('doctor')}</p>
                     <h3 className="truncate text-lg font-bold">{doctorProfile.name}</h3>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => profileAvatarInputRef.current?.click()}
+                        disabled={isProcessingAvatar}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-white/25 disabled:opacity-60"
+                      >
+                        <Camera className="h-3 w-3" />
+                        {doctorProfile.avatar ? t('changePhoto') : t('uploadPhoto')}
+                      </button>
+                      {doctorProfile.avatar && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveProfileAvatar(false)}
+                          disabled={isProcessingAvatar}
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-rose-500/40 disabled:opacity-60"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          {t('removePhoto')}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
+                {profilePhotoError && !profileEdit && (
+                  <p role="alert" className="mt-3 rounded-xl bg-rose-950/35 px-3 py-1.5 text-xs text-rose-100">
+                    {profilePhotoError}
+                  </p>
+                )}
               </div>
 
               <div className="divide-y divide-slate-100 px-4">
@@ -2359,6 +2490,54 @@ export default function App() {
             </header>
 
             <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-slate-800/60">
+                <input
+                  ref={modalAvatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => handleProfileAvatarUpload(event, true)}
+                  className="hidden"
+                />
+                <DoctorAvatar
+                  name={profileEdit.name || doctorProfile.name}
+                  avatar={profileEdit.avatar}
+                  className="h-14 w-14 border border-sky-200 bg-sky-100 text-base text-sky-700 dark:border-white/15 dark:bg-sky-500/20 dark:text-sky-300"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('profilePhoto')}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => modalAvatarInputRef.current?.click()}
+                      disabled={isProcessingAvatar}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                    >
+                      {isProcessingAvatar
+                        ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        : <Camera className="h-3.5 w-3.5" />}
+                      {profileEdit.avatar ? t('changePhoto') : t('uploadPhoto')}
+                    </button>
+                    {profileEdit.avatar && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProfileAvatar(true)}
+                        disabled={isProcessingAvatar}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {t('removePhoto')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {profilePhotoError && (
+                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                  {profilePhotoError}
+                </p>
+              )}
+
               <div>
                 <label htmlFor="doctor-profile-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('doctorName')} <span className="text-rose-500">*</span>
@@ -2450,7 +2629,15 @@ export default function App() {
           onClick={() => setActiveTab('profile')}
           className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-xs transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/10 font-semibold text-sky-600 dark:text-sky-300' : 'text-slate-400'}`}
         >
-          <UserCircle className="w-5 h-5 mb-0.5" />
+          {doctorProfile.avatar ? (
+            <DoctorAvatar
+              name={doctorProfile.name}
+              avatar={doctorProfile.avatar}
+              className="mb-0.5 h-5 w-5 ring-1 ring-sky-500/40"
+            />
+          ) : (
+            <UserCircle className="mb-0.5 h-5 w-5" />
+          )}
           {t('profile')}
         </button>
       </nav>
