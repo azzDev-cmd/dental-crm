@@ -13,7 +13,7 @@ class TelegramError(Exception):
     """Raised when Telegram rejects or cannot process a Bot API request."""
 
 
-def telegram_api_request(method, data):
+def telegram_api_request(method, data, timeout=3):
     token = settings.TELEGRAM_BOT_TOKEN
     if not token:
         raise TelegramError("Telegram bot is not configured.")
@@ -25,7 +25,7 @@ def telegram_api_request(method, data):
         method="POST",
     )
     try:
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read())
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
         raise TelegramError("Telegram Bot API request failed.") from error
@@ -35,8 +35,8 @@ def telegram_api_request(method, data):
     return result.get("result")
 
 
-def send_telegram_message(chat_id, text):
-    return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text})
+def send_telegram_message(chat_id, text, timeout=3):
+    return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
 
 
 def validate_web_app_init_data(init_data):

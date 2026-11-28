@@ -100,6 +100,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
     @action(detail=True, methods=['post'], url_path='send-reminder')
     @transaction.atomic
     def send_reminder(self, request, pk=None):
@@ -160,7 +164,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             f"{appointment_time.strftime('%H:%M')} da stomatolog qabuliga kutamiz."
         )
         try:
-            send_telegram_message(appointment.patient.telegram_chat_id, message)
+            send_telegram_message(appointment.patient.telegram_chat_id, message, timeout=3)
         except TelegramError:
             return Response(
                 {'error': "Telegram orqali eslatma yuborilmadi. Qayta urinib ko'ring."},

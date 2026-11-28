@@ -417,7 +417,10 @@ export const dentalApi = {
   }),
 
   // Bemor uchun rejalashtirilgan xizmat
-  planPatientService: (data) => api.post('/appointments/plan-service/', data),
+  planPatientService: (data, config = {}) => api.post('/appointments/plan-service/', data, {
+    timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    ...config,
+  }),
   updateTreatmentStatus: async (id, status, config = {}) => {
     const requestConfig = {
       retries: config.retries ?? DEFAULT_RETRY_COUNT,

@@ -826,6 +826,7 @@ export default function App() {
     event.preventDefault();
     if (!appointmentEdit || isSavingAppointment) return;
 
+    const editingPatientId = appointmentEdit.appointment.patient?.id;
     setAppointmentEditError('');
     setIsSavingAppointment(true);
     try {
@@ -840,6 +841,7 @@ export default function App() {
       }
 
       await dentalApi.updateAppointment(appointmentEdit.appointment.id, payload);
+      setAppointmentEdit(null);
     } catch (error) {
       console.error("Qabulni tahrirlashda xatolik:", error);
       const responseData = error.response?.data;
@@ -848,27 +850,17 @@ export default function App() {
           ? Object.values(responseData).flat().join(' ')
           : t('appointmentUpdateFailed')
       );
-      setIsSavingAppointment(false);
       return;
-    }
-
-    setAppointmentEdit(null);
-    try {
-      const refreshResults = await Promise.all([
-        fetchDashboardData(selectedDate),
-        patientDetails?.id === appointmentEdit.appointment.patient.id
-          ? refreshPatientDetails(patientDetails.id)
-          : Promise.resolve(true)
-      ]);
-      if (refreshResults.some((result) => result === false)) {
-        window.alert(t('appointmentSavedRefreshFailed'));
-      }
-    } catch (error) {
-      console.error("Qabul saqlandi, ammo ma'lumotlarni yangilashda xatolik:", error);
-      window.alert(t('appointmentSavedRefreshFailed'));
     } finally {
       setIsSavingAppointment(false);
     }
+
+    Promise.allSettled([
+      fetchDashboardData(selectedDate, { background: true }),
+      patientDetails?.id === editingPatientId
+        ? refreshPatientDetails(patientDetails.id, { background: true })
+        : Promise.resolve(true)
+    ]);
   };
 
   const handleCancelAppointment = async (appointment) => {
@@ -905,21 +897,22 @@ export default function App() {
 
   const handleCreateAppointment = async (e) => {
     e.preventDefault();
+    if (isCreatingAppointment) return;
     if (!newAppt.patient_id || !newAppt.appointment_time || !newAppt.procedure_name.trim() || !newAppt.price) {
       alert(t('appointmentFieldsRequired'));
       return;
     }
     setIsCreatingAppointment(true);
+    let createdAppointment = null;
     try {
-      await dentalApi.planPatientService({
+      const response = await dentalApi.planPatientService({
         patient_id: newAppt.patient_id,
         appointment_time: newAppt.appointment_time,
         complaint_or_note: newAppt.complaint_or_note,
         procedure_name: newAppt.procedure_name.trim(),
         price: newAppt.price
       });
-      await fetchPatients(searchQuery);
-      alert(t('appointmentCreated'));
+      createdAppointment = response?.data || null;
       setNewAppt({
         patient_id: '',
         appointment_time: getLocalDateTimeValue(),
@@ -929,13 +922,37 @@ export default function App() {
         customService: false
       });
       setActiveTab('today');
-      await fetchDashboardData();
     } catch (err) {
       console.error("Qabul va xizmatni saqlashda xatolik:", err);
-      alert(t('appointmentSaveFailed'));
+      alert(formatPaymentErrorMessage(err, t('appointmentSaveFailed')));
+      return;
     } finally {
       setIsCreatingAppointment(false);
     }
+
+    if (createdAppointment?.id) {
+      const createdDate = getLocalDateString(new Date(createdAppointment.appointment_time));
+      if (createdDate === selectedDate) {
+        setTodayData((current) => {
+          const existing = Array.isArray(current.results) ? current.results : [];
+          if (existing.some((item) => item.id === createdAppointment.id)) return current;
+          const nextResults = [...existing, createdAppointment].sort(
+            (a, b) => new Date(a.appointment_time) - new Date(b.appointment_time)
+          );
+          return {
+            ...current,
+            count: nextResults.length,
+            results: nextResults,
+          };
+        });
+      }
+    }
+
+    alert(t('appointmentCreated'));
+    Promise.allSettled([
+      fetchDashboardData(selectedDate, { background: true }),
+      fetchPatients('', { background: true })
+    ]);
   };
 
   const handleCreatePatient = async (e) => {
@@ -1130,10 +1147,10 @@ export default function App() {
     }
   };
 
-  const refreshPatientDetails = async (patientId) => {
+  const refreshPatientDetails = async (patientId, { background = false } = {}) => {
     const [detailOutcome, patientsOutcome] = await Promise.allSettled([
       dentalApi.getPatientDetail(patientId),
-      fetchPatients('')
+      fetchPatients('', { background })
     ]);
     if (detailOutcome.status === 'fulfilled' && detailOutcome.value?.data) {
       setPatientDetails(detailOutcome.value.data);
@@ -1210,8 +1227,9 @@ export default function App() {
     } catch (err) {
       console.error("Xizmat holatini yangilashda xatolik:", err);
       setServiceError(formatPaymentErrorMessage(err, t('serviceCompleteFailed')));
-      setServiceActionId(null);
       return;
+    } finally {
+      setServiceActionId(null);
     }
 
     setPatientDetails((current) => {
@@ -1237,16 +1255,10 @@ export default function App() {
       return nextDetails;
     });
 
-    try {
-      await Promise.allSettled([
-        refreshPatientDetails(targetPatientId),
-        fetchDashboardData(selectedDate, { background: true })
-      ]);
-    } catch (refreshErr) {
-      console.warn("Xizmat yakunlandi, ammo ma'lumotlarni yangilashda xatolik:", refreshErr);
-    } finally {
-      setServiceActionId(null);
-    }
+    Promise.allSettled([
+      refreshPatientDetails(targetPatientId, { background: true }),
+      fetchDashboardData(selectedDate, { background: true })
+    ]);
   };
 
   const isAmbiguousPaymentNetworkError = (err) => {
@@ -1282,6 +1294,7 @@ export default function App() {
     setPaymentStatusNotice('');
     setIsSavingPayment(true);
     let savedPayment = null;
+    let verifiedInCatch = false;
     try {
       if (targetType === 'deposit') {
         const paymentRes = await dentalApi.topUpBalance({
@@ -1295,10 +1308,8 @@ export default function App() {
         const paymentRes = await dentalApi.payTreatment(targetTreatmentId);
         savedPayment = paymentRes?.data || null;
       } else {
-        setIsSavingPayment(false);
         return;
       }
-
     } catch (err) {
       console.error("To'lovni saqlashda xatolik:", err);
       if (targetType === 'deposit' && isAmbiguousPaymentNetworkError(err)) {
@@ -1357,28 +1368,30 @@ export default function App() {
                 })
                 .catch(() => {});
             }
-            setPaymentTarget(null);
-            setPaymentAmount('');
-            setPaymentMethod('CASH');
-            setPaymentStatusNotice('');
-            setPaymentError('');
-            showBalanceTopUpSuccess();
-            setIsSavingPayment(false);
-            return;
+            verifiedInCatch = true;
           }
         } catch (verifyErr) {
           console.warn("Balansni qayta tekshirishda xatolik:", verifyErr);
         }
+        if (verifiedInCatch) {
+          setPaymentTarget(null);
+          setPaymentAmount('');
+          setPaymentMethod('CASH');
+          setPaymentStatusNotice('');
+          setPaymentError('');
+          showBalanceTopUpSuccess();
+          return;
+        }
         setPaymentStatusNotice('');
         setPaymentError(formatPaymentErrorMessage(err, t('paymentNotConfirmedRetry')));
-        setIsSavingPayment(false);
         return;
       }
 
       setPaymentStatusNotice('');
       setPaymentError(formatPaymentErrorMessage(err, t('paymentSaveFailed')));
-      setIsSavingPayment(false);
       return;
+    } finally {
+      setIsSavingPayment(false);
     }
 
     if (savedPayment) {
@@ -1422,20 +1435,10 @@ export default function App() {
     if (targetType === 'deposit') {
       showBalanceTopUpSuccess();
     }
-    try {
-      const [patientRefreshed, dashboardRefreshed] = await Promise.all([
-        refreshPatientDetails(targetPatientId),
-        fetchDashboardData()
-      ]);
-      if (!patientRefreshed || !dashboardRefreshed) {
-        window.alert(t('paymentSavedRefreshFailed'));
-      }
-    } catch (err) {
-      console.error("To'lov saqlandi, ammo ma'lumotlarni yangilashda xatolik:", err);
-      window.alert(t('paymentSavedRefreshFailed'));
-    } finally {
-      setIsSavingPayment(false);
-    }
+    Promise.allSettled([
+      refreshPatientDetails(targetPatientId, { background: true }),
+      fetchDashboardData(selectedDate, { background: true })
+    ]);
   };
 
   const openAppointmentPayment = async (appointment) => {
