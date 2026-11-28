@@ -359,13 +359,18 @@ export const dentalApi = {
     }
   },
   getPatient: async (id, config = {}) => {
+    const detailTimeout = config.timeout ?? 15000;
+    const detailMaxDuration = config.maxDurationMs ?? 15000;
     try {
       const response = await withRetry(
-        (attemptSignal) => api.get(`/patients/${id}/`, noCacheParams({}, config, attemptSignal)),
+        (attemptSignal) => api.get(
+          `/patients/${id}/`,
+          noCacheParams({}, { timeout: detailTimeout, ...config }, attemptSignal)
+        ),
         {
-          retries: config.retries ?? 1,
+          retries: config.retries ?? 0,
           delayMs: config.retryDelayMs,
-          maxDurationMs: config.maxDurationMs,
+          maxDurationMs: detailMaxDuration,
           signal: config.signal,
         }
       );

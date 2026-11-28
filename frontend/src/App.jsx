@@ -1868,29 +1868,6 @@ export default function App() {
 
             {patientDetails ? (
               <div className="space-y-4">
-                {patientDetailsError && (
-                  <div
-                    role="alert"
-                    className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:text-rose-200"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p>{patientDetailsError}</p>
-                      {patientDetailsErrorDetail && (
-                        <p className="mt-1 break-words font-mono text-[11px] opacity-80">
-                          {patientDetailsErrorDetail}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openPatientDetails(selectedPatient)}
-                      disabled={patientDetailsLoading}
-                      className="shrink-0 font-semibold underline disabled:opacity-60"
-                    >
-                      {t('refreshData')}
-                    </button>
-                  </div>
-                )}
                 <div className="glass-card rounded-2xl p-4">
                   <h3 className="text-lg font-bold text-slate-800">{patientDetails.full_name}</h3>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -1960,13 +1937,44 @@ export default function App() {
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-semibold text-slate-800">{t('appointments')}</h3>
-                    {patientDetailsLoading && (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                        {t('loading')}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {patientDetailsLoading ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                          {t('loading')}
+                        </span>
+                      ) : patientDetailsError ? (
+                        <button
+                          type="button"
+                          onClick={() => openPatientDetails(selectedPatient)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800/80 dark:text-sky-300"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          {t('refreshData')}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
+                  {patientDetailsError && (!patientDetails.appointments || patientDetails.appointments.length === 0) && (
+                    <div className="glass-card flex items-center justify-between gap-3 rounded-2xl border-dashed p-3 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-600 dark:text-slate-300">{patientDetailsError}</p>
+                        {patientDetailsErrorDetail && (
+                          <p className="mt-0.5 break-words font-mono text-[10px] text-slate-400">
+                            {patientDetailsErrorDetail}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openPatientDetails(selectedPatient)}
+                        disabled={patientDetailsLoading}
+                        className="shrink-0 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300"
+                      >
+                        {t('refreshData')}
+                      </button>
+                    </div>
+                  )}
                   {patientDetails.appointments?.map((appointment) => (
                     <article
                       key={appointment.id}

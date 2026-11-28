@@ -41,8 +41,8 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        if self.action in ['list', 'retrieve']:
-            queryset = queryset.annotate(
+        if self.action == 'list':
+            return queryset.annotate(
                 unpaid_services_count=Count(
                     'appointments__treatments',
                     filter=Q(appointments__treatments__payments__isnull=True),
@@ -50,7 +50,7 @@ class PatientViewSet(viewsets.ModelViewSet):
                 )
             )
         if self.action == 'retrieve':
-            queryset = queryset.prefetch_related(
+            return queryset.prefetch_related(
                 'appointments__patient',
                 'appointments__treatments__payments',
                 'appointments__payments',
