@@ -356,6 +356,19 @@ class TreatmentViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(appointment_id=appointment_id)
         return queryset
 
+    def _sync_linked_appointment_completion(self, treatment):
+        appointment = getattr(treatment, 'appointment', None)
+        if (
+            appointment is not None
+            and treatment.status == Treatment.Status.COMPLETED
+            and appointment.status not in (
+                Appointment.Status.COMPLETED,
+                Appointment.Status.CANCELLED,
+            )
+        ):
+            appointment.status = Appointment.Status.COMPLETED
+            appointment.save(update_fields=['status', 'updated_at'])
+
     @transaction.atomic
     def perform_update(self, serializer):
         treatment = serializer.instance
@@ -366,6 +379,8 @@ class TreatmentViewSet(viewsets.ModelViewSet):
             updated_treatment = serializer.save(performed_at=timezone.now())
         else:
             updated_treatment = serializer.save()
+
+        self._sync_linked_appointment_completion(updated_treatment)
 
         linked_payments = Payment.objects.select_for_update().filter(treatment=updated_treatment)
         if not linked_payments.exists():
@@ -402,6 +417,7 @@ class TreatmentViewSet(viewsets.ModelViewSet):
             treatment.status = Treatment.Status.COMPLETED
             treatment.performed_at = timezone.now()
             treatment.save(update_fields=['status', 'performed_at'])
+        self._sync_linked_appointment_completion(treatment)
         return Response(TreatmentSerializer(treatment).data, status=status.HTTP_200_OK)
 
     @transaction.atomic

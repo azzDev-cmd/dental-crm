@@ -551,6 +551,8 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         )
         self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_res.data['status'], Treatment.Status.COMPLETED)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.COMPLETED)
 
         planned_second = Treatment.objects.create(
             appointment=self.appointment,

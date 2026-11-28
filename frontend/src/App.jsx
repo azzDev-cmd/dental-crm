@@ -1348,21 +1348,30 @@ export default function App() {
           return;
         }
         const updatedTreatment = response?.data || null;
+        let completedAppointmentId = updatedTreatment?.appointment || null;
         setPatientDetails((current) => {
           if (!current || current.id !== targetPatientId) return current;
-          const nextAppointments = (current.appointments || []).map((appointment) => ({
-            ...appointment,
-            treatments: (appointment.treatments || []).map((item) =>
-              item.id === treatmentId
-                ? {
-                    ...item,
-                    ...(updatedTreatment || {}),
-                    status: 'COMPLETED',
-                    performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
-                  }
-                : item
-            ),
-          }));
+          const nextAppointments = (current.appointments || []).map((appointment) => {
+            const containsTreatment = (appointment.treatments || []).some(
+              (item) => item.id === treatmentId
+            );
+            if (!containsTreatment) return appointment;
+            completedAppointmentId = appointment.id;
+            return {
+              ...appointment,
+              status: appointment.status === 'CANCELLED' ? appointment.status : 'COMPLETED',
+              treatments: (appointment.treatments || []).map((item) =>
+                item.id === treatmentId
+                  ? {
+                      ...item,
+                      ...(updatedTreatment || {}),
+                      status: 'COMPLETED',
+                      performed_at: updatedTreatment?.performed_at || new Date().toISOString(),
+                    }
+                  : item
+              ),
+            };
+          });
           const nextDetails = {
             ...current,
             appointments: nextAppointments,
@@ -1370,6 +1379,16 @@ export default function App() {
           saveCachedPatientDetail(nextDetails);
           return nextDetails;
         });
+        if (completedAppointmentId) {
+          setTodayData((current) => ({
+            ...current,
+            results: (current.results || []).map((item) =>
+              item.id === completedAppointmentId && item.status !== 'CANCELLED'
+                ? { ...item, status: 'COMPLETED' }
+                : item
+            ),
+          }));
+        }
       },
       onError: (err) => {
         console.error("Xizmat holatini yangilashda xatolik:", err);
