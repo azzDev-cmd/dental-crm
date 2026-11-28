@@ -4,7 +4,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt
+  Banknote, CreditCard, Smartphone, Receipt
 } from 'lucide-react';
 import {
   dentalApi,
@@ -17,7 +17,7 @@ import {
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
-import { compressProfileImage, getInitials } from './utils/imageUtils';
+import { getInitials } from './utils/imageUtils';
 import {
   filterPatients,
   formatUzbekPhoneDisplay,
@@ -105,32 +105,30 @@ const formatErrorDetail = (err) => {
     message || null,
   ].filter(Boolean).join(' • ');
 };
-const DOCTOR_PROFILE_STORAGE_KEY = 'doctor_profile';
 const DEFAULT_DOCTOR_PROFILE = {
   name: 'Dr. Azizbek',
   specialty: 'Stomatolog-terapevt',
   clinic: 'Dental CRM',
   avatar: '',
 };
-const getInitialDoctorProfile = () => {
-  try {
-    const rawProfile = window.localStorage.getItem(DOCTOR_PROFILE_STORAGE_KEY);
-    if (!rawProfile) return DEFAULT_DOCTOR_PROFILE;
-    const parsed = JSON.parse(rawProfile);
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_DOCTOR_PROFILE;
-    const avatar = typeof parsed.avatar === 'string' && parsed.avatar.startsWith('data:image/')
-      ? parsed.avatar
-      : '';
+const getTelegramUser = () => {
+  const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+  return tgUser && typeof tgUser === 'object' ? tgUser : null;
+};
+const getDoctorProfileFromTelegramUser = (tgUser) => {
+  if (tgUser && typeof tgUser === 'object') {
+    const firstName = String(tgUser.first_name ?? '').trim();
+    const lastName = String(tgUser.last_name ?? '').trim();
+    const fullName = [firstName, lastName].filter(Boolean).join(' ');
+    const username = String(tgUser.username ?? '').trim();
     return {
-      name: String(parsed.name ?? '').trim() || DEFAULT_DOCTOR_PROFILE.name,
-      specialty: String(parsed.specialty ?? '').trim() || DEFAULT_DOCTOR_PROFILE.specialty,
-      clinic: String(parsed.clinic ?? '').trim() || DEFAULT_DOCTOR_PROFILE.clinic,
-      avatar,
+      name: fullName || (username ? `@${username}` : DEFAULT_DOCTOR_PROFILE.name),
+      specialty: DEFAULT_DOCTOR_PROFILE.specialty,
+      clinic: DEFAULT_DOCTOR_PROFILE.clinic,
+      avatar: typeof tgUser.photo_url === 'string' ? tgUser.photo_url.trim() : '',
     };
-  } catch (error) {
-    console.warn('Could not read the saved doctor profile:', error);
-    return DEFAULT_DOCTOR_PROFILE;
   }
+  return DEFAULT_DOCTOR_PROFILE;
 };
 function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base' }) {
   return (
@@ -329,11 +327,8 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [splashExiting, setSplashExiting] = useState(false);
   const splashTimersRef = useRef({ exit: null, hide: null });
-  const [doctorProfile, setDoctorProfile] = useState(getInitialDoctorProfile);
-  const [profileEdit, setProfileEdit] = useState(null);
-  const [profilePhotoError, setProfilePhotoError] = useState('');
-  const [isProcessingAvatar, setIsProcessingAvatar] = useState(false);
-  const modalAvatarInputRef = useRef(null);
+  const [telegramUser, setTelegramUser] = useState(getTelegramUser);
+  const doctorProfile = getDoctorProfileFromTelegramUser(telegramUser);
   const [language, setLanguage] = useState(getInitialLanguage);
   const [theme, setTheme] = useState(() => {
     try {
@@ -469,11 +464,17 @@ export default function App() {
     customService: false
   });
 
-  // Telegram WebApp kengaytirish
+  // Telegram WebApp kengaytirish va qurilmaga xos eski profil keshini tozalash
   useEffect(() => {
+    try {
+      window.localStorage.removeItem('doctor_profile');
+    } catch {
+      // ignore storage errors
+    }
     if (window.Telegram?.WebApp) {
       window.Telegram.WebApp.ready();
       window.Telegram.WebApp.expand();
+      setTelegramUser(getTelegramUser());
     }
   }, []);
 
@@ -733,68 +734,6 @@ export default function App() {
       fetchPatients('');
     }
   }, [activeTab, patientsLoadError, fetchPatients]);
-
-  const persistDoctorProfile = (nextProfile) => {
-    setDoctorProfile(nextProfile);
-    try {
-      window.localStorage.setItem(DOCTOR_PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
-      return true;
-    } catch (error) {
-      console.warn('Could not save the doctor profile:', error);
-      return false;
-    }
-  };
-
-  const openProfileEdit = () => {
-    setProfilePhotoError('');
-    setProfileEdit({
-      name: doctorProfile.name,
-      specialty: doctorProfile.specialty,
-      clinic: doctorProfile.clinic,
-      avatar: doctorProfile.avatar || '',
-    });
-  };
-
-  const handleProfileAvatarUpload = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || isProcessingAvatar) return;
-
-    setProfilePhotoError('');
-    setIsProcessingAvatar(true);
-    try {
-      const compressedAvatar = await compressProfileImage(file, { maxSize: 256, quality: 0.82 });
-      setProfileEdit((current) => current ? { ...current, avatar: compressedAvatar } : current);
-    } catch (error) {
-      console.warn('Could not process profile avatar:', error);
-      setProfilePhotoError(t('photoUploadFailed'));
-    } finally {
-      setIsProcessingAvatar(false);
-    }
-  };
-
-  const handleRemoveProfileAvatar = () => {
-    setProfilePhotoError('');
-    setProfileEdit((current) => current ? { ...current, avatar: '' } : current);
-  };
-
-  const handleSaveProfile = (event) => {
-    event.preventDefault();
-    if (!profileEdit) return;
-
-    const updatedProfile = {
-      name: profileEdit.name.trim() || DEFAULT_DOCTOR_PROFILE.name,
-      specialty: profileEdit.specialty.trim() || DEFAULT_DOCTOR_PROFILE.specialty,
-      clinic: profileEdit.clinic.trim() || DEFAULT_DOCTOR_PROFILE.clinic,
-      avatar: profileEdit.avatar || '',
-    };
-    const saved = persistDoctorProfile(updatedProfile);
-    if (!saved) {
-      setProfilePhotoError(t('photoUploadFailed'));
-      return;
-    }
-    setProfileEdit(null);
-  };
 
   const runMutation = useCallback(async ({
     execute,
@@ -2477,14 +2416,6 @@ export default function App() {
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('profile')}</h2>
                 <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">{t('profileSubtitle')}</p>
               </div>
-              <button
-                type="button"
-                onClick={openProfileEdit}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 active:scale-95 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                {t('edit')}
-              </button>
             </header>
 
             <div className="glass-card mb-3 overflow-hidden rounded-3xl">
@@ -2525,18 +2456,45 @@ export default function App() {
                     <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">{doctorProfile.clinic}</p>
                   </div>
                 </div>
-                {window.Telegram?.WebApp?.initDataUnsafe?.user?.username && (
-                  <div className="flex items-center gap-3 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                      <AtSign className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-400">{t('telegramAccount')}</p>
-                      <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
-                        @{window.Telegram.WebApp.initDataUnsafe.user.username}
-                      </p>
+                {telegramUser && (
+                  <>
+                    <div className="flex items-center gap-3 py-4">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                        <User className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-400">{t('telegramUserId')}</p>
+                        <p className="mt-0.5 truncate font-mono text-sm font-semibold text-slate-700">
+                          {telegramUser.id ?? t('notEntered')}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                    <div className="grid grid-cols-2 gap-3 py-4">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-400">{t('firstName')}</p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
+                          {telegramUser.first_name || t('notEntered')}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-400">{t('lastName')}</p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
+                          {telegramUser.last_name || t('notEntered')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 py-4">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                        <AtSign className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-400">{t('telegramAccount')}</p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
+                          {telegramUser.username ? `@${telegramUser.username}` : t('notEntered')}
+                        </p>
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -3459,148 +3417,6 @@ export default function App() {
                 >
                   {isCreatingPatient && <RefreshCw className="h-4 w-4 animate-spin" />}
                   {isCreatingPatient ? t('saving') : t('save')}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {profileEdit && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-sm"
-          onClick={() => setProfileEdit(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-profile-title"
-            className="glass-modal max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-5 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h2 id="edit-profile-title" className="text-lg font-bold text-slate-800 dark:text-white">
-                  {t('editProfile')}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('profileSubtitle')}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setProfileEdit(null)}
-                aria-label={t('closeModal')}
-                className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </header>
-
-            <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-slate-800/60">
-                <input
-                  ref={modalAvatarInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleProfileAvatarUpload}
-                  className="hidden"
-                />
-                <DoctorAvatar
-                  name={profileEdit.name || doctorProfile.name}
-                  avatar={profileEdit.avatar}
-                  className="h-14 w-14 border border-sky-200 bg-sky-100 text-base text-sky-700 dark:border-white/15 dark:bg-sky-500/20 dark:text-sky-300"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('profilePhoto')}</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => modalAvatarInputRef.current?.click()}
-                      disabled={isProcessingAvatar}
-                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-                    >
-                      {isProcessingAvatar
-                        ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                        : <Camera className="h-3.5 w-3.5" />}
-                      {profileEdit.avatar ? t('changePhoto') : t('uploadPhoto')}
-                    </button>
-                    {profileEdit.avatar && (
-                      <button
-                        type="button"
-                        onClick={handleRemoveProfileAvatar}
-                        disabled={isProcessingAvatar}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {t('removePhoto')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {profilePhotoError && (
-                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                  {profilePhotoError}
-                </p>
-              )}
-
-              <div>
-                <label htmlFor="doctor-profile-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
-                  {t('doctorName')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  id="doctor-profile-name"
-                  type="text"
-                  value={profileEdit.name}
-                  onChange={(event) => setProfileEdit({ ...profileEdit, name: event.target.value })}
-                  placeholder={t('doctorNamePlaceholder')}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
-
-              <div>
-                <label htmlFor="doctor-profile-specialty" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
-                  {t('specialist')}
-                </label>
-                <input
-                  id="doctor-profile-specialty"
-                  type="text"
-                  value={profileEdit.specialty}
-                  onChange={(event) => setProfileEdit({ ...profileEdit, specialty: event.target.value })}
-                  placeholder={t('specialtyPlaceholder')}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="doctor-profile-clinic" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
-                  {t('clinicName')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  id="doctor-profile-clinic"
-                  type="text"
-                  value={profileEdit.clinic}
-                  onChange={(event) => setProfileEdit({ ...profileEdit, clinic: event.target.value })}
-                  placeholder={t('clinicNamePlaceholder')}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setProfileEdit(null)}
-                  className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700"
-                >
-                  {t('save')}
                 </button>
               </div>
             </form>
