@@ -77,15 +77,15 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 5500,
+  timeout: 45000,
   headers: {
     Accept: 'application/json',
   },
 });
 
 const DEFAULT_RETRY_COUNT = 1;
-const DEFAULT_RETRY_DELAY_MS = 1000;
-const DEFAULT_MAX_DURATION_MS = 11500;
+const DEFAULT_RETRY_DELAY_MS = 2000;
+const DEFAULT_MAX_DURATION_MS = 48000;
 
 const isCanceledError = (error, signal) =>
   Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
