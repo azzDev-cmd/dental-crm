@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
@@ -275,13 +275,13 @@ export default function App() {
       return 'system';
     }
   });
-  const t = (key, values = {}) => {
+  const t = useCallback((key, values = {}) => {
     const text = translations[language][key] || translations.uz[key] || key;
     return Object.entries(values).reduce(
       (result, [name, value]) => result.replaceAll(`{${name}}`, value),
       text
     );
-  };
+  }, [language]);
   const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString(language === 'uz' ? 'uz-UZ' : language)} ${t('currency')}`;
   const locale = language === 'uz' ? 'uz-UZ' : language === 'ru' ? 'ru-RU' : 'en-US';
@@ -338,6 +338,7 @@ export default function App() {
     medical_notes: ''
   });
   const patientRequestId = useRef(0);
+  const patientSearchRequestId = useRef(0);
   const dashboardRequestId = useRef(0);
   const datePickerRef = useRef(null);
   const lastObservedDate = useRef(getLocalDateString());
@@ -377,9 +378,90 @@ export default function App() {
     }
   }, []);
 
+  const fetchDashboardData = useCallback(async (date = selectedDate) => {
+    const requestId = ++dashboardRequestId.current;
+    setLoading(true);
+    try {
+      const [appointmentsRes, statsRes] = await Promise.all([
+        dentalApi.getAppointmentsForDate(date),
+        dentalApi.getStats(date)
+      ]);
+      if (requestId === dashboardRequestId.current) {
+        const appointments = appointmentsRes.data.results || appointmentsRes.data;
+        setDashboardLoadError('');
+        setTodayData({
+          date,
+          count: appointmentsRes.data.count ?? appointments.length,
+          results: appointments
+        });
+        setStats(statsRes.data);
+      }
+      return true;
+    } catch (err) {
+      console.error('Dashboard request failed:', err);
+      if (requestId === dashboardRequestId.current) {
+        const status = err.response?.status;
+        setDashboardLoadError(t('dashboardLoadFailed', {
+          status: status ? ` (${status})` : '',
+        }));
+      }
+      return false;
+    } finally {
+      if (requestId === dashboardRequestId.current) {
+        setLoading(false);
+      }
+    }
+  }, [selectedDate, t]);
+
+  const fetchPatients = useCallback(async (query = '', { silent = false, signal } = {}) => {
+    const requestId = silent
+      ? ++patientSearchRequestId.current
+      : ++patientRequestId.current;
+
+    if (!silent) {
+      setPatientsLoading(true);
+      setPatientsLoadError('');
+    }
+
+    try {
+      const res = await dentalApi.getPatients(query, signal ? { signal } : {});
+      const data = Array.isArray(res.data) ? res.data : res.data?.results;
+      if (!Array.isArray(data)) {
+        throw new Error('Patients API returned an unexpected response.');
+      }
+      const isLatest = silent
+        ? requestId === patientSearchRequestId.current
+        : requestId === patientRequestId.current;
+      if (isLatest) {
+        setPatients(data);
+        setPatientsLoadError('');
+        if (!String(query ?? '').trim()) {
+          setCachedPatients(data);
+        }
+      }
+      return true;
+    } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') {
+        return true;
+      }
+      console.error('Patients request failed:', err);
+      if (!silent && requestId === patientRequestId.current) {
+        const status = err.response?.status;
+        setPatientsLoadError(t('patientsLoadFailed', {
+          status: status ? ` (${status})` : '',
+        }));
+      }
+      return false;
+    } finally {
+      if (!silent && requestId === patientRequestId.current) {
+        setPatientsLoading(false);
+      }
+    }
+  }, [t]);
+
   useEffect(() => {
     fetchDashboardData(selectedDate);
-  }, [selectedDate]);
+  }, [selectedDate, fetchDashboardData]);
 
   useEffect(() => {
     let midnightTimeout;
@@ -420,75 +502,7 @@ export default function App() {
       window.clearTimeout(midnightTimeout);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [selectedDate]);
-
-  const fetchDashboardData = async (date = selectedDate) => {
-    const requestId = ++dashboardRequestId.current;
-    setLoading(true);
-    try {
-      const [appointmentsRes, statsRes] = await Promise.all([
-        dentalApi.getAppointmentsForDate(date),
-        dentalApi.getStats(date)
-      ]);
-      if (requestId === dashboardRequestId.current) {
-        const appointments = appointmentsRes.data.results || appointmentsRes.data;
-        setDashboardLoadError('');
-        setTodayData({
-          date,
-          count: appointmentsRes.data.count ?? appointments.length,
-          results: appointments
-        });
-        setStats(statsRes.data);
-      }
-      return true;
-    } catch (err) {
-      console.error('Dashboard request failed:', err);
-      if (requestId === dashboardRequestId.current) {
-        const status = err.response?.status;
-        setDashboardLoadError(t('dashboardLoadFailed', {
-          status: status ? ` (${status})` : '',
-        }));
-      }
-      return false;
-    } finally {
-      if (requestId === dashboardRequestId.current) {
-        setLoading(false);
-      }
-    }
-  };
-
-  const fetchPatients = async (query = '') => {
-    const requestId = ++patientRequestId.current;
-    setPatientsLoading(true);
-    setPatientsLoadError('');
-    try {
-      const res = await dentalApi.getPatients(query);
-      const data = Array.isArray(res.data) ? res.data : res.data?.results;
-      if (!Array.isArray(data)) {
-        throw new Error('Patients API returned an unexpected response.');
-      }
-      if (requestId === patientRequestId.current) {
-        setPatients(data);
-        if (!String(query ?? '').trim()) {
-          setCachedPatients(data);
-        }
-      }
-      return true;
-    } catch (err) {
-      console.error('Patients request failed:', err);
-      if (requestId === patientRequestId.current) {
-        const status = err.response?.status;
-        setPatientsLoadError(t('patientsLoadFailed', {
-          status: status ? ` (${status})` : '',
-        }));
-      }
-      return false;
-    } finally {
-      if (requestId === patientRequestId.current) {
-        setPatientsLoading(false);
-      }
-    }
-  };
+  }, [selectedDate, fetchDashboardData]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -509,20 +523,27 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (activeTab !== 'patients' && activeTab !== 'add') return;
-
-    const queryToFetch = activeTab === 'add' ? '' : searchQuery;
-    if (!queryToFetch.trim()) {
+    if (activeTab === 'patients' || activeTab === 'add') {
       fetchPatients('');
-      return;
     }
+  }, [activeTab, fetchPatients]);
 
+  useEffect(() => {
+    if (activeTab !== 'patients') return;
+
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+
+    const controller = new AbortController();
     const timeoutId = window.setTimeout(() => {
-      fetchPatients(queryToFetch);
-    }, 200);
+      fetchPatients(trimmed, { silent: true, signal: controller.signal });
+    }, 250);
 
-    return () => window.clearTimeout(timeoutId);
-  }, [activeTab, searchQuery]);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeoutId);
+    };
+  }, [activeTab, searchQuery, fetchPatients]);
 
   const persistDoctorProfile = (nextProfile) => {
     setDoctorProfile(nextProfile);
@@ -1307,12 +1328,12 @@ export default function App() {
         {/* EKRAN 2: BEMORLAR RO'YXATI */}
         {activeTab === 'patients' && (
           <div className="patients-list space-y-2.5 pt-0">
-              {patientsLoading && filteredPatients.length === 0 && !searchQuery.trim() ? (
+              {patientsLoading && filteredPatients.length === 0 && !patientsLoadError && !searchQuery.trim() ? (
                 <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
                   <RefreshCw className="h-4 w-4 animate-spin" />
                   {t('loading')}
                 </p>
-              ) : !patientsLoadError && filteredPatients.length === 0 && (!patientsLoading || Boolean(searchQuery.trim())) ? (
+              ) : filteredPatients.length === 0 && (!patientsLoading || Boolean(searchQuery.trim())) && (!patientsLoadError || Boolean(searchQuery.trim())) ? (
                 <p className="py-8 text-center text-sm text-slate-500">
                   {t('noPatientsFound')}
                 </p>

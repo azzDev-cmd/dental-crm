@@ -15,12 +15,14 @@ const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 12000,
   headers: {
     Accept: 'application/json',
   },
 });
 
-const noCacheParams = (params = {}) => ({
+const noCacheParams = (params = {}, config = {}) => ({
+  ...config,
   params: {
     ...params,
     _t: Date.now(),
@@ -29,12 +31,14 @@ const noCacheParams = (params = {}) => ({
 
 export const dentalApi = {
   // Statistika
-  getStats: (date) => api.get('/appointments/stats/', noCacheParams(date ? { date } : {})),
+  getStats: (date, config = {}) =>
+    api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
   
   // Bugungi va haftalik qabullar
-  getTodayAppointments: () => api.get('/appointments/today/', noCacheParams()),
-  getAppointmentsForDate: (date) => api.get('/appointments/', noCacheParams({ date })),
-  getWeekAppointments: () => api.get('/appointments/this_week/', noCacheParams()),
+  getTodayAppointments: (config = {}) => api.get('/appointments/today/', noCacheParams({}, config)),
+  getAppointmentsForDate: (date, config = {}) =>
+    api.get('/appointments/', noCacheParams({ date }, config)),
+  getWeekAppointments: (config = {}) => api.get('/appointments/this_week/', noCacheParams({}, config)),
   
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
   updateAppointmentStatus: (id, status) => api.patch(`/appointments/${id}/status/`, { status }),
@@ -51,9 +55,12 @@ export const dentalApi = {
   createAppointment: (data) => api.post('/appointments/', data),
 
   // Bemorlar
-  getPatients: (search = '') => {
+  getPatients: (search = '', config = {}) => {
     const normalizedSearch = normalizePatientSearchParam(search);
-    return api.get('/patients/', noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}));
+    return api.get(
+      '/patients/',
+      noCacheParams(normalizedSearch ? { search: normalizedSearch } : {}, config)
+    );
   },
   getPatient: (id) => api.get(`/patients/${id}/`, noCacheParams()),
   createPatient: (data) => api.post('/patients/', {
