@@ -431,6 +431,23 @@ class PaymentMethodAndRecalculationTests(APITestCase):
 
         self.patient.refresh_from_db()
         self.assertEqual(self.patient.total_paid, Decimal('600000.00'))
+        self.assertEqual(res.data['patient_total_paid'], '600000.00')
+        self.assertEqual(res.data['patient_balance_due'], '600000.00')
+
+        detail_res = self.client.get(
+            reverse('patient-detail', kwargs={'pk': self.patient.pk})
+        )
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(detail_res.data['payments']), 3)
+        self.assertEqual(Decimal(detail_res.data['total_paid']), Decimal('600000.00'))
+        self.assertEqual(Decimal(detail_res.data['balance_due']), Decimal('600000.00'))
+
+        list_res = self.client.get(reverse('patient-list'))
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        list_items = list_res.data['results'] if isinstance(list_res.data, dict) else list_res.data
+        patient_row = next(item for item in list_items if item['id'] == self.patient.pk)
+        self.assertEqual(Decimal(patient_row['total_paid']), Decimal('600000.00'))
+        self.assertEqual(Decimal(patient_row['balance_due']), Decimal('600000.00'))
 
     def test_cancelling_paid_appointment_recalculates_balance_and_stats(self):
         self.client.post(

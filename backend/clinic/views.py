@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Sum, Q, Count
@@ -380,6 +381,15 @@ class TreatmentViewSet(viewsets.ModelViewSet):
         instance.delete()
 
 
+def _payment_response_data(payment):
+    patient = payment.patient
+    data = PaymentSerializer(payment).data
+    data['patient_balance_due'] = f"{Decimal(patient.balance_due or 0):.2f}"
+    data['patient_total_paid'] = f"{Decimal(patient.total_paid or 0):.2f}"
+    data['patient_total_cost'] = f"{Decimal(patient.total_cost or 0):.2f}"
+    return data
+
+
 class PaymentViewSet(viewsets.ModelViewSet):
     """
     To‘lovlar boshqaruvi:
@@ -404,7 +414,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         payment = serializer.save()
         return Response(
-            self.get_serializer(payment).data,
+            _payment_response_data(payment),
             status=status.HTTP_201_CREATED,
         )
 
@@ -451,7 +461,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
             payment_method=payment_method,
             note=f"Xizmat to'lovi: {treatment.procedure_name}"
         )
-        return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
+        return Response(_payment_response_data(payment), status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET', 'HEAD'])

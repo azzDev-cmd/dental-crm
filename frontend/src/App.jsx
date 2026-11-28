@@ -12,6 +12,8 @@ import {
   getCachedPatientDetail,
   getCachedPatients,
   saveCachedDashboard,
+  saveCachedPatientDetail,
+  saveCachedPatients,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -995,6 +997,44 @@ export default function App() {
     setCreatePatientError('');
   };
 
+  const syncPatientAcrossState = useCallback((patientData) => {
+    if (!patientData?.id) return;
+
+    const patchFields = {
+      ...(patientData.balance_due !== undefined ? { balance_due: patientData.balance_due } : {}),
+      ...(patientData.total_paid !== undefined ? { total_paid: patientData.total_paid } : {}),
+      ...(patientData.total_cost !== undefined ? { total_cost: patientData.total_cost } : {}),
+      ...(patientData.unpaid_services_count !== undefined
+        ? { unpaid_services_count: patientData.unpaid_services_count }
+        : {}),
+    };
+
+    if (Array.isArray(patientData.appointments) || Array.isArray(patientData.payments)) {
+      saveCachedPatientDetail(patientData);
+    }
+
+    const applyPatch = (list) => {
+      if (!Array.isArray(list)) return list;
+      let changed = false;
+      const next = list.map((item) => {
+        if (item.id !== patientData.id) return item;
+        changed = true;
+        return { ...item, ...patchFields };
+      });
+      return changed ? next : list;
+    };
+
+    setPatients((prev) => applyPatch(prev));
+    setCachedPatients((prev) => {
+      const next = applyPatch(prev);
+      if (next !== prev) {
+        saveCachedPatients(next);
+      }
+      return next;
+    });
+    setSelectedPatient((prev) => (prev?.id === patientData.id ? { ...prev, ...patchFields } : prev));
+  }, []);
+
   const openPatientDetails = async (patient) => {
     const requestId = ++patientDetailsRequestId.current;
     const cachedDetail = getCachedPatientDetail(patient.id);
@@ -1021,6 +1061,7 @@ export default function App() {
       const response = await dentalApi.getPatientDetail(patient.id);
       if (requestId === patientDetailsRequestId.current) {
         setPatientDetails(response.data);
+        syncPatientAcrossState(response.data);
         setPatientDetailsError('');
         setPatientDetailsErrorDetail('');
       }
@@ -1064,12 +1105,19 @@ export default function App() {
   };
 
   const refreshPatientDetails = async (patientId) => {
-    const [patientResponse, patientsRefreshed] = await Promise.all([
+    const [detailOutcome, patientsOutcome] = await Promise.allSettled([
       dentalApi.getPatientDetail(patientId),
       fetchPatients('')
     ]);
-    setPatientDetails(patientResponse.data);
-    return patientsRefreshed;
+    if (detailOutcome.status === 'fulfilled' && detailOutcome.value?.data) {
+      setPatientDetails(detailOutcome.value.data);
+      syncPatientAcrossState(detailOutcome.value.data);
+    }
+    return (
+      detailOutcome.status === 'fulfilled' &&
+      patientsOutcome.status === 'fulfilled' &&
+      patientsOutcome.value === true
+    );
   };
 
   const handleSendAppointmentReminder = async (appointment) => {
@@ -1170,16 +1218,19 @@ export default function App() {
     setPaymentError('');
     setPaymentStatusNotice('');
     setIsSavingPayment(true);
+    let savedPayment = null;
     try {
       if (targetType === 'deposit') {
-        await dentalApi.topUpBalance({
+        const paymentRes = await dentalApi.topUpBalance({
           patient: targetPatientId,
           amount_paid: paymentAmount,
           payment_method: paymentMethod,
           note: t('topUpBalance')
         });
+        savedPayment = paymentRes?.data || null;
       } else if (targetType === 'treatment') {
-        await dentalApi.payTreatment(paymentTarget.treatment.id, paymentMethod);
+        const paymentRes = await dentalApi.payTreatment(paymentTarget.treatment.id, paymentMethod);
+        savedPayment = paymentRes?.data || null;
       } else {
         setIsSavingPayment(false);
         return;
@@ -1205,6 +1256,8 @@ export default function App() {
             : patientsPayload?.results;
           if (Array.isArray(freshPatientsList)) {
             setPatients(freshPatientsList);
+            setCachedPatients(freshPatientsList);
+            saveCachedPatients(freshPatientsList);
           }
           const freshListPatient = Array.isArray(freshPatientsList)
             ? freshPatientsList.find((item) => item.id === targetPatientId)
@@ -1224,15 +1277,20 @@ export default function App() {
           ) {
             if (freshDetail) {
               setPatientDetails(freshDetail);
+              syncPatientAcrossState(freshDetail);
             } else if (freshListPatient) {
               setPatientDetails((current) => ({
                 ...(current || {}),
                 balance_due: freshListPatient.balance_due,
                 total_paid: freshListPatient.total_paid,
               }));
+              syncPatientAcrossState(freshListPatient);
               dentalApi.getPatientDetail(targetPatientId)
                 .then((res) => {
-                  if (res?.data) setPatientDetails(res.data);
+                  if (res?.data) {
+                    setPatientDetails(res.data);
+                    syncPatientAcrossState(res.data);
+                  }
                 })
                 .catch(() => {});
             }
@@ -1258,6 +1316,29 @@ export default function App() {
       setPaymentError(formatPaymentErrorMessage(err, t('paymentSaveFailed')));
       setIsSavingPayment(false);
       return;
+    }
+
+    if (savedPayment) {
+      const nextBalanceDue = savedPayment.patient_balance_due;
+      const nextTotalPaid = savedPayment.patient_total_paid;
+      const nextTotalCost = savedPayment.patient_total_cost;
+      const optimisticPatientUpdate = {
+        id: targetPatientId,
+        ...(nextBalanceDue !== undefined ? { balance_due: nextBalanceDue } : {}),
+        ...(nextTotalPaid !== undefined ? { total_paid: nextTotalPaid } : {}),
+        ...(nextTotalCost !== undefined ? { total_cost: nextTotalCost } : {}),
+      };
+      setPatientDetails((current) => {
+        if (!current || current.id !== targetPatientId) return current;
+        const existingPayments = Array.isArray(current.payments) ? current.payments : [];
+        const hasSavedPayment = existingPayments.some((item) => item.id === savedPayment.id);
+        return {
+          ...current,
+          ...optimisticPatientUpdate,
+          payments: hasSavedPayment ? existingPayments : [savedPayment, ...existingPayments],
+        };
+      });
+      syncPatientAcrossState(optimisticPatientUpdate);
     }
 
     setPaymentStatusNotice('');
