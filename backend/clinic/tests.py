@@ -284,3 +284,57 @@ class DemoPatientCommandsTests(APITestCase):
         self.assertFalse(Appointment.objects.filter(pk=demo_appointment.pk).exists())
         self.assertEqual(Payment.objects.count(), 0)
         self.assertEqual(Treatment.objects.count(), 0)
+
+
+class PatientDetailEndpointTests(APITestCase):
+    def setUp(self):
+        self.patient = Patient.objects.create(
+            first_name='Azizbek',
+            last_name='Aliyev',
+            phone='+998944668600',
+            telegram_username='azizbek_demo',
+            medical_notes='Allergiya yoq',
+        )
+        self.appointment = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=timezone.now() + timedelta(days=1),
+            complaint_or_note='Tekshiruv',
+        )
+        self.paid_treatment = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Plomba',
+            price=Decimal('200000.00'),
+            status=Treatment.Status.COMPLETED,
+        )
+        self.unpaid_treatment = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Tish tozalash',
+            price=Decimal('150000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        Payment.objects.create(
+            patient=self.patient,
+            appointment=self.appointment,
+            treatment=self.paid_treatment,
+            amount_paid=Decimal('200000.00'),
+        )
+        Payment.objects.create(
+            patient=self.patient,
+            amount_paid=Decimal('300000.00'),
+        )
+
+    def test_retrieve_patient_detail_returns_all_expected_fields(self):
+        response = self.client.get(
+            reverse('patient-detail', kwargs={'pk': self.patient.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['id'], self.patient.pk)
+        self.assertEqual(response.data['telegram_username'], 'azizbek_demo')
+        self.assertEqual(Decimal(response.data['total_cost']), Decimal('200000.00'))
+        self.assertEqual(Decimal(response.data['total_paid']), Decimal('300000.00'))
+        self.assertEqual(Decimal(response.data['balance_due']), Decimal('100000.00'))
+        self.assertEqual(response.data['unpaid_services_count'], 1)
+        self.assertEqual(len(response.data['appointments']), 1)
+        self.assertEqual(len(response.data['appointments'][0]['treatments']), 2)
+        self.assertEqual(len(response.data['payments']), 2)

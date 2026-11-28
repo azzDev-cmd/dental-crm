@@ -17,6 +17,7 @@ const apiUrl = (
 export const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
 
 export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
+export const PATIENT_DETAILS_CACHE_STORAGE_KEY = 'cached_patient_details';
 export const DASHBOARD_CACHE_STORAGE_KEY = 'cached_dashboard';
 
 export const getCachedPatients = () => {
@@ -37,6 +38,35 @@ export const saveCachedPatients = (patientsList) => {
     window.localStorage.setItem(PATIENTS_CACHE_STORAGE_KEY, JSON.stringify(patientsList));
   } catch (error) {
     console.warn('Could not save cached patients:', error);
+  }
+};
+
+export const getCachedPatientDetail = (patientId) => {
+  if (!patientId) return null;
+  try {
+    const raw = window.localStorage.getItem(PATIENT_DETAILS_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed[String(patientId)] || null : null;
+  } catch (error) {
+    console.warn('Could not read cached patient detail:', error);
+    return null;
+  }
+};
+
+export const saveCachedPatientDetail = (patientDetail) => {
+  if (!patientDetail || !patientDetail.id) return;
+  try {
+    const raw = window.localStorage.getItem(PATIENT_DETAILS_CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing = parsed && typeof parsed === 'object' ? parsed : {};
+    const nextCache = {
+      ...existing,
+      [String(patientDetail.id)]: patientDetail,
+    };
+    window.localStorage.setItem(PATIENT_DETAILS_CACHE_STORAGE_KEY, JSON.stringify(nextCache));
+  } catch (error) {
+    console.warn('Could not save cached patient detail:', error);
   }
 };
 
@@ -328,7 +358,32 @@ export const dentalApi = {
       throw error;
     }
   },
-  getPatient: (id) => api.get(`/patients/${id}/`, noCacheParams()),
+  getPatient: async (id, config = {}) => {
+    try {
+      const response = await withRetry(
+        (attemptSignal) => api.get(`/patients/${id}/`, noCacheParams({}, config, attemptSignal)),
+        {
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs,
+          maxDurationMs: config.maxDurationMs,
+          signal: config.signal,
+        }
+      );
+      if (response?.data?.id) {
+        saveCachedPatientDetail(response.data);
+      }
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedPatientDetail(id);
+        if (cached && error && typeof error === 'object') {
+          error.cachedPatientDetail = cached;
+        }
+      }
+      throw error;
+    }
+  },
+  getPatientDetail: (id, config = {}) => dentalApi.getPatient(id, config),
   createPatient: (data) => api.post('/patients/', {
     ...data,
     ...(data.phone !== undefined ? { phone: normalizeUzbekPhoneForApi(data.phone) } : {}),

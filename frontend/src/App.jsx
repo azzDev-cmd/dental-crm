@@ -9,6 +9,7 @@ import {
 import {
   dentalApi,
   getCachedDashboard,
+  getCachedPatientDetail,
   getCachedPatients,
   saveCachedDashboard,
 } from './api';
@@ -366,6 +367,7 @@ export default function App() {
   });
   const patientRequestId = useRef(0);
   const patientSearchRequestId = useRef(0);
+  const patientDetailsRequestId = useRef(0);
   const dashboardRequestId = useRef(0);
   const activeDashboardRequestsRef = useRef(0);
   const activePatientRequestsRef = useRef(0);
@@ -385,6 +387,7 @@ export default function App() {
   const [patientDetails, setPatientDetails] = useState(null);
   const [patientDetailsLoading, setPatientDetailsLoading] = useState(false);
   const [patientDetailsError, setPatientDetailsError] = useState('');
+  const [patientDetailsErrorDetail, setPatientDetailsErrorDetail] = useState('');
   const [patientServiceTab, setPatientServiceTab] = useState('planned');
   const [serviceActionId, setServiceActionId] = useState(null);
   const [serviceError, setServiceError] = useState('');
@@ -939,28 +942,56 @@ export default function App() {
   };
 
   const openPatientDetails = async (patient) => {
+    const requestId = ++patientDetailsRequestId.current;
+    const cachedDetail = getCachedPatientDetail(patient.id);
+    const initialCardData = {
+      ...(cachedDetail || {}),
+      ...patient,
+      appointments: cachedDetail?.appointments || patient.appointments || [],
+      payments: cachedDetail?.payments || patient.payments || [],
+    };
+
     setSelectedPatient(patient);
-    setPatientDetails(null);
+    setPatientDetails(initialCardData);
     setPatientDetailsError('');
+    setPatientDetailsErrorDetail('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
     setServiceError('');
 
     try {
-      const response = await dentalApi.getPatient(patient.id);
-      setPatientDetails(response.data);
+      const response = await dentalApi.getPatientDetail(patient.id);
+      if (requestId === patientDetailsRequestId.current) {
+        setPatientDetails(response.data);
+        setPatientDetailsError('');
+        setPatientDetailsErrorDetail('');
+      }
     } catch (err) {
       console.error("Bemor ma'lumotlarini yuklashda xatolik:", err);
-      setPatientDetailsError(t('patientLoadFailed'));
+      if (requestId === patientDetailsRequestId.current) {
+        const status = err.response?.status;
+        setPatientDetailsError(
+          `${t('patientLoadFailed')}${status ? ` (${status})` : ''}`
+        );
+        setPatientDetailsErrorDetail(formatErrorDetail(err));
+        if (err?.cachedPatientDetail) {
+          setPatientDetails((current) => ({
+            ...(current || {}),
+            ...err.cachedPatientDetail,
+          }));
+        }
+      }
     } finally {
-      setPatientDetailsLoading(false);
+      if (requestId === patientDetailsRequestId.current) {
+        setPatientDetailsLoading(false);
+      }
     }
   };
 
   const refreshPatientDetails = async (patientId) => {
     const [patientResponse, patientsRefreshed] = await Promise.all([
-      dentalApi.getPatient(patientId),
-      fetchPatients(searchQuery)
+      dentalApi.getPatientDetail(patientId),
+      fetchPatients('')
     ]);
     setPatientDetails(patientResponse.data);
     return patientsRefreshed;
@@ -1113,8 +1144,12 @@ export default function App() {
 
   const closePatientDetails = () => {
     if (serviceActionId !== null || isSavingPayment) return;
+    patientDetailsRequestId.current += 1;
     setSelectedPatient(null);
     setPatientDetails(null);
+    setPatientDetailsLoading(false);
+    setPatientDetailsError('');
+    setPatientDetailsErrorDetail('');
     setServiceError('');
     setPaymentTarget(null);
   };
@@ -1831,17 +1866,31 @@ export default function App() {
               </button>
             </header>
 
-            {patientDetailsLoading ? (
-              <div className="flex items-center justify-center gap-2 rounded-xl bg-white py-12 text-sm text-slate-500">
-                <RefreshCw className="h-4 w-4 animate-spin" />
-                {t('loading')}
-              </div>
-            ) : patientDetailsError ? (
-              <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
-                {patientDetailsError}
-              </div>
-            ) : patientDetails && (
+            {patientDetails ? (
               <div className="space-y-4">
+                {patientDetailsError && (
+                  <div
+                    role="alert"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:text-rose-200"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p>{patientDetailsError}</p>
+                      {patientDetailsErrorDetail && (
+                        <p className="mt-1 break-words font-mono text-[11px] opacity-80">
+                          {patientDetailsErrorDetail}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openPatientDetails(selectedPatient)}
+                      disabled={patientDetailsLoading}
+                      className="shrink-0 font-semibold underline disabled:opacity-60"
+                    >
+                      {t('refreshData')}
+                    </button>
+                  </div>
+                )}
                 <div className="glass-card rounded-2xl p-4">
                   <h3 className="text-lg font-bold text-slate-800">{patientDetails.full_name}</h3>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -1909,7 +1958,15 @@ export default function App() {
                 </div>
 
                 <section className="space-y-2.5">
-                  <h3 className="font-semibold text-slate-800">{t('appointments')}</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-slate-800">{t('appointments')}</h3>
+                    {patientDetailsLoading && (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        {t('loading')}
+                      </span>
+                    )}
+                  </div>
                   {patientDetails.appointments?.map((appointment) => (
                     <article
                       key={appointment.id}
@@ -2096,7 +2153,7 @@ export default function App() {
                   </div>
                 )}
               </div>
-            )}
+            ) : null}
           </section>
         </div>
       )}

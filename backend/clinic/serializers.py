@@ -13,7 +13,10 @@ class TreatmentSerializer(serializers.ModelSerializer):
     is_paid = serializers.SerializerMethodField()
 
     def get_is_paid(self, treatment):
-        return Payment.objects.filter(treatment=treatment).exists()
+        try:
+            return treatment.payments is not None
+        except Payment.DoesNotExist:
+            return False
 
     class Meta:
         model = Treatment
@@ -250,12 +253,22 @@ class PatientDetailSerializer(serializers.ModelSerializer):
     total_cost = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     total_paid = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     balance_due = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    unpaid_services_count = serializers.SerializerMethodField()
     appointments = AppointmentDetailSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
     telegram_linked = serializers.SerializerMethodField()
 
     def get_telegram_linked(self, patient):
         return patient.telegram_chat_id is not None
+
+    def get_unpaid_services_count(self, patient):
+        annotated_count = getattr(patient, 'unpaid_services_count', None)
+        if annotated_count is not None:
+            return annotated_count
+        return Treatment.objects.filter(
+            appointment__patient=patient,
+            payments__isnull=True
+        ).count()
 
     class Meta:
         model = Patient
@@ -272,6 +285,7 @@ class PatientDetailSerializer(serializers.ModelSerializer):
             'total_cost',
             'total_paid',
             'balance_due',
+            'unpaid_services_count',
             'appointments',
             'payments',
             'created_at',
