@@ -338,3 +338,18 @@ class PatientDetailEndpointTests(APITestCase):
         self.assertEqual(len(response.data['appointments']), 1)
         self.assertEqual(len(response.data['appointments'][0]['treatments']), 2)
         self.assertEqual(len(response.data['payments']), 2)
+
+
+class HealthCheckEndpointTests(APITestCase):
+    def test_health_check_accepts_get_and_head_without_db_queries(self):
+        url = reverse('health-check')
+        self.assertEqual(url, '/api/health/')
+
+        with self.assertNumQueries(0):
+            get_response = self.client.get(url)
+        self.assertEqual(get_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_response.json(), {'status': 'ok'})
+
+        with self.assertNumQueries(0):
+            head_response = self.client.head(url)
+        self.assertEqual(head_response.status_code, status.HTTP_200_OK)

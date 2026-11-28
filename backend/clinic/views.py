@@ -5,7 +5,8 @@ from django.db.models import Sum, Q, Count
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import viewsets, filters, status
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.conf import settings
 from django.utils.timezone import localtime
@@ -372,3 +373,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
             note=f"Xizmat to'lovi: {treatment.procedure_name}"
         )
         return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'HEAD'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def health_check(request):
+    """UptimeRobot monitoringi uchun DB so'rovisiz yengil health-check endpointi."""
+    return Response({'status': 'ok'}, status=status.HTTP_200_OK)
