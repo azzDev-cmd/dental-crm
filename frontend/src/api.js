@@ -425,7 +425,10 @@ export const dentalApi = {
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data) => api.post('/payments/', data),
   topUpBalance: (data) => api.post('/payments/', data),
-  payTreatment: (treatmentId) => api.post('/payments/pay-treatment/', { treatment_id: treatmentId }),
+  payTreatment: (treatmentId, paymentMethod = 'CASH') => api.post('/payments/pay-treatment/', {
+    treatment_id: treatmentId,
+    payment_method: paymentMethod,
+  }),
 };
 
 export default api;

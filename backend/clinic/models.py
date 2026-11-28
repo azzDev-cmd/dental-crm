@@ -62,6 +62,8 @@ class Patient(models.Model):
         total = Treatment.objects.filter(
             appointment__patient=self,
             status=Treatment.Status.COMPLETED
+        ).exclude(
+            appointment__status=Appointment.Status.CANCELLED
         ).aggregate(total=Sum('price'))['total']
         return total or 0
 
@@ -78,6 +80,10 @@ class Patient(models.Model):
         from django.db.models import Sum
         service_charges = self.payments.filter(
             treatment__isnull=False
+        ).exclude(
+            treatment__status=Treatment.Status.CANCELLED
+        ).exclude(
+            treatment__appointment__status=Appointment.Status.CANCELLED
         ).aggregate(total=Sum('amount_paid'))['total'] or 0
         return self.total_paid - service_charges
 
@@ -209,9 +215,10 @@ class Payment(models.Model):
     To‘lov modeli: Bemor tomonidan amalga oshirilgan to‘lovlar.
     """
     class PaymentMethod(models.TextChoices):
-        CASH = 'CASH', 'Naqd pul'
-        CARD = 'CARD', 'Plastik karta (Uzcard/Humo)'
-        TRANSFER = 'TRANSFER', 'Bank o‘tkazmasi (Payme/Click)'
+        CASH = 'CASH', 'Naqd'
+        CARD = 'CARD', 'Karta'
+        ONLINE = 'ONLINE', 'Click / Payme'
+        TRANSFER = 'TRANSFER', 'Click / Payme (bank)'
 
     patient = models.ForeignKey(
         Patient,

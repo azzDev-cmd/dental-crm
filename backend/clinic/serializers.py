@@ -18,6 +18,8 @@ class TreatmentSerializer(serializers.ModelSerializer):
     is_paid = serializers.SerializerMethodField()
 
     def get_is_paid(self, treatment):
+        if treatment.status == Treatment.Status.CANCELLED:
+            return False
         try:
             return treatment.payments is not None
         except Payment.DoesNotExist:
@@ -213,6 +215,11 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             )
 
         appointment = super().update(instance, validated_data)
+        if appointment.status == Appointment.Status.CANCELLED:
+            appointment.treatments.exclude(status=Treatment.Status.CANCELLED).update(
+                status=Treatment.Status.CANCELLED
+            )
+            Payment.objects.filter(treatment__appointment=appointment).delete()
         if (
             appointment.reminder_sent_at
             and (
@@ -281,6 +288,7 @@ class PatientDetailSerializer(serializers.ModelSerializer):
                 (
                     (item.price or Decimal('0.00'))
                     for appointment in patient.appointments.all()
+                    if appointment.status != Appointment.Status.CANCELLED
                     for item in appointment.treatments.all()
                     if item.status == Treatment.Status.COMPLETED
                 ),
@@ -297,6 +305,15 @@ class PatientDetailSerializer(serializers.ModelSerializer):
             if payment.treatment_id is None:
                 paid_deposits += amount
             else:
+                treatment = getattr(payment, 'treatment', None)
+                if treatment is not None and (
+                    treatment.status == Treatment.Status.CANCELLED
+                    or (
+                        treatment.appointment is not None
+                        and treatment.appointment.status == Appointment.Status.CANCELLED
+                    )
+                ):
+                    continue
                 service_charges += amount
         return paid_deposits, paid_deposits - service_charges
 
@@ -322,7 +339,11 @@ class PatientDetailSerializer(serializers.ModelSerializer):
         if 'appointments' in prefetched:
             unpaid = 0
             for appointment in patient.appointments.all():
+                if appointment.status == Appointment.Status.CANCELLED:
+                    continue
                 for treatment in appointment.treatments.all():
+                    if treatment.status == Treatment.Status.CANCELLED:
+                        continue
                     try:
                         has_payment = treatment.payments is not None
                     except Payment.DoesNotExist:
@@ -333,6 +354,10 @@ class PatientDetailSerializer(serializers.ModelSerializer):
         return Treatment.objects.filter(
             appointment__patient=patient,
             payments__isnull=True
+        ).exclude(
+            status=Treatment.Status.CANCELLED
+        ).exclude(
+            appointment__status=Appointment.Status.CANCELLED
         ).count()
 
     class Meta:

@@ -4,7 +4,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt
 } from 'lucide-react';
 import {
   dentalApi,
@@ -29,6 +29,28 @@ import {
 
 const APP_VERSION = '1.0.0';
 const clinicServices = ['Tish tozalash', 'Plomba', 'Implant', 'Tish olish', 'Ko‘rik'];
+const PAYMENT_METHOD_OPTIONS = [
+  { value: 'CASH', labelKey: 'paymentCash', Icon: Banknote },
+  { value: 'CARD', labelKey: 'paymentCard', Icon: CreditCard },
+  { value: 'ONLINE', labelKey: 'paymentOnline', Icon: Smartphone },
+];
+const getPaymentMethodLabel = (method, t) => {
+  if (method === 'CARD') return t('paymentCard');
+  if (method === 'ONLINE' || method === 'TRANSFER') return t('paymentOnline');
+  return t('paymentCash');
+};
+const getAppointmentStatusBadge = (appointmentStatus, t) => {
+  if (appointmentStatus === 'COMPLETED') {
+    return { className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', label: t('completed') };
+  }
+  if (appointmentStatus === 'CANCELLED') {
+    return { className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', label: t('cancelled') };
+  }
+  if (appointmentStatus === 'CONFIRMED') {
+    return { className: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', label: t('confirmed') };
+  }
+  return { className: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', label: t('pending') };
+};
 const getLocalDateTimeValue = (value = new Date()) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
@@ -393,8 +415,12 @@ export default function App() {
   const [serviceError, setServiceError] = useState('');
   const [paymentTarget, setPaymentTarget] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [paymentError, setPaymentError] = useState('');
   const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [showCancelledToday, setShowCancelledToday] = useState(false);
+  const [showCancelledPatient, setShowCancelledPatient] = useState(false);
+  const [showAllPayments, setShowAllPayments] = useState(false);
   const [isCreatingAppointment, setIsCreatingAppointment] = useState(false);
   const [appointmentEdit, setAppointmentEdit] = useState(null);
   const [appointmentEditError, setAppointmentEditError] = useState('');
@@ -957,6 +983,8 @@ export default function App() {
     setPatientDetailsErrorDetail('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
+    setShowCancelledPatient(false);
+    setShowAllPayments(false);
     setServiceError('');
 
     try {
@@ -1092,10 +1120,11 @@ export default function App() {
         await dentalApi.topUpBalance({
           patient: patientDetails.id,
           amount_paid: paymentAmount,
+          payment_method: paymentMethod,
           note: t('topUpBalance')
         });
       } else if (paymentTarget.type === 'treatment') {
-        await dentalApi.payTreatment(paymentTarget.treatment.id);
+        await dentalApi.payTreatment(paymentTarget.treatment.id, paymentMethod);
       } else {
         return;
       }
@@ -1114,6 +1143,7 @@ export default function App() {
 
     setPaymentTarget(null);
     setPaymentAmount('');
+    setPaymentMethod('CASH');
     try {
       const [patientRefreshed, dashboardRefreshed] = await Promise.all([
         refreshPatientDetails(patientDetails.id),
@@ -1135,9 +1165,12 @@ export default function App() {
     setPatientDetailsError('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
+    setShowCancelledPatient(false);
+    setShowAllPayments(false);
     setServiceError('');
     setPaymentError('');
     setPaymentAmount('');
+    setPaymentMethod('CASH');
     setPaymentTarget({ type: 'appointment', appointment });
 
     try {
@@ -1156,6 +1189,7 @@ export default function App() {
     if (isSavingPayment) return;
     setPaymentTarget(null);
     setPaymentAmount('');
+    setPaymentMethod('CASH');
     setPaymentError('');
   };
 
@@ -1177,17 +1211,268 @@ export default function App() {
       )
     : patients;
   const filteredPatients = filterPatients(patientSearchSource, searchQuery);
-  const patientTreatments = patientDetails?.appointments?.flatMap((appointment) =>
-    (appointment.treatments || []).map((treatment) => ({
-      ...treatment,
-      appointment_time: appointment.appointment_time
-    }))
-  ) || [];
+  const activeTodayAppointments = (todayData.results || []).filter(
+    (item) => item.status !== 'CANCELLED'
+  );
+  const cancelledTodayAppointments = (todayData.results || []).filter(
+    (item) => item.status === 'CANCELLED'
+  );
+  const activePatientAppointments = (patientDetails?.appointments || []).filter(
+    (appointment) => appointment.status !== 'CANCELLED'
+  );
+  const cancelledPatientAppointments = (patientDetails?.appointments || []).filter(
+    (appointment) => appointment.status === 'CANCELLED'
+  );
+  const patientPayments = patientDetails?.payments || [];
+  const visiblePayments = showAllPayments ? patientPayments : patientPayments.slice(0, 5);
+  const patientTreatments = activePatientAppointments.flatMap((appointment) =>
+    (appointment.treatments || [])
+      .filter((treatment) => treatment.status !== 'CANCELLED')
+      .map((treatment) => ({
+        ...treatment,
+        appointment_time: appointment.appointment_time
+      }))
+  );
   const visibleTreatments = patientTreatments.filter((treatment) =>
     patientServiceTab === 'planned'
       ? treatment.status === 'PLANNED'
       : treatment.status === 'COMPLETED'
   );
+
+  const renderPaymentMethodSelector = () => (
+    <div>
+      <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+        {t('paymentMethod')}
+      </p>
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100/90 p-1 dark:bg-slate-800/80">
+        {PAYMENT_METHOD_OPTIONS.map((option) => {
+          const MethodIcon = option.Icon;
+          const isSelected = paymentMethod === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setPaymentMethod(option.value)}
+              disabled={isSavingPayment}
+              aria-pressed={isSelected}
+              className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition ${
+                isSelected
+                  ? 'bg-white text-sky-700 shadow-sm dark:bg-slate-700 dark:text-sky-300'
+                  : 'text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <MethodIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t(option.labelKey)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const renderTodayAppointmentCard = (item) => {
+    const statusBadge = getAppointmentStatusBadge(item.status, t);
+    return (
+      <div
+        key={item.id}
+        className={`glass-card space-y-2 rounded-2xl p-4 transition-all duration-200 active:scale-[0.99] ${
+          item.status === 'CANCELLED' ? 'opacity-65' : ''
+        }`}
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-800">{item.patient?.full_name}</h3>
+            <div className="mt-0.5 flex items-center text-xs text-slate-500">
+              <Phone className="mr-1 h-3.5 w-3.5" />
+              {formatUzbekPhoneDisplay(item.patient?.phone)}
+            </div>
+          </div>
+          <span className="rounded bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-600">
+            {new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+          </span>
+        </div>
+
+        {item.treatments?.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {item.treatments.map((treatment) => (
+              <span
+                key={treatment.id}
+                className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/80 px-2.5 py-1 text-xs font-medium text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300"
+              >
+                <span aria-hidden="true">🦷</span>
+                <span>{treatment.procedure_name}</span>
+                <span aria-hidden="true">•</span>
+                <span>{formatMoney(treatment.price)}</span>
+              </span>
+            ))}
+          </div>
+        ) : item.complaint_or_note ? (
+          <p className="rounded bg-slate-50 p-2 text-xs text-slate-600">
+            {item.complaint_or_note}
+          </p>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-2 border-t pt-2">
+          <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge.className}`}>
+            {statusBadge.label}
+          </span>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {item.reminder_sent_at && (
+              <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                {t('reminded')}
+              </span>
+            )}
+            {!item.reminder_sent_at && item.status !== 'CANCELLED' && (
+              <button
+                type="button"
+                onClick={() => handleSendAppointmentReminder(item)}
+                disabled={reminderActionId !== null}
+                title={!item.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+              >
+                {reminderActionId === item.id
+                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  : <Send className="h-3.5 w-3.5" />}
+                {t(item.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
+              </button>
+            )}
+            {item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
+              <button
+                type="button"
+                onClick={() => handleStatusChange(item.id, 'COMPLETED')}
+                className="flex items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs text-white active:scale-95"
+              >
+                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                {t('finish')}
+              </button>
+            )}
+            {item.status !== 'CANCELLED' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openAppointmentEdit(item)}
+                  disabled={appointmentActionId !== null}
+                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  {t('edit')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCancelAppointment(item)}
+                  disabled={appointmentActionId !== null}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                >
+                  {appointmentActionId === item.id
+                    ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    : <Ban className="h-3.5 w-3.5" />}
+                  {t('cancelAppointment')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAppointmentPayment(item)}
+                  disabled={isSavingPayment}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/60 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  {t('makePayment')}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderPatientAppointmentCard = (appointment) => {
+    const statusBadge = getAppointmentStatusBadge(appointment.status, t);
+    return (
+      <article
+        key={appointment.id}
+        className={`glass-card rounded-2xl p-3 ${
+          appointment.status === 'CANCELLED' ? 'opacity-65' : ''
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-800">
+              {formatDateTime(appointment.appointment_time)}
+            </p>
+            {appointment.treatments?.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {appointment.treatments.map((treatment) => (
+                  <span
+                    key={treatment.id}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/80 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300"
+                  >
+                    <span aria-hidden="true">🦷</span>
+                    <span>{treatment.procedure_name}</span>
+                    <span aria-hidden="true">•</span>
+                    <span>{formatMoney(treatment.price)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            {appointment.complaint_or_note && (
+              <p className="mt-1.5 whitespace-pre-wrap text-xs text-slate-500">
+                {appointment.complaint_or_note}
+              </p>
+            )}
+          </div>
+          <span className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${statusBadge.className}`}>
+            {statusBadge.label}
+          </span>
+        </div>
+        {appointment.reminder_sent_at && (
+          <div className="mt-2 flex justify-end">
+            <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+              {t('reminded')}
+            </span>
+          </div>
+        )}
+        {appointment.status !== 'CANCELLED' && (
+          <div className="mt-2 flex justify-end gap-2 border-t border-slate-200/70 pt-2 dark:border-slate-700">
+            {!appointment.reminder_sent_at && (
+              <button
+                type="button"
+                onClick={() => handleSendAppointmentReminder(appointment)}
+                disabled={reminderActionId !== null}
+                title={!appointment.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
+                className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+              >
+                {reminderActionId === appointment.id
+                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  : <Send className="h-3.5 w-3.5" />}
+                {t(appointment.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openAppointmentEdit(appointment)}
+              disabled={appointmentActionId !== null}
+              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {t('edit')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCancelAppointment(appointment)}
+              disabled={appointmentActionId !== null}
+              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+            >
+              {appointmentActionId === appointment.id
+                ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                : <Ban className="h-3.5 w-3.5" />}
+              {t('cancelAppointment')}
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  };
 
   return (
     <div className="app-shell fixed inset-0 flex h-dvh flex-col overflow-hidden bg-[#F2F4F7] font-sans text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
@@ -1441,128 +1726,31 @@ export default function App() {
                 ? t('todayAppointments')
                 : t('appointmentsForDate', { date: formatDate(selectedDate) })}
             </h2>
-            {todayData.results?.length === 0 ? (
+            {activeTodayAppointments.length === 0 ? (
               <div className="glass-card rounded-2xl border-dashed p-6 text-center text-slate-500">
                 {selectedDate === getLocalDateString()
                   ? t('noAppointmentsToday')
                   : t('noAppointmentsDate')}
               </div>
             ) : (
-              todayData.results?.map((item) => (
-                <div key={item.id} className={`glass-card space-y-2 rounded-2xl p-4 transition-all duration-200 active:scale-[0.99] ${
-                  item.status === 'CANCELLED' ? 'opacity-60' : ''
-                }`}>
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-semibold text-base text-slate-800">{item.patient?.full_name}</h3>
-                      <div className="flex items-center text-xs text-slate-500 mt-0.5">
-                        <Phone className="w-3.5 h-3.5 mr-1" />
-                        {formatUzbekPhoneDisplay(item.patient?.phone)}
-                      </div>
-                    </div>
-                    <span className="text-xs font-semibold px-2 py-1 rounded bg-sky-50 text-sky-600">
-                      {new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
-                    </span>
+              activeTodayAppointments.map((item) => renderTodayAppointmentCard(item))
+            )}
+            {cancelledTodayAppointments.length > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelledToday((prev) => !prev)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-slate-200/70 bg-white/50 px-3.5 py-2.5 text-xs font-semibold text-slate-500 transition hover:bg-white/80 dark:border-white/10 dark:bg-slate-900/50 dark:text-slate-400"
+                >
+                  <span>{t('cancelledAppointmentsCount', { count: cancelledTodayAppointments.length })}</span>
+                  <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledToday ? 'rotate-180' : ''}`} />
+                </button>
+                {showCancelledToday && (
+                  <div className="mt-2.5 space-y-2.5">
+                    {cancelledTodayAppointments.map((item) => renderTodayAppointmentCard(item))}
                   </div>
-
-                  {item.treatments?.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.treatments.map((treatment) => (
-                        <span
-                          key={treatment.id}
-                          className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/80 px-2.5 py-1 text-xs font-medium text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300"
-                        >
-                          <span aria-hidden="true">🦷</span>
-                          <span>{treatment.procedure_name}</span>
-                          <span aria-hidden="true">•</span>
-                          <span>{formatMoney(treatment.price)}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : item.complaint_or_note ? (
-                    <p className="rounded bg-slate-50 p-2 text-xs text-slate-600">
-                      {item.complaint_or_note}
-                    </p>
-                  ) : null}
-
-                  <div className="flex items-center justify-between gap-2 border-t pt-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-medium ${
-                      item.status === 'COMPLETED'
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : item.status === 'CANCELLED'
-                          ? 'bg-slate-100 text-slate-600'
-                          : 'bg-amber-100 text-amber-700'
-                    }`}>
-                      {t(item.status === 'COMPLETED' ? 'completed' : item.status === 'CANCELLED' ? 'cancelled' : 'pending')}
-                    </span>
-
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      {item.reminder_sent_at && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                          {t('reminded')}
-                        </span>
-                      )}
-                      {!item.reminder_sent_at && item.status !== 'CANCELLED' && (
-                        <button
-                          type="button"
-                          onClick={() => handleSendAppointmentReminder(item)}
-                          disabled={reminderActionId !== null}
-                          title={!item.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-                        >
-                          {reminderActionId === item.id
-                            ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                            : <Send className="h-3.5 w-3.5" />}
-                          {t(item.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
-                        </button>
-                      )}
-                      {item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
-                        <button 
-                          type="button"
-                          onClick={() => handleStatusChange(item.id, 'COMPLETED')}
-                          className="flex items-center text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg active:scale-95"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                          {t('finish')}
-                        </button>
-                      )}
-                      {item.status !== 'CANCELLED' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openAppointmentEdit(item)}
-                            disabled={appointmentActionId !== null}
-                            className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            {t('edit')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCancelAppointment(item)}
-                            disabled={appointmentActionId !== null}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-                          >
-                            {appointmentActionId === item.id
-                              ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                              : <Ban className="h-3.5 w-3.5" />}
-                            {t('cancelAppointment')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openAppointmentPayment(item)}
-                            disabled={isSavingPayment}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/60 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                          >
-                            <Wallet className="h-3.5 w-3.5" />
-                            {t('makePayment')}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))
+                )}
+              </div>
             )}
           </div>
         )}
@@ -1933,6 +2121,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setPaymentAmount('');
+                          setPaymentMethod('CASH');
                           setPaymentError('');
                           setPaymentTarget({ type: 'deposit' });
                         }}
@@ -1992,105 +2181,88 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {!patientDetailsLoading && !patientDetailsError && (!patientDetails.appointments || patientDetails.appointments.length === 0) && (
+                  {!patientDetailsLoading && !patientDetailsError && activePatientAppointments.length === 0 && (
                     <div className="glass-card rounded-2xl border-dashed p-4 text-center text-xs text-slate-500 dark:text-slate-400">
                       {t('noAppointmentsFound')}
                     </div>
                   )}
-                  {patientDetails.appointments?.map((appointment) => (
-                    <article
-                      key={appointment.id}
-                      className={`glass-card rounded-2xl p-3 ${
-                        appointment.status === 'CANCELLED' ? 'opacity-60' : ''
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800">
-                            {formatDateTime(appointment.appointment_time)}
-                          </p>
-                          {appointment.treatments?.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {appointment.treatments.map((treatment) => (
-                                <span
-                                  key={treatment.id}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/80 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300"
-                                >
-                                  <span aria-hidden="true">🦷</span>
-                                  <span>{treatment.procedure_name}</span>
-                                  <span aria-hidden="true">•</span>
-                                  <span>{formatMoney(treatment.price)}</span>
+                  {activePatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
+                  {cancelledPatientAppointments.length > 0 && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowCancelledPatient((prev) => !prev)}
+                        className="flex w-full items-center justify-between rounded-2xl border border-slate-200/70 bg-white/50 px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-white/80 dark:border-white/10 dark:bg-slate-900/50 dark:text-slate-400"
+                      >
+                        <span>{t('cancelledAppointmentsCount', { count: cancelledPatientAppointments.length })}</span>
+                        <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledPatient ? 'rotate-180' : ''}`} />
+                      </button>
+                      {showCancelledPatient && (
+                        <div className="mt-2 space-y-2">
+                          {cancelledPatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                <section className="glass-card rounded-2xl p-3.5">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <Receipt className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      {t('paymentHistory')}
+                    </h3>
+                    {patientPayments.length > 0 && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {patientPayments.length}
+                      </span>
+                    )}
+                  </div>
+                  {visiblePayments.length > 0 ? (
+                    <div className="divide-y divide-slate-200/60 dark:divide-white/10">
+                      {visiblePayments.map((payment) => {
+                        const isDeposit = !payment.treatment;
+                        return (
+                          <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">
+                                {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
+                              </p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                                <span>{formatDateTime(payment.payment_date)}</span>
+                                <span aria-hidden="true">•</span>
+                                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  {getPaymentMethodLabel(payment.payment_method, t)}
                                 </span>
-                              ))}
+                              </div>
                             </div>
-                          )}
-                          {appointment.complaint_or_note && (
-                            <p className="mt-1.5 whitespace-pre-wrap text-xs text-slate-500">
-                              {appointment.complaint_or_note}
-                            </p>
-                          )}
-                        </div>
-                        <span className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                          appointment.status === 'COMPLETED'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : appointment.status === 'CANCELLED'
-                              ? 'bg-slate-100 text-slate-600'
-                              : 'bg-amber-50 text-amber-700'
-                        }`}>
-                          {t(appointment.status === 'COMPLETED'
-                            ? 'completed'
-                            : appointment.status === 'CANCELLED'
-                              ? 'cancelled'
-                              : 'pending')}
-                        </span>
-                      </div>
-                      {appointment.reminder_sent_at && (
-                        <div className="mt-2 flex justify-end">
-                          <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                            {t('reminded')}
-                          </span>
-                        </div>
-                      )}
-                      {appointment.status !== 'CANCELLED' && (
-                        <div className="mt-2 flex justify-end gap-2 border-t border-slate-200/70 pt-2 dark:border-slate-700">
-                          {!appointment.reminder_sent_at && (
-                            <button
-                              type="button"
-                              onClick={() => handleSendAppointmentReminder(appointment)}
-                              disabled={reminderActionId !== null}
-                              title={!appointment.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
-                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-                            >
-                              {reminderActionId === appointment.id
-                                ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                : <Send className="h-3.5 w-3.5" />}
-                              {t(appointment.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
-                            </button>
-                          )}
+                            <span className={`shrink-0 text-xs font-bold ${
+                              isDeposit
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-slate-700 dark:text-slate-200'
+                            }`}>
+                              {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {patientPayments.length > 5 && (
+                        <div className="pt-2 text-center">
                           <button
                             type="button"
-                            onClick={() => openAppointmentEdit(appointment)}
-                            disabled={appointmentActionId !== null}
-                            className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                            onClick={() => setShowAllPayments((prev) => !prev)}
+                            className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
                           >
-                            <Pencil className="h-3.5 w-3.5" />
-                            {t('edit')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCancelAppointment(appointment)}
-                            disabled={appointmentActionId !== null}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-                          >
-                            {appointmentActionId === appointment.id
-                              ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                              : <Ban className="h-3.5 w-3.5" />}
-                            {t('cancelAppointment')}
+                            {showAllPayments
+                              ? t('showLessPayments')
+                              : t('showAllPayments', { count: patientPayments.length })}
                           </button>
                         </div>
                       )}
-                    </article>
-                  ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400">{t('noPaymentsYet')}</p>
+                  )}
                 </section>
 
                 <h3 className="font-semibold text-slate-800">{t('services')}</h3>
@@ -2168,6 +2340,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => {
                                   setPaymentError('');
+                                  setPaymentMethod('CASH');
                                   setPaymentTarget({ type: 'treatment', treatment });
                                 }}
                                 disabled={isSavingPayment || serviceActionId !== null}
@@ -2452,6 +2625,7 @@ export default function App() {
                             type="button"
                             onClick={() => {
                               setPaymentError('');
+                              setPaymentMethod('CASH');
                               setPaymentTarget({ type: 'treatment', treatment });
                             }}
                             className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700"
@@ -2502,6 +2676,7 @@ export default function App() {
                       autoFocus
                     />
                   </div>
+                  {renderPaymentMethodSelector()}
                   {Number(paymentAmount) > 0 && (
                     <div className={`rounded-xl p-3 ${
                       Number(patientDetails.balance_due || 0) + Number(paymentAmount) < 0
@@ -2527,6 +2702,7 @@ export default function App() {
                       {formatMoney(paymentTarget.treatment.price)}
                     </p>
                   </div>
+                  {renderPaymentMethodSelector()}
                   <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500">{t('currentBalance')}</span>

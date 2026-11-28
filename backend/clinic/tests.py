@@ -353,3 +353,139 @@ class HealthCheckEndpointTests(APITestCase):
         with self.assertNumQueries(0):
             head_response = self.client.head(url)
         self.assertEqual(head_response.status_code, status.HTTP_200_OK)
+
+
+class PaymentMethodAndRecalculationTests(APITestCase):
+    def setUp(self):
+        self.patient = Patient.objects.create(
+            first_name='Moliya',
+            last_name='Bemor',
+            phone='+998901234567',
+        )
+        self.appointment = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=timezone.now(),
+            complaint_or_note='Plomba qo‘yish',
+        )
+        self.treatment = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Plomba',
+            price=Decimal('200000.00'),
+            status=Treatment.Status.COMPLETED,
+        )
+
+    def test_payment_methods_saved_on_deposit_and_treatment_payment(self):
+        deposit_res = self.client.post(
+            reverse('payment-list'),
+            {
+                'patient': self.patient.pk,
+                'amount_paid': '350000.00',
+                'payment_method': Payment.PaymentMethod.CARD,
+                'note': 'Balans to‘ldirish',
+            },
+            format='json',
+        )
+        self.assertEqual(deposit_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(deposit_res.data['payment_method'], 'CARD')
+
+        pay_res = self.client.post(
+            reverse('payment-pay-treatment'),
+            {
+                'treatment_id': self.treatment.pk,
+                'payment_method': Payment.PaymentMethod.ONLINE,
+            },
+            format='json',
+        )
+        self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(pay_res.data['payment_method'], 'ONLINE')
+
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.total_paid, Decimal('350000.00'))
+        self.assertEqual(self.patient.balance_due, Decimal('150000.00'))
+
+    def test_cancelling_paid_appointment_recalculates_balance_and_stats(self):
+        self.client.post(
+            reverse('payment-list'),
+            {
+                'patient': self.patient.pk,
+                'amount_paid': '300000.00',
+                'payment_method': Payment.PaymentMethod.CASH,
+            },
+            format='json',
+        )
+        self.client.post(
+            reverse('payment-pay-treatment'),
+            {
+                'treatment_id': self.treatment.pk,
+                'payment_method': Payment.PaymentMethod.ONLINE,
+            },
+            format='json',
+        )
+
+        stats_before = self.client.get(reverse('appointment-stats')).data
+        self.assertEqual(Decimal(str(stats_before['today']['income'])), Decimal('500000.00'))
+        self.assertEqual(stats_before['today']['total_appointments'], 1)
+
+        cancel_res = self.client.post(
+            reverse('appointment-cancel', kwargs={'pk': self.appointment.pk})
+        )
+        self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
+
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.balance_due, Decimal('300000.00'))
+        self.assertEqual(self.patient.total_cost, Decimal('0'))
+
+        stats_after = self.client.get(reverse('appointment-stats')).data
+        self.assertEqual(Decimal(str(stats_after['today']['income'])), Decimal('300000.00'))
+        self.assertEqual(Decimal(str(stats_after['monthly_revenue'])), Decimal('300000.00'))
+        self.assertEqual(stats_after['today']['total_appointments'], 0)
+        self.assertEqual(stats_after['all_time']['total_appointments'], 0)
+
+    def test_updating_or_cancelling_paid_treatment_updates_balance_and_revenue(self):
+        self.client.post(
+            reverse('payment-pay-treatment'),
+            {
+                'treatment_id': self.treatment.pk,
+                'payment_method': Payment.PaymentMethod.CARD,
+            },
+            format='json',
+        )
+
+        update_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': self.treatment.pk}),
+            {'price': '250000.00', 'procedure_name': 'Keng plomba'},
+            format='json',
+        )
+        self.assertEqual(update_res.status_code, status.HTTP_200_OK)
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.balance_due, Decimal('-250000.00'))
+        stats_updated = self.client.get(reverse('appointment-stats')).data
+        self.assertEqual(Decimal(str(stats_updated['today']['income'])), Decimal('250000.00'))
+
+        cancel_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': self.treatment.pk}),
+            {'status': Treatment.Status.CANCELLED},
+            format='json',
+        )
+        self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.balance_due, Decimal('0'))
+        stats_cancelled = self.client.get(reverse('appointment-stats')).data
+        self.assertEqual(Decimal(str(stats_cancelled['today']['income'])), Decimal('0'))
+
+    def test_deleting_paid_treatment_does_not_convert_charge_into_deposit(self):
+        self.client.post(
+            reverse('payment-pay-treatment'),
+            {
+                'treatment_id': self.treatment.pk,
+                'payment_method': Payment.PaymentMethod.CASH,
+            },
+            format='json',
+        )
+        delete_res = self.client.delete(
+            reverse('treatment-detail', kwargs={'pk': self.treatment.pk})
+        )
+        self.assertEqual(delete_res.status_code, status.HTTP_204_NO_CONTENT)
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.total_paid, Decimal('0'))
+        self.assertEqual(self.patient.balance_due, Decimal('0'))

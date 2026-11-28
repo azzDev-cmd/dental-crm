@@ -46,7 +46,11 @@ class PatientViewSet(viewsets.ModelViewSet):
             return queryset.annotate(
                 unpaid_services_count=Count(
                     'appointments__treatments',
-                    filter=Q(appointments__treatments__payments__isnull=True),
+                    filter=(
+                        Q(appointments__treatments__payments__isnull=True)
+                        & ~Q(appointments__treatments__status=Treatment.Status.CANCELLED)
+                        & ~Q(appointments__status=Appointment.Status.CANCELLED)
+                    ),
                     distinct=True
                 )
             )
@@ -55,7 +59,7 @@ class PatientViewSet(viewsets.ModelViewSet):
                 'appointments__patient',
                 'appointments__treatments__payments',
                 'appointments__payments',
-                'payments',
+                'payments__treatment__appointment',
             )
         return queryset
 
@@ -176,10 +180,16 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         )
         appointment.status = Appointment.Status.CANCELLED
         appointment.save(update_fields=['status', 'updated_at'])
-        appointment.treatments.filter(status=Treatment.Status.PLANNED).update(
+        appointment.treatments.exclude(status=Treatment.Status.CANCELLED).update(
             status=Treatment.Status.CANCELLED
         )
+        Payment.objects.filter(treatment__appointment=appointment).delete()
         return Response(AppointmentDetailSerializer(appointment).data)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        Payment.objects.filter(treatment__appointment=instance).delete()
+        instance.delete()
 
     @action(detail=False, methods=['post'], url_path='plan-service')
     @transaction.atomic
@@ -249,23 +259,35 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         local_now = timezone.localtime(now)
         month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         
-        selected_appointments = Appointment.objects.filter(appointment_time__date=selected_date)
+        selected_appointments = Appointment.objects.filter(
+            appointment_time__date=selected_date
+        ).exclude(status=Appointment.Status.CANCELLED)
         selected_count = selected_appointments.count()
         selected_pending = selected_appointments.filter(status=Appointment.Status.PENDING).count()
         selected_completed = selected_appointments.filter(status=Appointment.Status.COMPLETED).count()
 
-        # Tanlangan kundagi tushum (to'lovlar)
-        selected_income = Payment.objects.filter(
+        # Tanlangan kundagi tushum (bekor qilingan xizmat va qabullar bundan mustasno)
+        active_payments = Payment.objects.exclude(
+            treatment__status=Treatment.Status.CANCELLED
+        ).exclude(
+            treatment__appointment__status=Appointment.Status.CANCELLED
+        ).exclude(
+            treatment__isnull=True,
+            appointment__status=Appointment.Status.CANCELLED
+        )
+        selected_income = active_payments.filter(
             payment_date__date=selected_date
         ).aggregate(total=Sum('amount_paid'))['total'] or 0
-        monthly_revenue = Payment.objects.filter(
+        monthly_revenue = active_payments.filter(
             payment_date__gte=month_start,
             payment_date__lte=now
         ).aggregate(total=Sum('amount_paid'))['total'] or 0
 
         # Umumiy ko'rsatkichlar
         total_patients = Patient.objects.count()
-        total_appointments = Appointment.objects.count()
+        total_appointments = Appointment.objects.exclude(
+            status=Appointment.Status.CANCELLED
+        ).count()
 
         return Response({
             'today': {
@@ -283,9 +305,13 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=True, methods=['patch', 'post'], url_path='status')
+    @transaction.atomic
     def change_status(self, request, pk=None):
         """Qabul holatini tezkor o'zgartirish (masalan, Telegram Mini App tugmasi orqali)"""
-        appointment = self.get_object()
+        appointment = get_object_or_404(
+            Appointment.objects.select_for_update(),
+            pk=pk
+        )
         new_status = request.data.get('status')
         if not new_status or new_status not in Appointment.Status.values:
             return Response(
@@ -294,6 +320,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             )
         appointment.status = new_status
         appointment.save(update_fields=['status', 'updated_at'])
+        if new_status == Appointment.Status.CANCELLED:
+            appointment.treatments.exclude(status=Treatment.Status.CANCELLED).update(
+                status=Treatment.Status.CANCELLED
+            )
+            Payment.objects.filter(treatment__appointment=appointment).delete()
         return Response({
             'id': appointment.id,
             'status': appointment.status,
@@ -316,15 +347,37 @@ class TreatmentViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(appointment_id=appointment_id)
         return queryset
 
+    @transaction.atomic
     def perform_update(self, serializer):
         treatment = serializer.instance
         if (
             serializer.validated_data.get('status') == Treatment.Status.COMPLETED
             and treatment.status != Treatment.Status.COMPLETED
         ):
-            serializer.save(performed_at=timezone.now())
+            updated_treatment = serializer.save(performed_at=timezone.now())
+        else:
+            updated_treatment = serializer.save()
+
+        linked_payments = Payment.objects.select_for_update().filter(treatment=updated_treatment)
+        if not linked_payments.exists():
             return
-        serializer.save()
+
+        if (
+            updated_treatment.status == Treatment.Status.CANCELLED
+            or updated_treatment.appointment.status == Appointment.Status.CANCELLED
+            or updated_treatment.price <= 0
+        ):
+            linked_payments.delete()
+        else:
+            linked_payments.update(
+                amount_paid=updated_treatment.price,
+                note=f"Xizmat to'lovi: {updated_treatment.procedure_name}"
+            )
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        Payment.objects.filter(treatment=instance).delete()
+        instance.delete()
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
@@ -354,6 +407,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
             ),
             pk=request.data.get('treatment_id')
         )
+        if (
+            treatment.status == Treatment.Status.CANCELLED
+            or treatment.appointment.status == Appointment.Status.CANCELLED
+        ):
+            return Response(
+                {'error': "Bekor qilingan xizmat uchun to'lov qilib bo'lmaydi."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         if Payment.objects.filter(treatment=treatment).exists():
             return Response(
                 {'error': "Ushbu xizmat uchun to'lov allaqachon qilingan."},
@@ -365,11 +426,19 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        payment_method = request.data.get('payment_method') or Payment.PaymentMethod.CASH
+        if payment_method not in Payment.PaymentMethod.values:
+            return Response(
+                {'payment_method': [f"Noto'g'ri to'lov usuli: {payment_method}."]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         payment = Payment.objects.create(
             patient=treatment.appointment.patient,
             appointment=treatment.appointment,
             treatment=treatment,
             amount_paid=treatment.price,
+            payment_method=payment_method,
             note=f"Xizmat to'lovi: {treatment.procedure_name}"
         )
         return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
