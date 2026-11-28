@@ -26,6 +26,7 @@ import {
   stripTelegramPrefix,
 } from './utils/inputFormatters';
 
+const APP_VERSION = '1.0.0';
 const clinicServices = ['Tish tozalash', 'Plomba', 'Implant', 'Tish olish', 'Ko‘rik'];
 const getLocalDateTimeValue = (value = new Date()) => {
   const date = new Date(value);
@@ -1704,7 +1705,7 @@ export default function App() {
         )}
 
         {activeTab === 'profile' && (
-          <section className="flex flex-col transition-transform duration-300 ease-out">
+          <section className="flex flex-col pb-24 transition-transform duration-300 ease-out">
             <header className="mt-2 mb-4 flex items-center justify-between gap-3 px-1">
               <div>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('profile')}</h2>
@@ -1794,6 +1795,9 @@ export default function App() {
               </p>
             </div>
 
+            <p className="mt-5 text-center text-xs font-medium tracking-wide text-slate-400 dark:text-slate-500">
+              {t('appVersion', { version: APP_VERSION })}
+            </p>
           </section>
         )}
       </main>
