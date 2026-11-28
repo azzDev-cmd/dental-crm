@@ -91,8 +91,9 @@ const isCanceledError = (error, signal) =>
 
 const shouldRetryRequest = (error, signal) => {
   if (isCanceledError(error, signal)) return false;
+  if (error?.code === 'ECONNABORTED') return true;
   const status = error?.response?.status;
-  if (!status) return true; // network error or timeout (ECONNABORTED)
+  if (!status) return true; // network error
   return status >= 500 || status === 429;
 };
 
@@ -147,27 +148,68 @@ const noCacheParams = (params = {}, config = {}) => {
 
 export const dentalApi = {
   // Statistika
-  getStats: (date, config = {}) =>
-    withRetry(
-      () => api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
-      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
-    ),
+  getStats: async (date, config = {}) => {
+    try {
+      const response = await withRetry(
+        () => api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
+        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+      );
+      if (response?.data && typeof response.data === 'object') {
+        saveCachedDashboard(date, { stats: response.data });
+      }
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedDashboard(date);
+        if (cached?.stats && error && typeof error === 'object') {
+          error.cachedStats = cached.stats;
+        }
+      }
+      throw error;
+    }
+  },
 
   // Bugungi va haftalik qabullar
   getTodayAppointments: (config = {}) =>
     withRetry(
       () => api.get('/appointments/today/', noCacheParams({}, config)),
-      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+      { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
     ),
-  getAppointmentsForDate: (date, config = {}) =>
-    withRetry(
-      () => api.get('/appointments/', noCacheParams({ date }, config)),
-      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
-    ),
+  getAppointmentsForDate: async (date, config = {}) => {
+    try {
+      const response = await withRetry(
+        () => api.get('/appointments/', noCacheParams({ date }, config)),
+        { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
+      );
+      if (date && response?.data) {
+        const appointments = Array.isArray(response.data)
+          ? response.data
+          : response.data?.results;
+        if (Array.isArray(appointments)) {
+          saveCachedDashboard(date, {
+            todayData: {
+              date,
+              count: response.data.count ?? appointments.length,
+              results: appointments,
+            },
+          });
+        }
+      }
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedDashboard(date);
+        if (cached?.todayData && error && typeof error === 'object') {
+          error.cachedTodayData = cached.todayData;
+        }
+      }
+      throw error;
+    }
+  },
   getWeekAppointments: (config = {}) =>
     withRetry(
       () => api.get('/appointments/this_week/', noCacheParams({}, config)),
-      { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
+      { retries: config.retries ?? 1, delayMs: config.retryDelayMs, signal: config.signal }
     ),
 
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
