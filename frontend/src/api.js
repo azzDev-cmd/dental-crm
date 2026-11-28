@@ -77,7 +77,7 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 45000,
   headers: {
     Accept: 'application/json',
   },
@@ -152,7 +152,7 @@ export const dentalApi = {
       () => api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config)),
       { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
     ),
-  
+
   // Bugungi va haftalik qabullar
   getTodayAppointments: (config = {}) =>
     withRetry(
@@ -169,7 +169,7 @@ export const dentalApi = {
       () => api.get('/appointments/this_week/', noCacheParams({}, config)),
       { retries: config.retries, delayMs: config.retryDelayMs, signal: config.signal }
     ),
-  
+
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
   updateAppointmentStatus: (id, status) => api.patch(`/appointments/${id}/status/`, { status }),
   updateAppointment: (id, data) => api.patch(`/appointments/${id}/`, data),
@@ -180,7 +180,7 @@ export const dentalApi = {
     {},
     { headers: { 'X-Telegram-Init-Data': initData } }
   ),
-  
+
   // Yangi qabul yaratish
   createAppointment: (data) => api.post('/appointments/', data),
 
