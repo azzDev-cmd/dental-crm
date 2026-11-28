@@ -394,10 +394,10 @@ export default function App() {
     const timers = splashTimersRef.current;
     timers.exit = window.setTimeout(() => {
       setSplashExiting(true);
-    }, 900);
+    }, 2000);
     timers.hide = window.setTimeout(() => {
       setShowSplash(false);
-    }, 1180);
+    }, 2300);
 
     return () => {
       window.clearTimeout(timers.exit);
