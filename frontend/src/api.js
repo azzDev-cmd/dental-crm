@@ -105,9 +105,10 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
   }
 };
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45000,
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
   headers: {
     Accept: 'application/json',
   },
@@ -115,7 +116,7 @@ const api = axios.create({
 
 const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 2000;
-const DEFAULT_MAX_DURATION_MS = 48000;
+const DEFAULT_MAX_DURATION_MS = 95000;
 
 const isCanceledError = (error, signal) =>
   Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
@@ -359,8 +360,8 @@ export const dentalApi = {
     }
   },
   getPatient: async (id, config = {}) => {
-    const detailTimeout = config.timeout ?? 12000;
-    const detailMaxDuration = config.maxDurationMs ?? 28000;
+    const detailTimeout = config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    const detailMaxDuration = config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS;
     try {
       const response = await withRetry(
         (attemptSignal) => api.get(
@@ -368,8 +369,8 @@ export const dentalApi = {
           noCacheParams({}, { timeout: detailTimeout, ...config }, attemptSignal)
         ),
         {
-          retries: config.retries ?? 1,
-          delayMs: config.retryDelayMs ?? 2000,
+          retries: config.retries ?? DEFAULT_RETRY_COUNT,
+          delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
           maxDurationMs: detailMaxDuration,
           signal: config.signal,
         }
@@ -393,12 +394,16 @@ export const dentalApi = {
     withRetry(
       (attemptSignal) => api.get(
         '/appointments/',
-        noCacheParams({ patient: patientId }, { timeout: config.timeout ?? 12000, ...config }, attemptSignal)
+        noCacheParams(
+          { patient: patientId },
+          { timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS, ...config },
+          attemptSignal
+        )
       ),
       {
-        retries: config.retries ?? 1,
-        delayMs: config.retryDelayMs ?? 2000,
-        maxDurationMs: config.maxDurationMs ?? 28000,
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+        maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
         signal: config.signal,
       }
     ),

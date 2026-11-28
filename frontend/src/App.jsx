@@ -969,7 +969,7 @@ export default function App() {
     } catch (err) {
       console.error("Bemor ma'lumotlarini yuklashda xatolik:", err);
       try {
-        const fallbackResponse = await dentalApi.getPatientAppointments(patient.id, { retries: 0 });
+        const fallbackResponse = await dentalApi.getPatientAppointments(patient.id);
         const fallbackAppointments = Array.isArray(fallbackResponse.data)
           ? fallbackResponse.data
           : fallbackResponse.data?.results;
