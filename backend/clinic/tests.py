@@ -562,3 +562,17 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         )
         self.assertEqual(action_res.status_code, status.HTTP_200_OK)
         self.assertEqual(action_res.data['status'], Treatment.Status.COMPLETED)
+
+        planned_third = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Konsultatsiya',
+            price=Decimal('40000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        alias_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': planned_third.pk}),
+            {'completed': True},
+            format='json',
+        )
+        self.assertEqual(alias_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(alias_res.data['status'], Treatment.Status.COMPLETED)

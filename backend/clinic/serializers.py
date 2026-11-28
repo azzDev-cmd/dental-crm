@@ -26,13 +26,20 @@ class TreatmentSerializer(serializers.ModelSerializer):
             return False
 
     def to_internal_value(self, data):
-        if isinstance(data, dict) and 'status' not in data and 'is_completed' in data:
+        if isinstance(data, dict):
             normalized = data.copy()
-            normalized['status'] = (
-                Treatment.Status.COMPLETED
-                if bool(normalized.pop('is_completed'))
-                else Treatment.Status.PLANNED
-            )
+            if 'status' not in normalized and ('is_completed' in normalized or 'completed' in normalized):
+                raw_completed = normalized.pop('is_completed', normalized.pop('completed', None))
+                is_done = (
+                    raw_completed
+                    if isinstance(raw_completed, bool)
+                    else str(raw_completed).strip().lower() in ('true', '1', 'yes')
+                )
+                normalized['status'] = (
+                    Treatment.Status.COMPLETED if is_done else Treatment.Status.PLANNED
+                )
+            if 'performed_at' not in normalized and 'completed_at' in normalized:
+                normalized['performed_at'] = normalized.pop('completed_at')
             data = normalized
         return super().to_internal_value(data)
 

@@ -418,23 +418,42 @@ export const dentalApi = {
 
   // Bemor uchun rejalashtirilgan xizmat
   planPatientService: (data) => api.post('/appointments/plan-service/', data),
-  updateTreatmentStatus: (id, status, config = {}) =>
-    withRetry(
-      (attemptSignal) => api.patch(
-        `/treatments/${id}/`,
-        { status },
-        {
-          timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
-          ...(attemptSignal ? { signal: attemptSignal } : {}),
-        }
-      ),
-      {
-        retries: config.retries ?? DEFAULT_RETRY_COUNT,
-        delayMs: config.retryDelayMs ?? 1500,
-        maxDurationMs: config.maxDurationMs ?? 30000,
-        signal: config.signal,
+  updateTreatmentStatus: async (id, status, config = {}) => {
+    const requestConfig = {
+      retries: config.retries ?? DEFAULT_RETRY_COUNT,
+      delayMs: config.retryDelayMs ?? 1500,
+      maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+      signal: config.signal,
+    };
+    try {
+      return await withRetry(
+        (attemptSignal) => api.patch(
+          `/treatments/${id}/`,
+          { status },
+          {
+            timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+            ...(attemptSignal ? { signal: attemptSignal } : {}),
+          }
+        ),
+        requestConfig
+      );
+    } catch (error) {
+      if (error?.response?.status === 405 && status === 'COMPLETED') {
+        return withRetry(
+          (attemptSignal) => api.post(
+            `/treatments/${id}/complete/`,
+            {},
+            {
+              timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
+              ...(attemptSignal ? { signal: attemptSignal } : {}),
+            }
+          ),
+          requestConfig
+        );
       }
-    ),
+      throw error;
+    }
+  },
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data, config = {}) => api.post('/payments/', data, {
