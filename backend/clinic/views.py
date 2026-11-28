@@ -398,6 +398,18 @@ class PaymentViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(appointment_id=appointment_id)
         return queryset
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        patient = serializer.validated_data['patient']
+        Patient.objects.select_for_update().get(pk=patient.pk)
+        payment = serializer.save()
+        return Response(
+            self.get_serializer(payment).data,
+            status=status.HTTP_201_CREATED,
+        )
+
     @action(detail=False, methods=['post'], url_path='pay-treatment')
     @transaction.atomic
     def pay_treatment(self, request):

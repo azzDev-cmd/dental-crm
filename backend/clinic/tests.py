@@ -403,6 +403,35 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         self.assertEqual(self.patient.total_paid, Decimal('350000.00'))
         self.assertEqual(self.patient.balance_due, Decimal('150000.00'))
 
+    def test_top_up_accepts_all_methods_and_rejects_invalid_amount_cleanly(self):
+        for method in ('CASH', 'CARD', 'ONLINE'):
+            res = self.client.post(
+                reverse('payment-list'),
+                {
+                    'patient': self.patient.pk,
+                    'amount_paid': '200000',
+                    'payment_method': method,
+                    'note': "Balansni to'ldirish",
+                },
+                format='json',
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(res.data['payment_method'], method)
+
+        invalid_res = self.client.post(
+            reverse('payment-list'),
+            {
+                'patient': self.patient.pk,
+                'amount_paid': '0',
+                'payment_method': 'CASH',
+            },
+            format='json',
+        )
+        self.assertEqual(invalid_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.total_paid, Decimal('600000.00'))
+
     def test_cancelling_paid_appointment_recalculates_balance_and_stats(self):
         self.client.post(
             reverse('payment-list'),

@@ -39,6 +39,31 @@ const getPaymentMethodLabel = (method, t) => {
   if (method === 'ONLINE' || method === 'TRANSFER') return t('paymentOnline');
   return t('paymentCash');
 };
+const formatPaymentErrorMessage = (err, fallbackMessage) => {
+  const status = err?.response?.status;
+  const responseData = err?.response?.data;
+  let serverMessage = '';
+
+  if (responseData && typeof responseData === 'object') {
+    serverMessage = Object.entries(responseData)
+      .map(([key, value]) => {
+        const text = Array.isArray(value) ? value.join(' ') : String(value ?? '');
+        return key === 'error' || key === 'detail' || key === 'non_field_errors'
+          ? text
+          : `${key}: ${text}`;
+      })
+      .filter(Boolean)
+      .join(' • ');
+  } else if (typeof responseData === 'string' && responseData.trim() && !responseData.trim().startsWith('<')) {
+    serverMessage = responseData.trim();
+  }
+
+  const detail = serverMessage
+    ? [status ? `HTTP ${status}` : null, serverMessage].filter(Boolean).join(' • ')
+    : formatErrorDetail(err);
+
+  return detail ? `${fallbackMessage} (${detail})` : fallbackMessage;
+};
 const getAppointmentStatusBadge = (appointmentStatus, t) => {
   if (appointmentStatus === 'COMPLETED') {
     return { className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', label: t('completed') };
@@ -1131,12 +1156,7 @@ export default function App() {
 
     } catch (err) {
       console.error("To'lovni saqlashda xatolik:", err);
-      const responseData = err.response?.data;
-      setPaymentError(
-        responseData
-          ? Object.values(responseData).flat().join(' ')
-          : t('paymentSaveFailed')
-      );
+      setPaymentError(formatPaymentErrorMessage(err, t('paymentSaveFailed')));
       setIsSavingPayment(false);
       return;
     }

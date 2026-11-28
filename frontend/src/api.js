@@ -10,10 +10,7 @@ const PRODUCTION_API_URL = 'https://dental-crm-backend-516l.onrender.com/api';
 const configuredApiUrl = import.meta.env.VITE_API_URL
   ?.trim()
   .replace('dental-crm-backend-5161.onrender.com', 'dental-crm-backend-516l.onrender.com');
-const apiUrl = (
-  configuredApiUrl ||
-  (import.meta.env.DEV ? '/api' : PRODUCTION_API_URL)
-).replace(/\/+$/, '');
+const apiUrl = (configuredApiUrl || PRODUCTION_API_URL).replace(/\/+$/, '');
 export const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
 
 export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
@@ -424,10 +421,17 @@ export const dentalApi = {
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data) => api.post('/payments/', data),
-  topUpBalance: (data) => api.post('/payments/', data),
+  topUpBalance: (data) =>
+    api.post('/payments/', {
+      ...data,
+      ...(data?.amount_paid !== undefined
+        ? { amount_paid: String(data.amount_paid).trim().replace(/\s+/g, '').replace(',', '.') }
+        : {}),
+      payment_method: data?.payment_method || 'CASH',
+    }),
   payTreatment: (treatmentId, paymentMethod = 'CASH') => api.post('/payments/pay-treatment/', {
     treatment_id: treatmentId,
-    payment_method: paymentMethod,
+    payment_method: paymentMethod || 'CASH',
   }),
 };
 

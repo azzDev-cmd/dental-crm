@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from rest_framework import serializers
 from django.db import transaction
 from .models import Patient, Appointment, Treatment, Payment
@@ -58,6 +58,31 @@ class PaymentSerializer(serializers.ModelSerializer):
             'note',
         ]
         read_only_fields = ['treatment']
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            normalized = data.copy()
+            if 'patient' not in normalized and 'patient_id' in normalized:
+                normalized['patient'] = normalized.get('patient_id')
+            if 'amount_paid' not in normalized and 'amount' in normalized:
+                normalized['amount_paid'] = normalized.get('amount')
+            if 'payment_method' not in normalized and 'method' in normalized:
+                normalized['payment_method'] = normalized.get('method')
+            if normalized.get('payment_method') in (None, ''):
+                normalized['payment_method'] = Payment.PaymentMethod.CASH
+            if normalized.get('amount_paid') is not None:
+                raw_amount = str(normalized.get('amount_paid')).strip().replace(' ', '').replace(',', '.')
+                try:
+                    normalized['amount_paid'] = Decimal(raw_amount)
+                except (InvalidOperation, TypeError, ValueError):
+                    pass
+            data = normalized
+        return super().to_internal_value(data)
+
+    def validate_amount_paid(self, value):
+        if value is None or value <= Decimal('0.00'):
+            raise serializers.ValidationError("To'lov summasi 0 dan katta bo'lishi kerak.")
+        return value
 
 
 # -------------------------------------------------------------
