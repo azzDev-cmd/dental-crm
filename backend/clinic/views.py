@@ -368,7 +368,10 @@ class TreatmentViewSet(viewsets.ModelViewSet):
 
         if (
             updated_treatment.status == Treatment.Status.CANCELLED
-            or updated_treatment.appointment.status == Appointment.Status.CANCELLED
+            or (
+                updated_treatment.appointment is not None
+                and updated_treatment.appointment.status == Appointment.Status.CANCELLED
+            )
             or (updated_treatment.price or Decimal('0.00')) <= 0
         ):
             linked_payments.delete()
@@ -387,7 +390,10 @@ class TreatmentViewSet(viewsets.ModelViewSet):
         )
         if (
             treatment.status == Treatment.Status.CANCELLED
-            or treatment.appointment.status == Appointment.Status.CANCELLED
+            or (
+                treatment.appointment is not None
+                and treatment.appointment.status == Appointment.Status.CANCELLED
+            )
         ):
             return Response(
                 {'error': "Bekor qilingan xizmatni bajarilgan deb belgilab bo'lmaydi."},

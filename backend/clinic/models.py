@@ -154,17 +154,51 @@ class Appointment(models.Model):
     def sync_status_effects(self):
         """Qabul holatiga mos ravishda bog'langan muolajalar va to'lovlarni sinxronlaydi."""
         if self.status == self.Status.COMPLETED:
-            self.treatments.exclude(
+            updated_count = self.treatments.exclude(
                 status__in=[Treatment.Status.COMPLETED, Treatment.Status.CANCELLED]
             ).update(
                 status=Treatment.Status.COMPLETED,
                 performed_at=timezone.now(),
             )
+            if updated_count == 0 and not self.treatments.exists() and self.complaint_or_note:
+                note_lower = self.complaint_or_note.strip().lower()
+                same_day_planned = Treatment.objects.filter(
+                    appointment__patient=self.patient,
+                    appointment__appointment_time__date=timezone.localtime(self.appointment_time).date(),
+                    status=Treatment.Status.PLANNED,
+                )
+                matched_ids = [
+                    item.pk
+                    for item in same_day_planned
+                    if item.procedure_name and item.procedure_name.strip().lower() in note_lower
+                ]
+                if matched_ids:
+                    Treatment.objects.filter(pk__in=matched_ids).update(
+                        status=Treatment.Status.COMPLETED,
+                        performed_at=timezone.now(),
+                    )
         elif self.status == self.Status.CANCELLED:
             self.treatments.exclude(status=Treatment.Status.CANCELLED).update(
                 status=Treatment.Status.CANCELLED
             )
             Payment.objects.filter(treatment__appointment=self).delete()
+            if not self.treatments.exists() and self.complaint_or_note:
+                note_lower = self.complaint_or_note.strip().lower()
+                same_day_planned = Treatment.objects.filter(
+                    appointment__patient=self.patient,
+                    appointment__appointment_time__date=timezone.localtime(self.appointment_time).date(),
+                    status=Treatment.Status.PLANNED,
+                )
+                matched_ids = [
+                    item.pk
+                    for item in same_day_planned
+                    if item.procedure_name and item.procedure_name.strip().lower() in note_lower
+                ]
+                if matched_ids:
+                    Treatment.objects.filter(pk__in=matched_ids).update(
+                        status=Treatment.Status.CANCELLED
+                    )
+                    Payment.objects.filter(treatment_id__in=matched_ids).delete()
 
     def __str__(self):
         return f"{self.patient.full_name} - {self.appointment_time.strftime('%d.%m.%Y %H:%M')} [{self.get_status_display()}]"
@@ -223,21 +257,36 @@ class Treatment(models.Model):
 
     def sync_appointment_completion(self):
         """Barcha faol muolajalar tugagan bo'lsa, tegishli qabulni COMPLETED holatiga o'tkazadi."""
+        if self.status != self.Status.COMPLETED:
+            return
+
         appointment = getattr(self, 'appointment', None)
-        if (
-            appointment is not None
-            and self.status == self.Status.COMPLETED
-            and appointment.status not in (
+        if appointment is not None:
+            if appointment.status not in (
                 Appointment.Status.COMPLETED,
                 Appointment.Status.CANCELLED,
-            )
-        ):
-            has_unfinished = appointment.treatments.exclude(
-                status__in=[self.Status.COMPLETED, self.Status.CANCELLED]
-            ).exists()
-            if not has_unfinished:
-                appointment.status = Appointment.Status.COMPLETED
-                appointment.save(update_fields=['status', 'updated_at'])
+            ):
+                has_unfinished = appointment.treatments.exclude(
+                    status__in=[self.Status.COMPLETED, self.Status.CANCELLED]
+                ).exists()
+                if not has_unfinished:
+                    appointment.status = Appointment.Status.COMPLETED
+                    appointment.save(update_fields=['status', 'updated_at'])
+            return
+
+        fallback_patient = getattr(self, 'patient', None)
+        if fallback_patient is not None and self.procedure_name:
+            from django.db.models import Q
+            matched_appointment = Appointment.objects.filter(
+                patient=fallback_patient,
+                status__in=[Appointment.Status.PENDING, Appointment.Status.CONFIRMED],
+            ).filter(
+                Q(treatments__procedure_name__iexact=self.procedure_name)
+                | Q(complaint_or_note__icontains=self.procedure_name)
+            ).order_by('-appointment_time').first()
+            if matched_appointment is not None:
+                matched_appointment.status = Appointment.Status.COMPLETED
+                matched_appointment.save(update_fields=['status', 'updated_at'])
 
     def __str__(self):
         tooth_str = f" (#{self.tooth_number}-tish)" if self.tooth_number else ""

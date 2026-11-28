@@ -1294,21 +1294,24 @@ export default function App() {
   }, [fetchPatients, syncPatientAcrossState]);
 
   const syncAllData = useCallback(async ({ patientId, date = selectedDate } = {}) => {
-    const targetPatientId = patientId ?? selectedPatient?.id ?? patientDetails?.id ?? null;
+    const openPatientId = selectedPatient?.id ?? null;
+    const detailIds = Array.from(
+      new Set([openPatientId, patientId].filter(Boolean))
+    );
     return Promise.allSettled([
       fetchDashboardData(date, { background: true }),
       fetchPatients('', { background: true }),
-      targetPatientId
-        ? dentalApi.getPatientDetail(targetPatientId).then((res) => {
-            if (res?.data) {
-              if (selectedPatient?.id === targetPatientId || patientDetails?.id === targetPatientId) {
-                setPatientDetails(res.data);
-              }
-              syncPatientAcrossState(res.data);
+      ...detailIds.map((id) =>
+        dentalApi.getPatientDetail(id).then((res) => {
+          if (res?.data) {
+            if (openPatientId === id || patientDetails?.id === id) {
+              setPatientDetails(res.data);
             }
-            return res;
-          })
-        : Promise.resolve(null),
+            syncPatientAcrossState(res.data);
+          }
+          return res;
+        })
+      ),
     ]);
   }, [fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
 
