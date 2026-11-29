@@ -59,20 +59,14 @@ html {
     color 200ms ease;
 }
 
-.dark .app-bottom-nav {
-  background-color: color-mix(in srgb, var(--color-slate-900) 75%, transparent);
-  border-color: color-mix(in srgb, white 10%, transparent);
-}
-
 .glass-card {
   border: 1px solid rgb(255 255 255 / 80%);
-  background-color: rgb(255 255 255 / 82%);
+  background-color: rgb(255 255 255 / 65%);
   box-shadow:
-    0 1px 2px 0 rgb(15 23 42 / 5%),
-    0 0 0 1px rgb(15 23 42 / 5%),
-    inset 0 1px 0 0 rgb(255 255 255 / 70%);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+    0 8px 30px rgb(15 23 42 / 5%),
+    inset 0 1px 0 0 rgb(255 255 255 / 80%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   transition:
     background-color 200ms ease,
     border-color 200ms ease,
@@ -83,146 +77,149 @@ html {
 
 .dark .glass-card {
   border-color: rgb(255 255 255 / 10%);
-  background-color: rgb(15 23 42 / 75%);
+  background-color: rgb(15 23 42 / 55%);
   box-shadow:
-    0 4px 16px -4px rgb(0 0 0 / 35%),
-    inset 0 1px 0 0 rgb(255 255 255 / 6%);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+    0 8px 30px rgb(0 0 0 / 35%),
+    inset 0 1px 0 0 rgb(255 255 255 / 8%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 .glass-modal {
   border: 1px solid rgb(255 255 255 / 80%);
-  background-color: rgb(255 255 255 / 85%);
+  background-color: rgb(255 255 255 / 80%);
   box-shadow:
-    0 20px 40px -12px rgb(15 23 42 / 14%),
-    0 0 0 1px rgb(15 23 42 / 6%);
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
+    0 25px 50px -12px rgb(15 23 42 / 18%),
+    inset 0 1px 0 0 rgb(255 255 255 / 85%);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
 }
 
 .dark .glass-modal {
-  border-color: rgb(255 255 255 / 12%);
-  background-color: rgb(15 23 42 / 82%);
-  box-shadow: 0 20px 40px -12px rgb(0 0 0 / 50%);
-}
-
-.dark .bg-white {
+  border-color: rgb(255 255 255 / 15%);
   background-color: rgb(15 23 42 / 80%);
+  box-shadow:
+    0 25px 50px -12px rgb(0 0 0 / 60%),
+    inset 0 1px 0 0 rgb(255 255 255 / 10%);
 }
 
 .patients-search {
-  background-color: rgb(255 255 255 / 80%);
+  background-color: rgb(255 255 255 / 55%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
 .dark .patients-search {
-  background-color: rgb(15 23 42 / 75%);
+  background-color: rgb(255 255 255 / 5%);
 }
 
-.dark .bg-slate-50 {
-  background-color: rgb(15 23 42 / 80%);
-}
+@layer components {
+  .dark .bg-white {
+    background-color: rgb(255 255 255 / 7%);
+  }
 
-.dark .bg-slate-100 {
-  background-color: var(--color-slate-800);
-}
+  .dark .bg-slate-50 {
+    background-color: rgb(255 255 255 / 5%);
+  }
 
-.dark .bg-slate-200\/70 {
-  background-color: color-mix(in srgb, var(--color-slate-700) 70%, transparent);
-}
+  .dark .bg-slate-100 {
+    background-color: rgb(255 255 255 / 8%);
+  }
 
-.dark .bg-sky-50,
-.dark .bg-sky-100 {
-  background-color: color-mix(in srgb, var(--color-sky-950) 58%, var(--color-slate-800));
-}
+  .dark .bg-slate-200\/70 {
+    background-color: rgb(255 255 255 / 8%);
+  }
 
-.dark .bg-indigo-50 {
-  background-color: color-mix(in srgb, var(--color-indigo-950) 58%, var(--color-slate-800));
-}
+  .dark .bg-sky-50,
+  .dark .bg-sky-100 {
+    background-color: rgb(56 189 248 / 14%);
+  }
 
-.dark .bg-emerald-50,
-.dark .bg-emerald-100 {
-  background-color: color-mix(in srgb, var(--color-emerald-950) 58%, var(--color-slate-800));
-}
+  .dark .bg-indigo-50 {
+    background-color: rgb(129 140 248 / 14%);
+  }
 
-.dark .bg-rose-50 {
-  background-color: color-mix(in srgb, var(--color-rose-950) 58%, var(--color-slate-800));
-}
+  .dark .bg-emerald-50,
+  .dark .bg-emerald-100 {
+    background-color: rgb(52 211 153 / 14%);
+  }
 
-.dark .bg-amber-50,
-.dark .bg-amber-100 {
-  background-color: color-mix(in srgb, var(--color-amber-950) 58%, var(--color-slate-800));
-}
+  .dark .bg-rose-50 {
+    background-color: rgb(251 113 133 / 14%);
+  }
 
-.dark .border-slate-100,
-.dark .border-slate-200,
-.dark .border-slate-300,
-.dark .border {
-  border-color: var(--color-slate-700);
-}
+  .dark .bg-amber-50,
+  .dark .bg-amber-100 {
+    background-color: rgb(251 191 36 / 14%);
+  }
 
-.dark .text-slate-800 {
-  color: #fff;
-}
+  .dark .border-slate-100,
+  .dark .border-slate-200,
+  .dark .border-slate-300 {
+    border-color: rgb(255 255 255 / 12%);
+  }
 
-.dark .text-slate-700 {
-  color: var(--color-slate-200);
-}
+  .dark .text-slate-800 {
+    color: #fff;
+  }
 
-.dark .text-slate-600 {
-  color: var(--color-slate-300);
-}
+  .dark .text-slate-700 {
+    color: var(--color-slate-100);
+  }
 
-.dark .text-slate-500,
-.dark .text-slate-400 {
-  color: var(--color-slate-400);
-}
+  .dark .text-slate-600 {
+    color: var(--color-slate-300);
+  }
 
-.dark .text-sky-700,
-.dark .text-sky-600 {
-  color: var(--color-sky-300);
-}
+  .dark .text-slate-500,
+  .dark .text-slate-400 {
+    color: var(--color-slate-300);
+  }
 
-.dark .text-emerald-700,
-.dark .text-emerald-600 {
-  color: var(--color-emerald-300);
-}
+  .dark .text-sky-700,
+  .dark .text-sky-600 {
+    color: var(--color-sky-300);
+  }
 
-.dark .text-rose-700,
-.dark .text-rose-600 {
-  color: var(--color-rose-300);
-}
+  .dark .text-emerald-700,
+  .dark .text-emerald-600 {
+    color: var(--color-emerald-300);
+  }
 
-.dark .text-amber-700,
-.dark .text-amber-600 {
-  color: var(--color-amber-300);
-}
+  .dark .text-rose-700,
+  .dark .text-rose-600 {
+    color: var(--color-rose-300);
+  }
 
-.dark .text-indigo-600 {
-  color: var(--color-indigo-300);
-}
+  .dark .text-amber-700,
+  .dark .text-amber-600 {
+    color: var(--color-amber-300);
+  }
 
-.dark .divide-slate-100 > :not(:last-child) {
-  border-color: var(--color-slate-700);
-}
+  .dark .text-indigo-600 {
+    color: var(--color-indigo-300);
+  }
 
-.dark input,
-.dark select,
-.dark textarea {
-  color-scheme: dark;
-}
+  .dark .divide-slate-100 > :not(:last-child) {
+    border-color: rgb(255 255 255 / 10%);
+  }
 
-.dark input::placeholder,
-.dark textarea::placeholder {
-  color: var(--color-slate-500);
-}
+  .dark input,
+  .dark select,
+  .dark textarea {
+    color-scheme: dark;
+  }
 
-.dark .hover\:bg-slate-50:hover,
-.dark .hover\:bg-slate-100:hover,
-.dark .hover\:bg-slate-200:hover {
-  background-color: var(--color-slate-700);
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: var(--color-slate-400);
+  }
+
+  .dark .hover\:bg-slate-50:hover,
+  .dark .hover\:bg-slate-100:hover,
+  .dark .hover\:bg-slate-200:hover {
+    background-color: rgb(255 255 255 / 10%);
+  }
 }
 
 @media (max-height: 700px) {
@@ -265,16 +262,12 @@ html {
   }
 }
 
-.dark .app-shell {
-  background-color: #0b0f17;
-}
-
 .app-shell :where(label, .text-xs.text-slate-400, .text-xs.text-slate-500) {
   color: var(--color-slate-600);
 }
 
 .dark .app-shell :where(label, .text-xs.text-slate-400, .text-xs.text-slate-500) {
-  color: var(--color-slate-400);
+  color: var(--color-slate-300);
 }
 
 @keyframes splash-enter {
