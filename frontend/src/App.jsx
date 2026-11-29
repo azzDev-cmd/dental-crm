@@ -465,6 +465,7 @@ export default function App() {
   const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
+  const [patientFilter, setPatientFilter] = useState('all');
   const [showPaymentHistory, setShowPaymentHistory] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
   const paymentHistoryRef = useRef(null);
@@ -1657,17 +1658,20 @@ export default function App() {
         } else {
           const savedPayment = paymentRes?.data || null;
           if (savedPayment) {
+            const paidTreatmentId = savedPayment.treatment || targetTreatmentId;
             const optimisticPatientUpdate = {
               id: targetPatientId,
               ...(savedPayment.patient_balance_due !== undefined ? { balance_due: savedPayment.patient_balance_due } : {}),
               ...(savedPayment.patient_total_paid !== undefined ? { total_paid: savedPayment.patient_total_paid } : {}),
               ...(savedPayment.patient_total_cost !== undefined ? { total_cost: savedPayment.patient_total_cost } : {}),
+              ...(savedPayment.patient_unpaid_services_count !== undefined
+                ? { unpaid_services_count: savedPayment.patient_unpaid_services_count }
+                : {}),
             };
             setPatientDetails((current) => {
               if (!current || current.id !== targetPatientId) return current;
               const existingPayments = Array.isArray(current.payments) ? current.payments : [];
               const hasSavedPayment = existingPayments.some((item) => item.id === savedPayment.id);
-              const paidTreatmentId = savedPayment.treatment || targetTreatmentId;
               const nextAppointments =
                 targetType === 'treatment' && paidTreatmentId
                   ? (current.appointments || []).map((appointment) => ({
@@ -1677,12 +1681,14 @@ export default function App() {
                       ),
                     }))
                   : current.appointments;
-              return {
+              const nextDetail = {
                 ...current,
                 ...optimisticPatientUpdate,
                 appointments: nextAppointments,
                 payments: hasSavedPayment ? existingPayments : [savedPayment, ...existingPayments],
               };
+              saveCachedPatientDetail(nextDetail);
+              return nextDetail;
             });
             if (targetType === 'treatment' && paidTreatmentId) {
               setTodayData((current) => ({
@@ -1862,7 +1868,14 @@ export default function App() {
         new Map([...cachedPatients, ...patients].map((item) => [item.id, item])).values()
       )
     : patients;
-  const filteredPatients = filterPatients(patientSearchSource, searchQuery);
+  const isPatientDebtor = (patient) =>
+    Number(patient?.balance_due || 0) < 0 || Number(patient?.unpaid_services_count || 0) > 0;
+  const searchedPatients = filterPatients(patientSearchSource, searchQuery);
+  const debtorsCount = searchedPatients.filter(isPatientDebtor).length;
+  const filteredPatients =
+    patientFilter === 'debtors'
+      ? searchedPatients.filter(isPatientDebtor)
+      : searchedPatients;
   const activeTodayAppointments = (todayData.results || []).filter(
     (item) => item.status !== 'CANCELLED'
   );
@@ -2296,6 +2309,52 @@ export default function App() {
             </button>
           </div>
         )}
+        {activeTab === 'patients' && (
+          <div
+            role="tablist"
+            aria-label={t('patients')}
+            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-white/55 p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={patientFilter === 'all'}
+              onClick={() => setPatientFilter('all')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                patientFilter === 'all'
+                  ? 'bg-white/90 text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <span>{t('filterAll')}</span>
+              <span className="rounded-full bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                {searchedPatients.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={patientFilter === 'debtors'}
+              onClick={() => setPatientFilter('debtors')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                patientFilter === 'debtors'
+                  ? 'bg-white/90 text-rose-600 shadow-sm dark:bg-white/15 dark:text-rose-300'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <span>{t('filterDebtors')}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  debtorsCount > 0
+                    ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-300'
+                    : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                }`}
+              >
+                {debtorsCount}
+              </span>
+            </button>
+          </div>
+        )}
         {activeTab === 'today' && (
           <div className="space-y-3">
             <div className="glass-card flex items-center justify-between gap-2 rounded-3xl p-2">
@@ -2426,7 +2485,9 @@ export default function App() {
                 </p>
               ) : filteredPatients.length === 0 && (!patientsLoading || Boolean(searchQuery.trim())) && (!patientsLoadError || Boolean(searchQuery.trim())) ? (
                 <p className="py-8 text-center text-sm text-slate-600 dark:text-slate-300">
-                  {t('noPatientsFound')}
+                  {patientFilter === 'debtors' && !searchQuery.trim()
+                    ? t('noDebtorPatients')
+                    : t('noPatientsFound')}
                 </p>
               ) : null}
               {filteredPatients.map((p) => (
@@ -2840,16 +2901,18 @@ export default function App() {
                         </a>
                       </div>
                     )}
-                    <div className={`col-span-2 flex flex-col items-start justify-between gap-2 rounded-2xl border px-3 py-2.5 backdrop-blur-md sm:flex-row sm:items-center ${
+                    <div className={`col-span-2 flex flex-col items-start justify-between gap-2.5 rounded-2xl border px-3 py-2.5 backdrop-blur-md sm:flex-row sm:items-center ${
                       Number(patientDetails.balance_due || 0) < 0
-                        ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/15'
+                        ? 'border-rose-300/70 bg-rose-500/12 dark:border-rose-400/30 dark:bg-rose-400/15'
                         : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/15'
                     }`}>
                       <div>
-                        <p className={`text-xs ${
+                        <p className={`text-xs font-medium ${
                           Number(patientDetails.balance_due || 0) < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'
-                        }`}>{t('patientBalance')}</p>
-                        <p className={`mt-0.5 font-bold ${
+                        }`}>
+                          {Number(patientDetails.balance_due || 0) < 0 ? t('patientDebt') : t('patientBalance')}
+                        </p>
+                        <p className={`mt-0.5 text-base font-bold ${
                           Number(patientDetails.balance_due || 0) < 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-300'
                         }`}>
                           {formatBalance(patientDetails.balance_due, language, t('currency'))}
@@ -2858,12 +2921,19 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPaymentAmount('');
+                          const debtAmount = Number(patientDetails.balance_due || 0) < 0
+                            ? String(Math.abs(Number(patientDetails.balance_due || 0)))
+                            : '';
+                          setPaymentAmount(debtAmount);
                           setPaymentMethod('CASH');
                           setPaymentError('');
                           setPaymentTarget({ type: 'deposit' });
                         }}
-                        className="flex shrink-0 items-center gap-1 rounded-xl bg-emerald-600/95 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-600 dark:bg-emerald-500/90 dark:hover:bg-emerald-500"
+                        className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-sm transition sm:w-auto ${
+                          Number(patientDetails.balance_due || 0) < 0
+                            ? 'bg-emerald-600 shadow-emerald-600/25 ring-2 ring-emerald-400/40 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400'
+                            : 'bg-emerald-600/95 hover:bg-emerald-600 dark:bg-emerald-500/90 dark:hover:bg-emerald-500'
+                        }`}
                       >
                         <PlusCircle className="h-4 w-4" />
                         {t('topUpBalance')}
@@ -3449,6 +3519,16 @@ export default function App() {
                       required
                       autoFocus
                     />
+                    {Number(patientDetails.balance_due || 0) < 0 && (
+                      <button
+                        type="button"
+                        disabled={isSavingPayment}
+                        onClick={() => setPaymentAmount(String(Math.abs(Number(patientDetails.balance_due || 0))))}
+                        className="mt-2 inline-flex items-center gap-1 rounded-xl border border-rose-200/80 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-500/15 disabled:opacity-60 dark:border-rose-400/20 dark:bg-rose-400/15 dark:text-rose-300"
+                      >
+                        {t('fillDebtAmount', { amount: formatMoney(Math.abs(Number(patientDetails.balance_due || 0))) })}
+                      </button>
+                    )}
                   </div>
                   {renderPaymentMethodSelector()}
                   {Number(paymentAmount) > 0 && (

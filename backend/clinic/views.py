@@ -478,6 +478,14 @@ def _payment_response_data(payment):
     data['patient_balance_due'] = f"{balance_due:.2f}"
     data['patient_total_paid'] = f"{total_paid:.2f}"
     data['patient_total_cost'] = f"{Decimal(patient.total_cost or 0):.2f}"
+    data['patient_unpaid_services_count'] = Treatment.objects.filter(
+        appointment__patient=patient,
+        payments__isnull=True,
+    ).exclude(
+        status=Treatment.Status.CANCELLED
+    ).exclude(
+        appointment__status=Appointment.Status.CANCELLED
+    ).count()
     return data
 
 
