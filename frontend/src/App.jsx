@@ -2161,9 +2161,9 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className={`mx-auto min-h-0 w-full max-w-md flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-4 text-slate-900 dark:text-slate-100 ${
+      <main className={`mx-auto min-h-0 w-full min-w-0 max-w-md flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-3 pb-4 text-slate-900 dark:text-slate-100 ${
         activeTab === 'add'
-          ? 'flex flex-col items-center justify-center'
+          ? 'flex flex-col items-center'
           : 'flex flex-col space-y-3'
       }`}>
         {(activeTab === 'today' && dashboardLoadError
@@ -2397,24 +2397,24 @@ export default function App() {
         {activeTab === 'add' && (
           <form
             onSubmit={handleCreateAppointment}
-            className="glass-card appointment-form box-border w-full min-w-0 max-w-md space-y-3 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/85 p-4.5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-card appointment-form box-border my-auto w-full min-w-0 max-w-md space-y-3 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/85 p-4.5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
           >
-            <header className="min-w-0 max-w-full">
+            <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
               <p className="text-[11px] text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
             </header>
             
-            <div className="min-w-0 max-w-full">
+            <div className="box-border w-full min-w-0 max-w-full">
               <label htmlFor="appointment-patient" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('selectPatient')}
               </label>
-              <div className="relative min-w-0 max-w-full">
+              <div className="relative box-border w-full min-w-0 max-w-full">
                 <User className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                 <select 
                   id="appointment-patient"
                   value={newAppt.patient_id}
                   onChange={(e) => setNewAppt({ ...newAppt, patient_id: e.target.value })}
-                  className="box-border w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-8 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 >
                   <option value="">{t('selectPatientOption')}</option>
@@ -2422,32 +2422,33 @@ export default function App() {
                     <option key={p.id} value={p.id}>{p.full_name} ({formatUzbekPhoneDisplay(p.phone)})</option>
                   ))}
                 </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
               </div>
             </div>
 
-            <div className="min-w-0 max-w-full">
+            <div className="box-border w-full min-w-0 max-w-full">
               <label htmlFor="appointment-time" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('appointmentTime')}
               </label>
-              <div className="relative min-w-0 max-w-full">
+              <div className="relative box-border w-full min-w-0 max-w-full overflow-hidden rounded-2xl">
                 <Clock className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                 <input 
                   id="appointment-time"
                   type="datetime-local" 
                   value={newAppt.appointment_time}
                   onChange={(e) => setNewAppt({ ...newAppt, appointment_time: e.target.value })}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
               </div>
             </div>
 
-            <div className="box-border grid w-full min-w-0 max-w-full grid-cols-2 items-end gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
-              <div className={`min-w-0 max-w-full ${newAppt.customService ? 'col-span-2' : ''}`}>
+            <div className="box-border grid w-full min-w-0 max-w-full grid-cols-1 items-end gap-2.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md sm:grid-cols-2 dark:border-white/10 dark:bg-white/5">
+              <div className={`box-border w-full min-w-0 max-w-full ${newAppt.customService ? 'sm:col-span-2' : ''}`}>
                 <label htmlFor="appointment-service" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {t('service')}
                 </label>
-                <div className="relative min-w-0 max-w-full">
+                <div className="relative box-border w-full min-w-0 max-w-full">
                   <ClipboardList className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                   <select
                     id="appointment-service"
@@ -2460,7 +2461,7 @@ export default function App() {
                         procedure_name: customService ? '' : e.target.value
                       });
                     }}
-                    className="box-border w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-2 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-8 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                     required
                   >
                     <option value="">{t('selectService')}</option>
@@ -2471,10 +2472,11 @@ export default function App() {
                     ))}
                     <option value="__custom__">{t('customService')}</option>
                   </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
                 </div>
               </div>
 
-              <div className={`min-w-0 max-w-full ${newAppt.customService ? '' : 'hidden'}`}>
+              <div className={`box-border w-full min-w-0 max-w-full ${newAppt.customService ? '' : 'hidden'}`}>
                   <label htmlFor="appointment-service-name" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     {t('serviceName')}
                   </label>
@@ -2484,13 +2486,13 @@ export default function App() {
                     value={newAppt.procedure_name}
                     onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
                     placeholder={t('exampleTreatment')}
-                    className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                     required={newAppt.customService}
                     disabled={!newAppt.customService}
                   />
               </div>
 
-              <div className="min-w-0 max-w-full">
+              <div className="box-border w-full min-w-0 max-w-full">
                 <label htmlFor="appointment-service-price" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {t('servicePrice')}
                 </label>
@@ -2502,17 +2504,17 @@ export default function App() {
                   value={newAppt.price}
                   onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
                   placeholder={t('examplePrice')}
-                  className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                   required
                 />
               </div>
             </div>
 
-            <div className="min-w-0 max-w-full">
+            <div className="box-border w-full min-w-0 max-w-full">
               <label htmlFor="appointment-note" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('noteComplaint')}
               </label>
-              <div className="relative min-w-0 max-w-full">
+              <div className="relative box-border w-full min-w-0 max-w-full">
                 <FileText className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-sky-600 dark:text-sky-400" />
                 <textarea 
                   id="appointment-note"
@@ -2520,7 +2522,7 @@ export default function App() {
                   placeholder={t('exampleNote')}
                   value={newAppt.complaint_or_note}
                   onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
-                  className="box-border h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                 />
               </div>
             </div>
@@ -2528,7 +2530,7 @@ export default function App() {
             <button 
               type="submit"
               disabled={isCreatingAppointment}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
+              className="box-border mt-2 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
             >
               {isCreatingAppointment
                 ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
