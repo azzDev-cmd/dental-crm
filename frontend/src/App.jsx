@@ -1248,6 +1248,12 @@ export default function App() {
       ...(patientData.unpaid_services_count !== undefined
         ? { unpaid_services_count: patientData.unpaid_services_count }
         : {}),
+      ...(patientData.telegram_linked !== undefined
+        ? { telegram_linked: patientData.telegram_linked }
+        : {}),
+      ...(patientData.telegram_username !== undefined
+        ? { telegram_username: patientData.telegram_username }
+        : {}),
     };
 
     if (Array.isArray(patientData.appointments) || Array.isArray(patientData.payments)) {

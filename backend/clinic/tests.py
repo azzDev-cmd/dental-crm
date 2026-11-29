@@ -781,3 +781,22 @@ class PatientToothEndpointTests(APITestCase):
             format='json',
         )
         self.assertEqual(invalid_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class AdminStaticAndTelegramListTests(APITestCase):
+    def test_patient_list_exposes_telegram_linked_and_admin_login_renders(self):
+        Patient.objects.create(
+            first_name='Linked',
+            last_name='Patient',
+            phone='+998901239999',
+            telegram_chat_id=999001,
+        )
+        list_res = self.client.get(reverse('patient-list'))
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        results = list_res.data['results']
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0]['telegram_linked'])
+
+        admin_res = self.client.get('/admin/login/')
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        self.assertIn('/static/unfold/', admin_res.content.decode('utf-8'))

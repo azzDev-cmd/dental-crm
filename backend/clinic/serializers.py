@@ -197,6 +197,10 @@ class PatientListSerializer(_PatientFinancialsMixin):
     balance_due = serializers.SerializerMethodField()
     appointments_count = serializers.SerializerMethodField()
     unpaid_services_count = serializers.IntegerField(read_only=True)
+    telegram_linked = serializers.SerializerMethodField()
+
+    def get_telegram_linked(self, patient):
+        return patient.telegram_chat_id is not None
 
     def get_appointments_count(self, patient):
         prefetched = getattr(patient, '_prefetched_objects_cache', {})
@@ -213,6 +217,7 @@ class PatientListSerializer(_PatientFinancialsMixin):
             'full_name',
             'phone',
             'telegram_username',
+            'telegram_linked',
             'birth_date',
             'medical_notes',
             'total_cost',
