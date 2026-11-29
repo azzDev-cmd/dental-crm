@@ -467,6 +467,7 @@ export default function App() {
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
   const [showPaymentHistory, setShowPaymentHistory] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
+  const paymentHistoryRef = useRef(null);
   const [savingToothNumber, setSavingToothNumber] = useState(null);
   const [toothError, setToothError] = useState('');
   const [isCreatingAppointment, setIsCreatingAppointment] = useState(false);
@@ -1842,6 +1843,20 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (!showPaymentHistory) return undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      paymentHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    const timerId = window.setTimeout(() => {
+      paymentHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 210);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [showPaymentHistory]);
+
   const patientSearchSource = searchQuery.trim()
     ? Array.from(
         new Map([...cachedPatients, ...patients].map((item) => [item.id, item])).values()
@@ -3048,7 +3063,7 @@ export default function App() {
                   </div>
                 )}
 
-                <section className="glass-card overflow-hidden rounded-3xl">
+                <section ref={paymentHistoryRef} className="glass-card overflow-hidden rounded-3xl">
                   <button
                     type="button"
                     onClick={() => setShowPaymentHistory((prev) => !prev)}
@@ -3064,14 +3079,14 @@ export default function App() {
                         {patientPayments.length}
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 text-slate-500 transition-transform duration-300 dark:text-slate-300 ${
+                        className={`h-4 w-4 text-slate-500 transition-transform duration-200 ease-out dark:text-slate-300 ${
                           showPaymentHistory ? 'rotate-180' : ''
                         }`}
                       />
                     </div>
                   </button>
                   <div
-                    className={`grid transition-all duration-300 ease-out ${
+                    className={`payment-history-collapse grid ${
                       showPaymentHistory
                         ? 'grid-rows-[1fr] opacity-100'
                         : 'grid-rows-[0fr] opacity-0'
@@ -3080,7 +3095,7 @@ export default function App() {
                     <div className="overflow-hidden">
                       <div className="border-t border-white/60 px-4 pb-4 pt-3 dark:border-white/10">
                         {visiblePayments.length > 0 ? (
-                          <div className="divide-y divide-slate-200/60 dark:divide-white/10">
+                          <div className="max-h-60 divide-y divide-slate-200/60 overflow-y-auto overscroll-contain pr-1 dark:divide-white/10">
                             {visiblePayments.map((payment) => {
                               const isDeposit = !payment.treatment;
                               return (
