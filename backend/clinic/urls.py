@@ -5,6 +5,7 @@ from .views import (
     AppointmentViewSet,
     TreatmentViewSet,
     PaymentViewSet,
+    clinic_profile_view,
     health_check,
 )
 from .telegram_views import telegram_webhook
@@ -17,6 +18,8 @@ router.register(r'payments', PaymentViewSet, basename='payment')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
+    path('profile/', clinic_profile_view, name='clinic-profile'),
+    path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
     path('', include(router.urls)),
 ]

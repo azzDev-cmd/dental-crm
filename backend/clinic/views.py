@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from django.conf import settings
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile
 from .serializers import (
     PatientListSerializer,
     PatientDetailSerializer,
@@ -20,6 +20,7 @@ from .serializers import (
     AppointmentDetailSerializer,
     TreatmentSerializer,
     PaymentSerializer,
+    ClinicProfileSerializer,
 )
 from .telegram import TelegramError, send_telegram_message, validate_web_app_init_data
 
@@ -515,3 +516,24 @@ class PaymentViewSet(viewsets.ModelViewSet):
 def health_check(request):
     """UptimeRobot monitoringi uchun DB so'rovisiz yengil health-check endpointi."""
     return Response({'status': 'ok'}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'PUT', 'PATCH'])
+@permission_classes([AllowAny])
+def clinic_profile_view(request):
+    """Barcha qurilmalar uchun umumiy shifokor va klinika profili endpointi."""
+    if request.method == 'GET':
+        profile = ClinicProfile.get_solo()
+        return Response(ClinicProfileSerializer(profile).data)
+
+    with transaction.atomic():
+        profile = ClinicProfile.get_solo()
+        profile = ClinicProfile.objects.select_for_update().get(pk=profile.pk)
+        serializer = ClinicProfileSerializer(
+            profile,
+            data=request.data,
+            partial=(request.method == 'PATCH'),
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)

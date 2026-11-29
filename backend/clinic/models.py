@@ -354,3 +354,51 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.patient.full_name} - {self.amount_paid:,.0f} so'm ({self.get_payment_method_display()})"
+
+
+class ClinicProfile(models.Model):
+    """
+    Shifokor va klinika profili: barcha qurilmalar uchun umumiy yagona profil sozlamalari.
+    """
+    doctor_name = models.CharField(
+        max_length=120,
+        default='Dr. Azizbek',
+        verbose_name="Shifokor ismi",
+    )
+    specialty = models.CharField(
+        max_length=120,
+        default='Stomatolog-terapevt',
+        verbose_name="Mutaxassislik",
+    )
+    clinic_name = models.CharField(
+        max_length=150,
+        default='Dental CRM',
+        verbose_name="Klinika nomi",
+    )
+    phone = models.CharField(
+        max_length=32,
+        blank=True,
+        verbose_name="Telefon raqami",
+    )
+    telegram_username = models.CharField(
+        max_length=64,
+        blank=True,
+        verbose_name="Telegram username",
+    )
+    avatar_data = models.TextField(
+        blank=True,
+        verbose_name="Profil rasmi",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="O‘zgartirilgan vaqt")
+
+    class Meta:
+        verbose_name = "Klinika profili"
+        verbose_name_plural = "Klinika profili"
+
+    @classmethod
+    def get_solo(cls):
+        profile, _ = cls.objects.get_or_create(pk=1)
+        return profile
+
+    def __str__(self):
+        return f"{self.doctor_name} — {self.clinic_name}"

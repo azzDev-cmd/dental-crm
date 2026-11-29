@@ -641,3 +641,34 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         )
         multi_appt.refresh_from_db()
         self.assertEqual(multi_appt.status, Appointment.Status.COMPLETED)
+
+
+class ClinicProfileEndpointTests(APITestCase):
+    def test_get_and_patch_shared_clinic_profile(self):
+        profile_url = reverse('clinic-profile')
+        get_res = self.client.get(profile_url)
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_res.data['doctor_name'], 'Dr. Azizbek')
+        self.assertEqual(get_res.data['clinic_name'], 'Dental CRM')
+
+        patch_res = self.client.patch(
+            profile_url,
+            {
+                'doctor_name': 'Dr. Sardor',
+                'specialty': 'Ortodont',
+                'clinic_name': 'Smile Pro',
+                'phone': '+998901112233',
+                'telegram_username': '@dr_sardor',
+            },
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['doctor_name'], 'Dr. Sardor')
+        self.assertEqual(patch_res.data['telegram_username'], 'dr_sardor')
+
+        alias_get = self.client.get(reverse('clinic-profile-alias'))
+        self.assertEqual(alias_get.status_code, status.HTTP_200_OK)
+        self.assertEqual(alias_get.data['doctor_name'], 'Dr. Sardor')
+        self.assertEqual(alias_get.data['specialty'], 'Ortodont')
+        self.assertEqual(alias_get.data['clinic_name'], 'Smile Pro')
+        self.assertEqual(alias_get.data['phone'], '+998901112233')

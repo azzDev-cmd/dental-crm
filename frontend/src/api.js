@@ -16,6 +16,28 @@ export const API_BASE_URL = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
 export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
 export const PATIENT_DETAILS_CACHE_STORAGE_KEY = 'cached_patient_details';
 export const DASHBOARD_CACHE_STORAGE_KEY = 'cached_dashboard';
+export const CLINIC_PROFILE_CACHE_STORAGE_KEY = 'clinic_profile_cache';
+
+export const getCachedProfile = () => {
+  try {
+    const raw = window.localStorage.getItem(CLINIC_PROFILE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (error) {
+    console.warn('Could not read cached clinic profile:', error);
+    return null;
+  }
+};
+
+export const saveCachedProfile = (profile) => {
+  if (!profile || typeof profile !== 'object') return;
+  try {
+    window.localStorage.setItem(CLINIC_PROFILE_CACHE_STORAGE_KEY, JSON.stringify(profile));
+  } catch (error) {
+    console.warn('Could not save cached clinic profile:', error);
+  }
+};
 
 export const getCachedPatients = () => {
   try {
@@ -503,6 +525,49 @@ export const dentalApi = {
       (reqConfig) => api.post('/payments/pay-treatment/', { treatment_id: treatmentId }, reqConfig),
       config
     ),
+
+  // Umumiy shifokor / klinika profili
+  getProfile: async (config = {}) => {
+    try {
+      const response = await withRetry(
+        (attemptSignal) => api.get('/profile/', noCacheParams({}, config, attemptSignal)),
+        {
+          retries: config.retries ?? DEFAULT_RETRY_COUNT,
+          delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+          maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+          signal: config.signal,
+        }
+      );
+      if (response?.data && typeof response.data === 'object') {
+        saveCachedProfile(response.data);
+      }
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedProfile();
+        if (cached && error && typeof error === 'object') {
+          error.cachedProfile = cached;
+        }
+      }
+      throw error;
+    }
+  },
+  updateProfile: async (data, config = {}) => {
+    const payload = {
+      ...data,
+      ...(data.telegram_username !== undefined
+        ? { telegram_username: normalizeTelegramUsernameForApi(data.telegram_username) || '' }
+        : {}),
+    };
+    const response = await runMutationRequest(
+      (reqConfig) => api.patch('/profile/', payload, reqConfig),
+      config
+    );
+    if (response?.data && typeof response.data === 'object') {
+      saveCachedProfile(response.data);
+    }
+    return response;
+  },
 };
 
 export default api;

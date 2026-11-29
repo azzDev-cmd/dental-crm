@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation
 from rest_framework import serializers
 from django.db import transaction
-from .models import Patient, Appointment, Treatment, Payment
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile
 
 
 def _format_decimal(value):
@@ -445,3 +445,55 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
             'created_at',
             'updated_at',
         ]
+
+
+class ClinicProfileSerializer(serializers.ModelSerializer):
+    """Barcha qurilmalar uchun umumiy shifokor/klinika profili serializeri"""
+    full_name = serializers.CharField(source='doctor_name', read_only=True)
+
+    class Meta:
+        model = ClinicProfile
+        fields = [
+            'id',
+            'doctor_name',
+            'full_name',
+            'specialty',
+            'clinic_name',
+            'phone',
+            'telegram_username',
+            'avatar_data',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'full_name', 'updated_at']
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            normalized = data.copy()
+            if 'doctor_name' not in normalized:
+                if 'full_name' in normalized:
+                    normalized['doctor_name'] = normalized.pop('full_name')
+                elif 'name' in normalized:
+                    normalized['doctor_name'] = normalized.pop('name')
+            if 'clinic_name' not in normalized and 'clinic' in normalized:
+                normalized['clinic_name'] = normalized.pop('clinic')
+            if 'avatar_data' not in normalized and 'avatar' in normalized:
+                normalized['avatar_data'] = normalized.pop('avatar')
+            if 'telegram_username' in normalized and normalized['telegram_username'] is not None:
+                normalized['telegram_username'] = str(normalized['telegram_username']).strip().lstrip('@')
+            data = normalized
+        return super().to_internal_value(data)
+
+    def validate_doctor_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Shifokor ismi bo'sh bo'lmasligi kerak.")
+        return cleaned
+
+    def validate_clinic_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Klinika nomi bo'sh bo'lmasligi kerak.")
+        return cleaned
+
+    def validate_specialty(self, value):
+        return value.strip() or 'Stomatolog-terapevt'

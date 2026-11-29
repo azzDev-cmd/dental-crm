@@ -4,20 +4,22 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Banknote, CreditCard, Smartphone, Receipt
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt
 } from 'lucide-react';
 import {
   dentalApi,
   getCachedDashboard,
   getCachedPatientDetail,
   getCachedPatients,
+  getCachedProfile,
   saveCachedDashboard,
   saveCachedPatientDetail,
   saveCachedPatients,
+  saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import translations, { languageNames, supportedLanguages } from './translations';
-import { getInitials } from './utils/imageUtils';
+import { compressProfileImage, getInitials } from './utils/imageUtils';
 import {
   filterPatients,
   formatUzbekPhoneDisplay,
@@ -115,20 +117,28 @@ const getTelegramUser = () => {
   const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
   return tgUser && typeof tgUser === 'object' ? tgUser : null;
 };
-const getDoctorProfileFromTelegramUser = (tgUser) => {
-  if (tgUser && typeof tgUser === 'object') {
-    const firstName = String(tgUser.first_name ?? '').trim();
-    const lastName = String(tgUser.last_name ?? '').trim();
-    const fullName = [firstName, lastName].filter(Boolean).join(' ');
-    const username = String(tgUser.username ?? '').trim();
+const getDoctorProfile = (sharedProfile) => {
+  if (sharedProfile && typeof sharedProfile === 'object') {
+    const doctorName = String(sharedProfile.doctor_name ?? sharedProfile.full_name ?? '').trim();
+    const specialty = String(sharedProfile.specialty ?? '').trim();
+    const clinic = String(sharedProfile.clinic_name ?? '').trim();
+    const phone = String(sharedProfile.phone ?? '').trim();
+    const telegramUsername = String(sharedProfile.telegram_username ?? '').trim().replace(/^@+/, '');
+    const avatar = typeof sharedProfile.avatar_data === 'string' ? sharedProfile.avatar_data.trim() : '';
     return {
-      name: fullName || (username ? `@${username}` : DEFAULT_DOCTOR_PROFILE.name),
-      specialty: DEFAULT_DOCTOR_PROFILE.specialty,
-      clinic: DEFAULT_DOCTOR_PROFILE.clinic,
-      avatar: typeof tgUser.photo_url === 'string' ? tgUser.photo_url.trim() : '',
+      name: doctorName || DEFAULT_DOCTOR_PROFILE.name,
+      specialty: specialty || DEFAULT_DOCTOR_PROFILE.specialty,
+      clinic: clinic || DEFAULT_DOCTOR_PROFILE.clinic,
+      phone,
+      telegram_username: telegramUsername,
+      avatar,
     };
   }
-  return DEFAULT_DOCTOR_PROFILE;
+  return {
+    ...DEFAULT_DOCTOR_PROFILE,
+    phone: '',
+    telegram_username: '',
+  };
 };
 function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base' }) {
   return (
@@ -328,7 +338,15 @@ export default function App() {
   const [splashExiting, setSplashExiting] = useState(false);
   const splashTimersRef = useRef({ exit: null, hide: null });
   const [telegramUser, setTelegramUser] = useState(getTelegramUser);
-  const doctorProfile = getDoctorProfileFromTelegramUser(telegramUser);
+  const [sharedProfile, setSharedProfile] = useState(getCachedProfile);
+  const [profileEdit, setProfileEdit] = useState(null);
+  const [profileEditError, setProfileEditError] = useState('');
+  const [profileSuccessNotice, setProfileSuccessNotice] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isProcessingAvatar, setIsProcessingAvatar] = useState(false);
+  const modalAvatarInputRef = useRef(null);
+  const profileSuccessTimerRef = useRef(null);
+  const doctorProfile = getDoctorProfile(sharedProfile);
   const [language, setLanguage] = useState(getInitialLanguage);
   const [theme, setTheme] = useState(() => {
     try {
@@ -634,6 +652,23 @@ export default function App() {
     };
   }, [activeTab, cachedPatients.length, patients.length, patientsLoadError, todayData.results, dashboardLoadError]);
 
+  const fetchClinicProfile = useCallback(async () => {
+    try {
+      const response = await dentalApi.getProfile();
+      if (response?.data && typeof response.data === 'object') {
+        setSharedProfile(response.data);
+        saveCachedProfile(response.data);
+      }
+      return true;
+    } catch (error) {
+      console.warn('Profilni backenddan yuklashda xatolik:', error);
+      if (error?.cachedProfile) {
+        setSharedProfile((current) => current || error.cachedProfile);
+      }
+      return false;
+    }
+  }, []);
+
   // Dastlabki yuklanish (faqat 1 marta mount bo'lganda)
   useEffect(() => {
     const initialDate = initialDateRef.current;
@@ -643,6 +678,7 @@ export default function App() {
 
     fetchDashboardData(initialDate, { background: hasDashboardCache });
     fetchPatients('', { background: hasPatientsCache });
+    fetchClinicProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -713,6 +749,7 @@ export default function App() {
       const results = await Promise.all([
         fetchPatients(''),
         fetchDashboardData(selectedDate),
+        fetchClinicProfile(),
         selectedPatient ? refreshPatientDetails(selectedPatient.id) : Promise.resolve(true),
       ]);
       if (results.some((result) => result === false)) {
@@ -734,6 +771,95 @@ export default function App() {
       fetchPatients('');
     }
   }, [activeTab, patientsLoadError, fetchPatients]);
+
+  const openProfileEdit = () => {
+    setProfileEditError('');
+    setProfileEdit({
+      doctor_name: doctorProfile.name,
+      specialty: doctorProfile.specialty,
+      clinic_name: doctorProfile.clinic,
+      phone: doctorProfile.phone || '',
+      telegram_username: doctorProfile.telegram_username
+        ? `@${doctorProfile.telegram_username}`
+        : '',
+      avatar_data: doctorProfile.avatar || '',
+    });
+  };
+
+  const handleProfileAvatarUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || isProcessingAvatar || isSavingProfile) return;
+
+    setProfileEditError('');
+    setIsProcessingAvatar(true);
+    try {
+      const compressedAvatar = await compressProfileImage(file, { maxSize: 256, quality: 0.82 });
+      setProfileEdit((current) => current ? { ...current, avatar_data: compressedAvatar } : current);
+    } catch (error) {
+      console.warn('Could not process profile avatar:', error);
+      setProfileEditError(t('photoUploadFailed'));
+    } finally {
+      setIsProcessingAvatar(false);
+    }
+  };
+
+  const handleRemoveProfileAvatar = () => {
+    setProfileEditError('');
+    setProfileEdit((current) => current ? { ...current, avatar_data: '' } : current);
+  };
+
+  const showProfileSavedNotice = () => {
+    window.clearTimeout(profileSuccessTimerRef.current);
+    setProfileSuccessNotice(t('profileSavedSuccess'));
+    profileSuccessTimerRef.current = window.setTimeout(() => {
+      setProfileSuccessNotice('');
+    }, 4500);
+  };
+
+  const handleSaveProfile = async (event) => {
+    event.preventDefault();
+    if (!profileEdit || isSavingProfile) return;
+
+    const payload = {
+      doctor_name: profileEdit.doctor_name.trim() || DEFAULT_DOCTOR_PROFILE.name,
+      specialty: profileEdit.specialty.trim() || DEFAULT_DOCTOR_PROFILE.specialty,
+      clinic_name: profileEdit.clinic_name.trim() || DEFAULT_DOCTOR_PROFILE.clinic,
+      phone: profileEdit.phone.trim(),
+      telegram_username: profileEdit.telegram_username.trim(),
+      avatar_data: profileEdit.avatar_data || '',
+    };
+
+    setProfileEditError('');
+    await runMutation({
+      setSubmitting: setIsSavingProfile,
+      execute: () => dentalApi.updateProfile(payload),
+      verifyOnNetworkOrTimeout: async () => {
+        const res = await dentalApi.getProfile({ timeout: 15000, maxDurationMs: 18000, retries: 0 });
+        const fetched = res?.data;
+        if (
+          fetched &&
+          fetched.doctor_name === payload.doctor_name &&
+          fetched.clinic_name === payload.clinic_name
+        ) {
+          return { profile: fetched };
+        }
+        return null;
+      },
+      onSuccess: (response, verified) => {
+        const saved = response?.data || verified?.profile || payload;
+        setSharedProfile(saved);
+        saveCachedProfile(saved);
+        setProfileEdit(null);
+        showProfileSavedNotice();
+      },
+      onError: (err) => {
+        console.error("Profilni saqlashda xatolik:", err);
+        setProfileEditError(formatPaymentErrorMessage(err, t('profileSaveFailed')));
+      },
+      refreshTasks: () => [fetchClinicProfile()],
+    });
+  };
 
   const runMutation = useCallback(async ({
     execute,
@@ -2416,7 +2542,25 @@ export default function App() {
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('profile')}</h2>
                 <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">{t('profileSubtitle')}</p>
               </div>
+              <button
+                type="button"
+                onClick={openProfileEdit}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 active:scale-95 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                {t('edit')}
+              </button>
             </header>
+
+            {profileSuccessNotice && (
+              <div
+                role="status"
+                className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{profileSuccessNotice}</span>
+              </div>
+            )}
 
             <div className="glass-card mb-3 overflow-hidden rounded-3xl">
               <div className="bg-linear-to-br from-sky-600 to-blue-700 p-5 text-white">
@@ -2456,6 +2600,32 @@ export default function App() {
                     <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">{doctorProfile.clinic}</p>
                   </div>
                 </div>
+                {doctorProfile.phone && (
+                  <div className="flex items-center gap-3 py-4">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <Phone className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-400">{t('phone')}</p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
+                        {formatUzbekPhoneDisplay(doctorProfile.phone)}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {doctorProfile.telegram_username && (
+                  <div className="flex items-center gap-3 py-4">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                      <AtSign className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-400">{t('telegramAccount')}</p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-slate-700">
+                        @{doctorProfile.telegram_username}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 {telegramUser && (
                   <>
                     <div className="flex items-center gap-3 py-4">
@@ -3417,6 +3587,184 @@ export default function App() {
                 >
                   {isCreatingPatient && <RefreshCw className="h-4 w-4 animate-spin" />}
                   {isCreatingPatient ? t('saving') : t('save')}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {profileEdit && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-sm"
+          onClick={() => !isSavingProfile && setProfileEdit(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-profile-title"
+            className="glass-modal max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 id="edit-profile-title" className="text-lg font-bold text-slate-800 dark:text-white">
+                  {t('editProfile')}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('profileSubtitle')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProfileEdit(null)}
+                disabled={isSavingProfile}
+                aria-label={t('closeModal')}
+                className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-slate-800/60">
+                <input
+                  ref={modalAvatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleProfileAvatarUpload}
+                  className="hidden"
+                />
+                <DoctorAvatar
+                  name={profileEdit.doctor_name || doctorProfile.name}
+                  avatar={profileEdit.avatar_data}
+                  className="h-14 w-14 border border-sky-200 bg-sky-100 text-base text-sky-700 dark:border-white/15 dark:bg-sky-500/20 dark:text-sky-300"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('profilePhoto')}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => modalAvatarInputRef.current?.click()}
+                      disabled={isProcessingAvatar || isSavingProfile}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                    >
+                      {isProcessingAvatar
+                        ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        : <Camera className="h-3.5 w-3.5" />}
+                      {profileEdit.avatar_data ? t('changePhoto') : t('uploadPhoto')}
+                    </button>
+                    {profileEdit.avatar_data && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveProfileAvatar}
+                        disabled={isProcessingAvatar || isSavingProfile}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {t('removePhoto')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="doctor-profile-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {t('doctorName')} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="doctor-profile-name"
+                  type="text"
+                  value={profileEdit.doctor_name}
+                  onChange={(event) => setProfileEdit({ ...profileEdit, doctor_name: event.target.value })}
+                  placeholder={t('doctorNamePlaceholder')}
+                  disabled={isSavingProfile}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="doctor-profile-specialty" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {t('specialist')}
+                </label>
+                <input
+                  id="doctor-profile-specialty"
+                  type="text"
+                  value={profileEdit.specialty}
+                  onChange={(event) => setProfileEdit({ ...profileEdit, specialty: event.target.value })}
+                  placeholder={t('specialtyPlaceholder')}
+                  disabled={isSavingProfile}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="doctor-profile-clinic" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {t('clinicName')} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="doctor-profile-clinic"
+                  type="text"
+                  value={profileEdit.clinic_name}
+                  onChange={(event) => setProfileEdit({ ...profileEdit, clinic_name: event.target.value })}
+                  placeholder={t('clinicNamePlaceholder')}
+                  disabled={isSavingProfile}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="doctor-profile-phone" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {t('phoneNumber')}
+                </label>
+                <input
+                  id="doctor-profile-phone"
+                  type="tel"
+                  value={profileEdit.phone}
+                  onChange={(event) => setProfileEdit({ ...profileEdit, phone: event.target.value })}
+                  placeholder={t('phoneExample')}
+                  disabled={isSavingProfile}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="doctor-profile-telegram" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {t('telegram_username')}
+                </label>
+                <TelegramUsernameInput
+                  id="doctor-profile-telegram"
+                  value={profileEdit.telegram_username}
+                  onChange={(nextValue) => setProfileEdit({ ...profileEdit, telegram_username: nextValue })}
+                  placeholder={t('telegramUsernamePlaceholder')}
+                  disabled={isSavingProfile}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              {profileEditError && (
+                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                  {profileEditError}
+                </p>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setProfileEdit(null)}
+                  disabled={isSavingProfile}
+                  className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSavingProfile && <RefreshCw className="h-4 w-4 animate-spin" />}
+                  {isSavingProfile ? t('saving') : t('save')}
                 </button>
               </div>
             </form>
