@@ -2,6 +2,7 @@ import os
 import warnings
 from pathlib import Path
 import dj_database_url
+from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -156,10 +157,19 @@ REST_FRAMEWORK = {
 }
 
 # Telegram Bot API configuration. Keep secrets in backend/.env.
-TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
-TELEGRAM_BOT_USERNAME = os.getenv('TELEGRAM_BOT_USERNAME', '').lstrip('@')
-TELEGRAM_WEBHOOK_SECRET = os.getenv('TELEGRAM_WEBHOOK_SECRET', '')
-TELEGRAM_WEBHOOK_URL = os.getenv('TELEGRAM_WEBHOOK_URL', '')
+TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '').strip()
+TELEGRAM_BOT_USERNAME = (
+    os.getenv('TELEGRAM_BOT_USERNAME', '')
+    .strip()
+    .removeprefix('https://t.me/')
+    .removeprefix('http://t.me/')
+    .removeprefix('t.me/')
+    .lstrip('@')
+    .split('?')[0]
+    .strip()
+)
+TELEGRAM_WEBHOOK_SECRET = os.getenv('TELEGRAM_WEBHOOK_SECRET', '').strip()
+TELEGRAM_WEBHOOK_URL = os.getenv('TELEGRAM_WEBHOOK_URL', '').strip()
 TELEGRAM_ADMIN_IDS = frozenset(
     int(user_id.strip())
     for user_id in os.getenv('TELEGRAM_ADMIN_IDS', '').split(',')
@@ -176,4 +186,8 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_HEADERS = [
+    *default_headers,
+    'x-telegram-init-data',
+]
 APPEND_SLASH = True

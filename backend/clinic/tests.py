@@ -186,6 +186,8 @@ class TelegramReminderTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNotNone(response.data['reminder_sent_at'])
+        self.assertIsNotNone(response.data['reminded_at'])
+        self.assertTrue(response.data['is_reminded'])
         send_message.assert_called_once()
         self.appointment.refresh_from_db()
         self.assertEqual(self.appointment.reminder_sent_to_chat_id, 1234)
@@ -197,6 +199,59 @@ class TelegramReminderTests(APITestCase):
             HTTP_X_TELEGRAM_INIT_DATA=init_data,
         )
         self.assertEqual(repeated_response.status_code, status.HTTP_409_CONFLICT)
+        send_message.assert_called_once()
+
+        # Rescheduling the appointment clears reminder status so a new reminder can be sent
+        reschedule_res = self.client.patch(
+            reverse('appointment-detail', kwargs={'pk': self.appointment.pk}),
+            {'appointment_time': (timezone.now() + timedelta(days=2)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(reschedule_res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(reschedule_res.data['reminder_sent_at'])
+        self.assertFalse(reschedule_res.data['is_reminded'])
+
+    @override_settings(TELEGRAM_BOT_USERNAME='@test_dental_bot')
+    def test_generate_patient_telegram_link_strips_at_prefix(self):
+        self.patient.telegram_chat_id = None
+        self.patient.save(update_fields=['telegram_chat_id'])
+
+        response = self.client.post(
+            reverse('patient-telegram-link', kwargs={'pk': self.patient.pk}),
+            {},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            response.data['link'].startswith('https://t.me/test_dental_bot?start=')
+        )
+        self.assertEqual(response.data['bot_username'], 'test_dental_bot')
+        self.patient.refresh_from_db()
+        self.assertTrue(self.patient.telegram_link_token)
+        self.assertIsNotNone(self.patient.telegram_link_expires_at)
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_webhook_links_patient_by_username_on_plain_start(self, send_message):
+        self.patient.telegram_chat_id = None
+        self.patient.telegram_username = 'plain_start_user'
+        self.patient.save(update_fields=['telegram_chat_id', 'telegram_username'])
+
+        response = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': 7788, 'type': 'private'},
+                    'from': {'id': 7788, 'username': 'Plain_Start_User'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.json()['linked'])
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.telegram_chat_id, 7788)
         send_message.assert_called_once()
 
     @patch('clinic.telegram_views.send_telegram_message')

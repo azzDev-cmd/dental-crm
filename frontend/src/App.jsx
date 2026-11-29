@@ -4,7 +4,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy
 } from 'lucide-react';
 import {
   dentalApi,
@@ -477,6 +477,9 @@ export default function App() {
   const [isSavingAppointment, setIsSavingAppointment] = useState(false);
   const [appointmentActionId, setAppointmentActionId] = useState(null);
   const [reminderActionId, setReminderActionId] = useState(null);
+  const [telegramLinkLoading, setTelegramLinkLoading] = useState(false);
+  const [telegramLinkData, setTelegramLinkData] = useState(null);
+  const [telegramLinkError, setTelegramLinkError] = useState('');
 
   // Yangi qabul formasi holati
   const [newAppt, setNewAppt] = useState({
@@ -1020,7 +1023,26 @@ export default function App() {
         }
         return null;
       },
-      onSuccess: () => {
+      onSuccess: (response, verified) => {
+        const updatedAppointment = verified?.appointment || response?.data;
+        if (updatedAppointment?.id) {
+          setTodayData((current) => ({
+            ...current,
+            results: (current.results || []).map((item) =>
+              item.id === updatedAppointment.id ? { ...item, ...updatedAppointment } : item
+            ),
+          }));
+          setPatientDetails((current) =>
+            current
+              ? {
+                  ...current,
+                  appointments: (current.appointments || []).map((item) =>
+                    item.id === updatedAppointment.id ? { ...item, ...updatedAppointment } : item
+                  ),
+                }
+              : current
+          );
+        }
         setAppointmentEdit(null);
       },
       onError: (error) => {
@@ -1280,6 +1302,9 @@ export default function App() {
     setShowAllPayments(false);
     setSavingToothNumber(null);
     setToothError('');
+    setTelegramLinkLoading(false);
+    setTelegramLinkData(null);
+    setTelegramLinkError('');
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
@@ -1393,6 +1418,10 @@ export default function App() {
   const handleSendAppointmentReminder = async (appointment) => {
     if (reminderActionId !== null) return;
     if (!appointment.patient?.telegram_linked) {
+      if (appointment.patient?.id && !selectedPatient) {
+        const listPatient = patients.find((item) => item.id === appointment.patient.id);
+        openPatientDetails(listPatient || appointment.patient);
+      }
       window.alert(t('telegramLinkRequired'));
       return;
     }
@@ -1406,39 +1435,68 @@ export default function App() {
       );
     } catch (error) {
       console.error('Telegram eslatmasini yuborishda xatolik:', error);
-      window.alert(error.response?.data?.error || t('reminderSendFailed'));
+      window.alert(formatPaymentErrorMessage(error, t('reminderSendFailed')));
       setReminderActionId(null);
       return;
     }
 
+    const updatedReminderFields = {
+      reminder_sent_at: response.data?.reminder_sent_at || new Date().toISOString(),
+      reminded_at: response.data?.reminded_at || response.data?.reminder_sent_at || new Date().toISOString(),
+      is_reminded: true,
+    };
+
     setTodayData((current) => ({
       ...current,
-      results: current.results.map((item) =>
-        item.id === appointment.id ? { ...item, reminder_sent_at: response.data.reminder_sent_at } : item
-      )
+      results: (current.results || []).map((item) =>
+        item.id === appointment.id ? { ...item, ...updatedReminderFields } : item
+      ),
     }));
-    setPatientDetails((current) => current ? ({
-      ...current,
-      appointments: current.appointments.map((item) =>
-        item.id === appointment.id ? { ...item, reminder_sent_at: response.data.reminder_sent_at } : item
-      )
-    }) : current);
+    setPatientDetails((current) =>
+      current
+        ? {
+            ...current,
+            appointments: (current.appointments || []).map((item) =>
+              item.id === appointment.id ? { ...item, ...updatedReminderFields } : item
+            ),
+          }
+        : current
+    );
+    setReminderActionId(null);
 
+    void Promise.allSettled([
+      fetchDashboardData(selectedDate),
+      appointment.patient?.id ? refreshPatientDetails(appointment.patient.id, { background: true }) : Promise.resolve(true),
+    ]);
+  };
+
+  const handleGenerateTelegramLink = async () => {
+    const targetPatientId = patientDetails?.id || selectedPatient?.id;
+    if (!targetPatientId || telegramLinkLoading) return;
+    setTelegramLinkLoading(true);
+    setTelegramLinkError('');
     try {
-      const refreshResults = await Promise.all([
-        fetchDashboardData(selectedDate),
-        patientDetails?.id === appointment.patient.id
-          ? refreshPatientDetails(patientDetails.id)
-          : Promise.resolve(true)
-      ]);
-      if (refreshResults.some((result) => result === false)) {
-        window.alert(t('reminderSentRefreshFailed'));
+      const response = await dentalApi.generatePatientTelegramLink(targetPatientId);
+      const link = response?.data?.link || '';
+      let copied = false;
+      if (link && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(link);
+          copied = true;
+        } catch {
+          copied = false;
+        }
       }
+      setTelegramLinkData({
+        link,
+        copied,
+        expiresAt: response?.data?.expires_at || null,
+      });
     } catch (error) {
-      console.error("Eslatma yuborildi, ammo ma'lumotlarni yangilashda xatolik:", error);
-      window.alert(t('reminderSentRefreshFailed'));
+      console.error("Telegram bog'lash havolasini yaratishda xatolik:", error);
+      setTelegramLinkError(formatPaymentErrorMessage(error, t('telegramLinkCopyFailed')));
     } finally {
-      setReminderActionId(null);
+      setTelegramLinkLoading(false);
     }
   };
 
@@ -1803,6 +1861,9 @@ export default function App() {
     setShowAllPayments(false);
     setSavingToothNumber(null);
     setToothError('');
+    setTelegramLinkLoading(false);
+    setTelegramLinkData(null);
+    setTelegramLinkError('');
     setPaymentTarget(null);
   };
 
@@ -1985,22 +2046,29 @@ export default function App() {
           </span>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {item.reminder_sent_at && (
-              <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+            {(item.reminder_sent_at || item.is_reminded) && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
                 {t('reminded')}
               </span>
             )}
-            {!item.reminder_sent_at && item.status !== 'CANCELLED' && (
+            {!(item.reminder_sent_at || item.is_reminded) && item.status !== 'CANCELLED' && (
               <button
                 type="button"
                 onClick={() => handleSendAppointmentReminder(item)}
                 disabled={reminderActionId !== null}
                 title={!item.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  item.patient?.telegram_linked
+                    ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
+                    : 'border-amber-200/80 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300'
+                }`}
               >
                 {reminderActionId === item.id
                   ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  : <Send className="h-3.5 w-3.5" />}
+                  : item.patient?.telegram_linked
+                    ? <Send className="h-3.5 w-3.5" />
+                    : <Link2 className="h-3.5 w-3.5" />}
                 {t(item.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
               </button>
             )}
@@ -2062,6 +2130,10 @@ export default function App() {
 
   const renderPatientAppointmentCard = (appointment) => {
     const statusBadge = getAppointmentStatusBadge(appointment.status, t);
+    const isReminded = Boolean(appointment.reminder_sent_at || appointment.is_reminded);
+    const isTelegramLinked = Boolean(
+      appointment.patient?.telegram_linked ?? patientDetails?.telegram_linked
+    );
     return (
       <article
         key={appointment.id}
@@ -2099,27 +2171,41 @@ export default function App() {
             {statusBadge.label}
           </span>
         </div>
-        {appointment.reminder_sent_at && (
+        {isReminded && (
           <div className="mt-2 flex justify-end">
-            <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" />
               {t('reminded')}
             </span>
           </div>
         )}
         {appointment.status !== 'CANCELLED' && (
           <div className="mt-2 flex justify-end gap-2 border-t border-white/60 pt-2 dark:border-white/10">
-            {!appointment.reminder_sent_at && (
+            {!isReminded && (
               <button
                 type="button"
-                onClick={() => handleSendAppointmentReminder(appointment)}
+                onClick={() => handleSendAppointmentReminder({
+                  ...appointment,
+                  patient: {
+                    ...(appointment.patient || {}),
+                    id: appointment.patient?.id ?? patientDetails?.id,
+                    telegram_linked: isTelegramLinked,
+                  },
+                })}
                 disabled={reminderActionId !== null}
-                title={!appointment.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
-                className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                title={!isTelegramLinked ? t('telegramLinkRequired') : undefined}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isTelegramLinked
+                    ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
+                    : 'border-amber-200/80 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300'
+                }`}
               >
                 {reminderActionId === appointment.id
                   ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  : <Send className="h-3.5 w-3.5" />}
-                {t(appointment.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
+                  : isTelegramLinked
+                    ? <Send className="h-3.5 w-3.5" />
+                    : <Link2 className="h-3.5 w-3.5" />}
+                {t(isTelegramLinked ? 'sendReminder' : 'telegramNotLinked')}
               </button>
             )}
             <button
@@ -2901,6 +2987,71 @@ export default function App() {
                         </a>
                       </div>
                     )}
+                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          patientDetails.telegram_linked
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                        }`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${
+                            patientDetails.telegram_linked ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`} aria-hidden="true" />
+                          {t(patientDetails.telegram_linked ? 'telegramConnectedBadge' : 'telegramNotConnectedBadge')}
+                        </span>
+                        {!patientDetails.telegram_linked && (
+                          <button
+                            type="button"
+                            onClick={handleGenerateTelegramLink}
+                            disabled={telegramLinkLoading}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                          >
+                            {telegramLinkLoading
+                              ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                              : <Link2 className="h-3.5 w-3.5" />}
+                            {t('createTelegramLink')}
+                          </button>
+                        )}
+                      </div>
+                      {telegramLinkData?.link && (
+                        <div className="mt-2 rounded-xl border border-sky-200/70 bg-white/75 p-2 text-xs dark:border-sky-400/20 dark:bg-slate-900/60">
+                          {telegramLinkData.copied && (
+                            <p className="mb-1 flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              {t('telegramLinkCopied')}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={telegramLinkData.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-w-0 flex-1 truncate font-mono text-[11px] text-sky-700 underline dark:text-sky-300"
+                            >
+                              {telegramLinkData.link}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (navigator.clipboard?.writeText) {
+                                  await navigator.clipboard.writeText(telegramLinkData.link);
+                                  setTelegramLinkData((prev) => prev ? { ...prev, copied: true } : prev);
+                                }
+                              }}
+                              aria-label={t('createTelegramLink')}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600/90 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-sky-600"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {telegramLinkError && (
+                        <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-300">
+                          {telegramLinkError}
+                        </p>
+                      )}
+                    </div>
                     <div className={`col-span-2 flex flex-col items-start justify-between gap-2.5 rounded-2xl border px-3 py-2.5 backdrop-blur-md sm:flex-row sm:items-center ${
                       Number(patientDetails.balance_due || 0) < 0
                         ? 'border-rose-300/70 bg-rose-500/12 dark:border-rose-400/30 dark:bg-rose-400/15'

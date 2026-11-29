@@ -13,7 +13,7 @@ class TelegramError(Exception):
     """Raised when Telegram rejects or cannot process a Bot API request."""
 
 
-def telegram_api_request(method, data, timeout=3):
+def telegram_api_request(method, data, timeout=5):
     token = settings.TELEGRAM_BOT_TOKEN
     if not token:
         raise TelegramError("Telegram bot is not configured.")
@@ -27,15 +27,28 @@ def telegram_api_request(method, data, timeout=3):
     try:
         with urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read())
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
-        raise TelegramError("Telegram Bot API request failed.") from error
+    except HTTPError as error:
+        description = ''
+        try:
+            body = json.loads(error.read().decode('utf-8', errors='ignore'))
+            if isinstance(body, dict):
+                description = str(body.get('description') or '').strip()
+        except (ValueError, UnicodeDecodeError):
+            description = ''
+        detail = f"HTTP {error.code}" + (f": {description}" if description else '')
+        raise TelegramError(f"Telegram Bot API request failed ({detail}).") from error
+    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise TelegramError(f"Telegram Bot API request failed ({error}).") from error
 
-    if not result.get("ok"):
-        raise TelegramError("Telegram Bot API rejected the request.")
+    if not isinstance(result, dict) or not result.get("ok"):
+        description = result.get("description") if isinstance(result, dict) else ''
+        raise TelegramError(
+            f"Telegram Bot API rejected the request{f': {description}' if description else '.'}"
+        )
     return result.get("result")
 
 
-def send_telegram_message(chat_id, text, timeout=3):
+def send_telegram_message(chat_id, text, timeout=5):
     return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
 
 

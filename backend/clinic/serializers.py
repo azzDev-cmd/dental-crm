@@ -240,6 +240,11 @@ class AppointmentListSerializer(serializers.ModelSerializer):
     appointment_total = serializers.SerializerMethodField()
     treatments_count = serializers.SerializerMethodField()
     treatments = TreatmentSerializer(many=True, read_only=True)
+    is_reminded = serializers.SerializerMethodField()
+    reminded_at = serializers.DateTimeField(source='reminder_sent_at', read_only=True)
+
+    def get_is_reminded(self, appointment):
+        return appointment.reminder_sent_at is not None
 
     def get_appointment_total(self, appointment):
         prefetched = getattr(appointment, '_prefetched_objects_cache', {})
@@ -269,9 +274,11 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'treatments_count',
             'treatments',
             'reminder_sent_at',
+            'reminded_at',
+            'is_reminded',
             'created_at',
         ]
-        read_only_fields = ['reminder_sent_at']
+        read_only_fields = ['reminder_sent_at', 'reminded_at', 'is_reminded']
 
 
 class AppointmentDetailSerializer(serializers.ModelSerializer):
@@ -286,6 +293,11 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
     treatments = TreatmentSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
     appointment_total = serializers.SerializerMethodField()
+    is_reminded = serializers.SerializerMethodField()
+    reminded_at = serializers.DateTimeField(source='reminder_sent_at', read_only=True)
+
+    def get_is_reminded(self, appointment):
+        return appointment.reminder_sent_at is not None
 
     def get_appointment_total(self, appointment):
         prefetched = getattr(appointment, '_prefetched_objects_cache', {})
@@ -321,10 +333,12 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             'procedure_name',
             'price',
             'reminder_sent_at',
+            'reminded_at',
+            'is_reminded',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['reminder_sent_at']
+        read_only_fields = ['reminder_sent_at', 'reminded_at', 'is_reminded']
 
     @transaction.atomic
     def update(self, instance, validated_data):

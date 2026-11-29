@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from decimal import Decimal
 from django.utils import timezone
@@ -113,6 +114,35 @@ class PatientViewSet(viewsets.ModelViewSet):
 
         return Response({'teeth': all_teeth}, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['post'], url_path='telegram-link')
+    @transaction.atomic
+    def telegram_link(self, request, pk=None):
+        """Bemor uchun 30 daqiqalik Telegram bot deep-link havolasini yaratadi."""
+        bot_username = (settings.TELEGRAM_BOT_USERNAME or '').strip().lstrip('@')
+        if not bot_username:
+            return Response(
+                {'error': "TELEGRAM_BOT_USERNAME backend sozlamalarida ko'rsatilmagan."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk)
+        expires_at = timezone.now() + timedelta(minutes=30)
+        token = secrets.token_urlsafe(32)
+        patient.telegram_link_token = token
+        patient.telegram_link_expires_at = expires_at
+        patient.save(update_fields=['telegram_link_token', 'telegram_link_expires_at'])
+
+        link = f"https://t.me/{bot_username}?start={token}"
+        return Response(
+            {
+                'link': link,
+                'bot_username': bot_username,
+                'expires_at': expires_at,
+                'telegram_linked': patient.telegram_chat_id is not None,
+            },
+            status=status.HTTP_200_OK,
+        )
+
 
 class AppointmentViewSet(viewsets.ModelViewSet):
     """
@@ -213,10 +243,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             f"{appointment_time.strftime('%H:%M')} da stomatolog qabuliga kutamiz."
         )
         try:
-            send_telegram_message(appointment.patient.telegram_chat_id, message, timeout=3)
-        except TelegramError:
+            send_telegram_message(appointment.patient.telegram_chat_id, message, timeout=5)
+        except TelegramError as error:
             return Response(
-                {'error': "Telegram orqali eslatma yuborilmadi. Qayta urinib ko'ring."},
+                {'error': f"Telegram orqali eslatma yuborilmadi: {error}"},
                 status=status.HTTP_502_BAD_GATEWAY
             )
 

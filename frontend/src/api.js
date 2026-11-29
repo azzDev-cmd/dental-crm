@@ -371,11 +371,23 @@ export const dentalApi = {
       (reqConfig) => api.delete(`/appointments/${id}/`, reqConfig),
       config
     ),
-  sendAppointmentReminder: (id, initData) => api.post(
-    `/appointments/${id}/send-reminder/`,
-    {},
-    { headers: { 'X-Telegram-Init-Data': initData } }
-  ),
+  sendAppointmentReminder: (id, initData, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post(
+        `/appointments/${id}/send-reminder/`,
+        {},
+        {
+          ...reqConfig,
+          headers: { 'X-Telegram-Init-Data': initData || '' },
+        }
+      ),
+      { retryOnTimeout: false, timeout: config.timeout ?? 25000, ...config }
+    ),
+  generatePatientTelegramLink: (patientId, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post(`/patients/${patientId}/telegram-link/`, {}, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
 
   // Yangi qabul yaratish
   createAppointment: (data, config = {}) =>

@@ -45,16 +45,54 @@ def telegram_webhook(request):
     if chat.get("type") != "private" or chat_id is None or telegram_user.get("id") != chat_id:
         return JsonResponse({"ok": True})
 
-    command, _, payload = text.partition(" ")
-    if command.split("@", 1)[0] != "/start" or not payload:
+    command, _, payload = text.strip().partition(" ")
+    if command.split("@", 1)[0] != "/start":
         return JsonResponse({"ok": True})
+
+    incoming_username = str(telegram_user.get("username") or "").strip().lstrip("@")
+    token_payload = payload.strip()
+
+    if not token_payload:
+        reply = None
+        linked = False
+        try:
+            with transaction.atomic():
+                if Patient.objects.filter(telegram_chat_id=chat_id).exists():
+                    linked = True
+                    reply = "Telegram hisobingiz allaqachon bemor kartasiga ulangan. Eslatmalar shu bot orqali yuboriladi."
+                elif incoming_username:
+                    matches = list(
+                        Patient.objects.select_for_update().filter(
+                            telegram_username__iexact=incoming_username,
+                            telegram_chat_id__isnull=True,
+                        )[:2]
+                    )
+                    if len(matches) == 1:
+                        matched_patient = matches[0]
+                        matched_patient.telegram_chat_id = chat_id
+                        matched_patient.telegram_username = incoming_username
+                        matched_patient.save(update_fields=["telegram_chat_id", "telegram_username"])
+                        linked = True
+                        reply = "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi."
+        except IntegrityError:
+            linked = False
+
+        if reply is None:
+            reply = "Salom! Bemor kartangizni ulash uchun klinika yuborgan maxsus bog'lash havolasi orqali kiring."
+
+        try:
+            send_telegram_message(chat_id, reply)
+        except TelegramError:
+            logger.exception("Could not send Telegram /start response.")
+            return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
+        return JsonResponse({"ok": True, "linked": linked})
 
     now = timezone.now()
     patient = None
     try:
         with transaction.atomic():
             patient = Patient.objects.select_for_update().filter(
-                telegram_link_token=payload.strip(),
+                telegram_link_token=token_payload,
                 telegram_link_expires_at__gt=now,
             ).first()
             if patient is None:
@@ -64,7 +102,8 @@ def telegram_webhook(request):
                 patient = None
             else:
                 patient.telegram_chat_id = chat_id
-                patient.telegram_username = telegram_user.get("username") or patient.telegram_username
+                if incoming_username:
+                    patient.telegram_username = incoming_username
                 patient.save(update_fields=["telegram_chat_id", "telegram_username"])
                 reply = "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi."
     except IntegrityError:
