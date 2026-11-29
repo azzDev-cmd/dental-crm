@@ -1801,28 +1801,26 @@ export default function App() {
 
   const handleUpdatePatientTooth = async ({ tooth_number, status, note = '' }) => {
     const targetPatientId = patientDetails?.id || selectedPatient?.id;
-    if (!targetPatientId) return;
-    const previousTeeth = patientDetails?.teeth || [];
-    const nextOptimisticTeeth = [
-      ...previousTeeth.filter((item) => Number(item.tooth_number) !== Number(tooth_number)),
-      { tooth_number: Number(tooth_number), status, note },
+    if (!targetPatientId) return false;
+    const normalizedToothNumber = Number(tooth_number);
+    const existingTeeth = patientDetails?.teeth || [];
+    const fallbackNextTeeth = [
+      ...existingTeeth.filter((item) => Number(item.tooth_number) !== normalizedToothNumber),
+      { tooth_number: normalizedToothNumber, status, note },
     ];
 
     setToothError('');
-    setSavingToothNumber(Number(tooth_number));
-    setPatientDetails((current) =>
-      current ? { ...current, teeth: nextOptimisticTeeth } : current
-    );
+    setSavingToothNumber(normalizedToothNumber);
 
     try {
       const response = await dentalApi.updatePatientTooth(targetPatientId, {
-        tooth_number: Number(tooth_number),
+        tooth_number: normalizedToothNumber,
         status,
         note,
       });
       const updatedTeeth = Array.isArray(response?.data?.teeth)
         ? response.data.teeth
-        : nextOptimisticTeeth;
+        : fallbackNextTeeth;
       setPatientDetails((current) => {
         if (!current || Number(current.id) !== Number(targetPatientId)) return current;
         const nextDetail = { ...current, teeth: updatedTeeth };
@@ -1834,14 +1832,11 @@ export default function App() {
           ? { ...prev, teeth: updatedTeeth }
           : prev
       );
+      return true;
     } catch (err) {
       console.error("Tish holatini saqlashda xatolik:", err);
       setToothError(formatPaymentErrorMessage(err, t('toothSaveFailed')));
-      setPatientDetails((current) =>
-        current && Number(current.id) === Number(targetPatientId)
-          ? { ...current, teeth: previousTeeth }
-          : current
-      );
+      return false;
     } finally {
       setSavingToothNumber(null);
     }

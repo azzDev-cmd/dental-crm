@@ -113,7 +113,8 @@ export default function ToothChart({
   t,
 }) {
   const [selectedTooth, setSelectedTooth] = useState(null);
-  const [noteDraft, setNoteDraft] = useState('');
+  const [draftStatus, setDraftStatus] = useState('healthy');
+  const [draftNote, setDraftNote] = useState('');
 
   const teethMap = useMemo(() => {
     const map = {};
@@ -133,37 +134,48 @@ export default function ToothChart({
     [teethMap]
   );
 
+  const handleCloseEditor = () => {
+    if (savingToothNumber !== null) return;
+    onClearError?.();
+    setSelectedTooth(null);
+    setDraftStatus('healthy');
+    setDraftNote('');
+  };
+
   const handleSelectTooth = (toothNumber) => {
+    if (savingToothNumber !== null) return;
     onClearError?.();
     if (selectedTooth === toothNumber) {
       setSelectedTooth(null);
-      setNoteDraft('');
+      setDraftStatus('healthy');
+      setDraftNote('');
       return;
     }
+    const existing = teethMap[toothNumber];
     setSelectedTooth(toothNumber);
-    setNoteDraft(teethMap[toothNumber]?.note || '');
+    setDraftStatus(existing?.status || 'healthy');
+    setDraftNote(existing?.note || '');
   };
 
-  const selectedRecord = selectedTooth ? teethMap[selectedTooth] : null;
-  const selectedStatus = selectedRecord?.status || 'healthy';
-
-  const handleStatusSelect = async (nextStatus) => {
-    if (!selectedTooth || !onUpdateTooth) return;
-    await onUpdateTooth({
-      tooth_number: selectedTooth,
-      status: nextStatus,
-      note: noteDraft.trim(),
-    });
+  const handleStatusSelect = (nextStatus) => {
+    if (!selectedTooth || savingToothNumber === selectedTooth) return;
+    onClearError?.();
+    setDraftStatus(nextStatus);
   };
 
-  const handleNoteSave = async (event) => {
+  const handleConfirmSave = async (event) => {
     event.preventDefault();
-    if (!selectedTooth || !onUpdateTooth) return;
-    await onUpdateTooth({
+    if (!selectedTooth || !onUpdateTooth || savingToothNumber === selectedTooth) return;
+    const saved = await onUpdateTooth({
       tooth_number: selectedTooth,
-      status: selectedStatus,
-      note: noteDraft.trim(),
+      status: draftStatus,
+      note: draftNote.trim(),
     });
+    if (saved) {
+      setSelectedTooth(null);
+      setDraftStatus('healthy');
+      setDraftNote('');
+    }
   };
 
   const renderQuadrant = (numbers, sideLabel) => (
@@ -238,19 +250,20 @@ export default function ToothChart({
       </div>
 
       {selectedTooth ? (
-        <div className="mt-3 rounded-2xl border border-sky-200/80 bg-white/75 p-3 backdrop-blur-md dark:border-sky-400/20 dark:bg-slate-900/70">
+        <form
+          onSubmit={handleConfirmSave}
+          className="mt-3 rounded-2xl border border-sky-200/80 bg-white/75 p-3 backdrop-blur-md dark:border-sky-400/20 dark:bg-slate-900/70"
+        >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-900 dark:text-white">
               {t('selectedToothLabel', { number: selectedTooth })}
             </span>
             <button
               type="button"
-              onClick={() => {
-                setSelectedTooth(null);
-                setNoteDraft('');
-              }}
+              onClick={handleCloseEditor}
+              disabled={savingToothNumber === selectedTooth}
               aria-label={t('closeModal')}
-              className="rounded-lg p-1 text-slate-500 transition hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+              className="rounded-lg p-1 text-slate-500 transition hover:bg-white hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -258,16 +271,17 @@ export default function ToothChart({
 
           <div className="grid grid-cols-3 gap-1.5">
             {TOOTH_STATUS_OPTIONS.map((option) => {
-              const isActive = selectedStatus === option.value;
+              const isActive = draftStatus === option.value;
               return (
                 <button
                   key={option.value}
                   type="button"
                   disabled={savingToothNumber === selectedTooth}
+                  aria-pressed={isActive}
                   onClick={() => handleStatusSelect(option.value)}
                   className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition disabled:opacity-60 ${
                     isActive
-                      ? `${option.optionClass} ring-2 ring-sky-500/60 dark:ring-sky-400/60`
+                      ? `${option.optionClass} ring-2 ring-sky-500/70 dark:ring-sky-400/70`
                       : 'border-slate-200/70 bg-white/55 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
                   }`}
                 >
@@ -278,33 +292,47 @@ export default function ToothChart({
             })}
           </div>
 
-          <form onSubmit={handleNoteSave} className="mt-2 flex gap-1.5">
-            <input
-              type="text"
-              maxLength={255}
-              value={noteDraft}
-              onChange={(event) => {
-                onClearError?.();
-                setNoteDraft(event.target.value);
-              }}
-              placeholder={t('toothNotePlaceholder')}
+          <input
+            type="text"
+            maxLength={255}
+            value={draftNote}
+            onChange={(event) => {
+              onClearError?.();
+              setDraftNote(event.target.value);
+            }}
+            placeholder={t('toothNotePlaceholder')}
+            disabled={savingToothNumber === selectedTooth}
+            className="box-border mt-2 w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+          />
+
+          <div className="mt-2.5 flex gap-2">
+            <button
+              type="button"
+              onClick={handleCloseEditor}
               disabled={savingToothNumber === selectedTooth}
-              className="box-border w-full min-w-0 max-w-full flex-1 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
-            />
+              className="flex-1 rounded-xl border border-slate-200/80 bg-white/60 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+            >
+              {t('cancel')}
+            </button>
             <button
               type="submit"
               disabled={savingToothNumber === selectedTooth}
-              aria-label={t('toothSaveNote')}
-              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-sky-600/95 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600/95 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {savingToothNumber === selectedTooth ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>{t('saving')}</span>
+                </>
               ) : (
-                <Check className="h-3.5 w-3.5" />
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{t('save')}</span>
+                </>
               )}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       ) : (
         <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">
           {t('selectToothHint')}
