@@ -461,11 +461,32 @@ export const dentalApi = {
         signal: config.signal,
       }
     ),
-  updatePatientTooth: (patientId, data, config = {}) =>
-    runMutationRequest(
-      (reqConfig) => api.patch(`/patients/${patientId}/teeth/`, data, reqConfig),
-      config
-    ),
+  updatePatientTooth: async (patientId, data, config = {}) => {
+    const mutationConfig = {
+      timeout: config.timeout ?? 45000,
+      maxDurationMs: config.maxDurationMs ?? 60000,
+      ...config,
+    };
+    const payload = {
+      tooth_number: Number(data?.tooth_number),
+      status: String(data?.status || 'healthy').trim().toLowerCase(),
+      note: data?.note ? String(data.note).trim() : '',
+    };
+    try {
+      return await runMutationRequest(
+        (reqConfig) => api.patch(`/patients/${patientId}/teeth/`, payload, reqConfig),
+        mutationConfig
+      );
+    } catch (error) {
+      if (error?.response?.status === 405) {
+        return runMutationRequest(
+          (reqConfig) => api.post(`/patients/${patientId}/teeth/`, payload, reqConfig),
+          mutationConfig
+        );
+      }
+      throw error;
+    }
+  },
   getPatientAppointments: (patientId, config = {}) =>
     withRetry(
       (attemptSignal) => api.get(

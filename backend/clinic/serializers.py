@@ -409,10 +409,18 @@ class PatientToothSerializer(serializers.ModelSerializer):
     def to_internal_value(self, data):
         if isinstance(data, dict):
             normalized = data.copy()
-            if 'status' in normalized and normalized['status'] is not None:
+            if 'tooth_number' not in normalized and 'tooth' in normalized:
+                normalized['tooth_number'] = normalized.pop('tooth')
+            if 'note' not in normalized and 'notes' in normalized:
+                normalized['note'] = normalized.pop('notes')
+            if normalized.get('status') in (None, ''):
+                normalized['status'] = PatientTooth.Status.HEALTHY
+            else:
                 normalized['status'] = str(normalized['status']).strip().lower()
-            if 'note' in normalized and normalized['note'] is None:
+            if 'note' not in normalized or normalized.get('note') is None:
                 normalized['note'] = ''
+            else:
+                normalized['note'] = str(normalized['note']).strip()[:255]
             data = normalized
         return super().to_internal_value(data)
 

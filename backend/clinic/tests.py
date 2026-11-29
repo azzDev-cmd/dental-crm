@@ -701,12 +701,24 @@ class PatientToothEndpointTests(APITestCase):
         self.assertEqual(post_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(post_res.data['teeth']), 2)
 
+        put_res = self.client.put(
+            teeth_url,
+            {'tooth_number': '21', 'status': 'CROWN', 'notes': 'Zirkoniy'},
+            format='json',
+        )
+        self.assertEqual(put_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(put_res.data['tooth_number'], 21)
+        self.assertEqual(put_res.data['status'], 'crown')
+        self.assertEqual(put_res.data['note'], 'Zirkoniy')
+
         detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
         self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
         teeth_by_number = {item['tooth_number']: item for item in detail_res.data['teeth']}
         self.assertEqual(teeth_by_number[16]['status'], 'caries')
         self.assertEqual(teeth_by_number[16]['note'], 'Chuqur karies')
         self.assertEqual(teeth_by_number[46]['status'], 'implant')
+        self.assertEqual(teeth_by_number[21]['status'], 'crown')
+        self.assertEqual(teeth_by_number[21]['note'], 'Zirkoniy')
 
         invalid_res = self.client.patch(
             teeth_url,

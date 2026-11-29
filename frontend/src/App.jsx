@@ -1829,9 +1829,14 @@ export default function App() {
         saveCachedPatientDetail(nextDetail);
         return nextDetail;
       });
+      setSelectedPatient((prev) =>
+        prev && Number(prev.id) === Number(targetPatientId)
+          ? { ...prev, teeth: updatedTeeth }
+          : prev
+      );
     } catch (err) {
       console.error("Tish holatini saqlashda xatolik:", err);
-      setToothError(t('toothSaveFailed'));
+      setToothError(formatPaymentErrorMessage(err, t('toothSaveFailed')));
       setPatientDetails((current) =>
         current && Number(current.id) === Number(targetPatientId)
           ? { ...current, teeth: previousTeeth }
@@ -2866,6 +2871,7 @@ export default function App() {
                 <ToothChart
                   teeth={patientDetails.teeth || []}
                   onUpdateTooth={handleUpdatePatientTooth}
+                  onClearError={() => setToothError('')}
                   savingToothNumber={savingToothNumber}
                   errorMessage={toothError}
                   t={t}

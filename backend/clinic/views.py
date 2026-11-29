@@ -70,13 +70,13 @@ class PatientViewSet(viewsets.ModelViewSet):
             )
         return queryset
 
-    @action(detail=True, methods=['get', 'post', 'patch'], url_path='teeth')
+    @action(detail=True, methods=['get', 'post', 'patch', 'put'], url_path='teeth')
     @transaction.atomic
     def teeth(self, request, pk=None):
         """
         Bemorning 32 ta tish xaritasi (FDI odontogramma):
         - GET: bemorning saqlangan tish holatlarini qaytaradi
-        - POST / PATCH: bitta tish (`tooth_number`, `status`, `note`) yoki ro'yxat (`teeth`) ni saqlaydi
+        - POST / PATCH / PUT: bitta tish (`tooth_number`, `status`, `note`) yoki ro'yxat (`teeth`) ni saqlaydi
         """
         patient = self.get_object()
         if request.method == 'GET':

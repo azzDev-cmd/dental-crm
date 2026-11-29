@@ -107,6 +107,7 @@ function ToothButton({ number, record, isSelected, isSaving, onSelect, t }) {
 export default function ToothChart({
   teeth = [],
   onUpdateTooth,
+  onClearError,
   savingToothNumber = null,
   errorMessage = '',
   t,
@@ -133,6 +134,7 @@ export default function ToothChart({
   );
 
   const handleSelectTooth = (toothNumber) => {
+    onClearError?.();
     if (selectedTooth === toothNumber) {
       setSelectedTooth(null);
       setNoteDraft('');
@@ -279,8 +281,12 @@ export default function ToothChart({
           <form onSubmit={handleNoteSave} className="mt-2 flex gap-1.5">
             <input
               type="text"
+              maxLength={255}
               value={noteDraft}
-              onChange={(event) => setNoteDraft(event.target.value)}
+              onChange={(event) => {
+                onClearError?.();
+                setNoteDraft(event.target.value);
+              }}
               placeholder={t('toothNotePlaceholder')}
               disabled={savingToothNumber === selectedTooth}
               className="box-border w-full min-w-0 max-w-full flex-1 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
