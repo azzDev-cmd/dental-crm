@@ -1,7 +1,15 @@
 from decimal import Decimal, InvalidOperation
 from rest_framework import serializers
 from django.db import transaction
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile
+from .models import (
+    Patient,
+    Appointment,
+    Treatment,
+    Payment,
+    ClinicProfile,
+    PatientTooth,
+    FDI_TEETH,
+)
 
 
 def _format_decimal(value):
@@ -382,6 +390,38 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         return appointment
 
 
+class PatientToothSerializer(serializers.ModelSerializer):
+    """Odontogramma: bemor tishlari holatini o'qish va yangilash serializeri"""
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = PatientTooth
+        fields = [
+            'id',
+            'tooth_number',
+            'status',
+            'status_display',
+            'note',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'status_display', 'updated_at']
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            normalized = data.copy()
+            if 'status' in normalized and normalized['status'] is not None:
+                normalized['status'] = str(normalized['status']).strip().lower()
+            if 'note' in normalized and normalized['note'] is None:
+                normalized['note'] = ''
+            data = normalized
+        return super().to_internal_value(data)
+
+    def validate_tooth_number(self, value):
+        if value not in FDI_TEETH:
+            raise serializers.ValidationError("Noto'g'ri FDI tish raqami.")
+        return value
+
+
 class PatientDetailSerializer(_PatientFinancialsMixin):
     """Bemorning to‘liq kartasi: uning barcha tashriflari va to‘lovlari bilan"""
     total_cost = serializers.SerializerMethodField()
@@ -390,6 +430,7 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
     unpaid_services_count = serializers.SerializerMethodField()
     appointments = AppointmentDetailSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
+    teeth = PatientToothSerializer(many=True, read_only=True)
     telegram_linked = serializers.SerializerMethodField()
 
     def get_telegram_linked(self, patient):
@@ -442,6 +483,7 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
             'unpaid_services_count',
             'appointments',
             'payments',
+            'teeth',
             'created_at',
             'updated_at',
         ]

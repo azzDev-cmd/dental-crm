@@ -672,3 +672,45 @@ class ClinicProfileEndpointTests(APITestCase):
         self.assertEqual(alias_get.data['specialty'], 'Ortodont')
         self.assertEqual(alias_get.data['clinic_name'], 'Smile Pro')
         self.assertEqual(alias_get.data['phone'], '+998901112233')
+
+
+class PatientToothEndpointTests(APITestCase):
+    def test_patch_and_retrieve_patient_teeth(self):
+        patient = Patient.objects.create(
+            first_name='Madina',
+            last_name='Karimova',
+            phone='+998901234500',
+        )
+        teeth_url = reverse('patient-teeth', kwargs={'pk': patient.pk})
+
+        patch_res = self.client.patch(
+            teeth_url,
+            {'tooth_number': 16, 'status': 'caries', 'note': 'Chuqur karies'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['tooth_number'], 16)
+        self.assertEqual(patch_res.data['status'], 'caries')
+        self.assertEqual(len(patch_res.data['teeth']), 1)
+
+        post_res = self.client.post(
+            teeth_url,
+            {'tooth_number': 46, 'status': 'implant', 'note': 'Zimmer'},
+            format='json',
+        )
+        self.assertEqual(post_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(post_res.data['teeth']), 2)
+
+        detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        teeth_by_number = {item['tooth_number']: item for item in detail_res.data['teeth']}
+        self.assertEqual(teeth_by_number[16]['status'], 'caries')
+        self.assertEqual(teeth_by_number[16]['note'], 'Chuqur karies')
+        self.assertEqual(teeth_by_number[46]['status'], 'implant')
+
+        invalid_res = self.client.patch(
+            teeth_url,
+            {'tooth_number': 99, 'status': 'crown'},
+            format='json',
+        )
+        self.assertEqual(invalid_res.status_code, status.HTTP_400_BAD_REQUEST)

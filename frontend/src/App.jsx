@@ -18,6 +18,7 @@ import {
   saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
+import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
 import {
@@ -464,7 +465,10 @@ export default function App() {
   const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
+  const [showPaymentHistory, setShowPaymentHistory] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
+  const [savingToothNumber, setSavingToothNumber] = useState(null);
+  const [toothError, setToothError] = useState('');
   const [isCreatingAppointment, setIsCreatingAppointment] = useState(false);
   const [appointmentEdit, setAppointmentEdit] = useState(null);
   const [appointmentEditError, setAppointmentEditError] = useState('');
@@ -1260,6 +1264,7 @@ export default function App() {
       ...patient,
       appointments: cachedDetail?.appointments || patient.appointments || [],
       payments: cachedDetail?.payments || patient.payments || [],
+      teeth: cachedDetail?.teeth || patient.teeth || [],
     };
 
     setSelectedPatient(patient);
@@ -1269,7 +1274,10 @@ export default function App() {
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
     setShowCancelledPatient(false);
+    setShowPaymentHistory(false);
     setShowAllPayments(false);
+    setSavingToothNumber(null);
+    setToothError('');
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
@@ -1771,7 +1779,7 @@ export default function App() {
   };
 
   const closePatientDetails = () => {
-    if (serviceActionId !== null || isSavingPayment) return;
+    if (serviceActionId !== null || isSavingPayment || savingToothNumber !== null) return;
     window.clearTimeout(paymentSuccessTimerRef.current);
     patientDetailsRequestId.current += 1;
     patientDetailsAbortRef.current?.abort();
@@ -1784,7 +1792,54 @@ export default function App() {
     setPaymentStatusNotice('');
     setPaymentSuccessNotice('');
     setServiceError('');
+    setShowPaymentHistory(false);
+    setShowAllPayments(false);
+    setSavingToothNumber(null);
+    setToothError('');
     setPaymentTarget(null);
+  };
+
+  const handleUpdatePatientTooth = async ({ tooth_number, status, note = '' }) => {
+    const targetPatientId = patientDetails?.id || selectedPatient?.id;
+    if (!targetPatientId) return;
+    const previousTeeth = patientDetails?.teeth || [];
+    const nextOptimisticTeeth = [
+      ...previousTeeth.filter((item) => Number(item.tooth_number) !== Number(tooth_number)),
+      { tooth_number: Number(tooth_number), status, note },
+    ];
+
+    setToothError('');
+    setSavingToothNumber(Number(tooth_number));
+    setPatientDetails((current) =>
+      current ? { ...current, teeth: nextOptimisticTeeth } : current
+    );
+
+    try {
+      const response = await dentalApi.updatePatientTooth(targetPatientId, {
+        tooth_number: Number(tooth_number),
+        status,
+        note,
+      });
+      const updatedTeeth = Array.isArray(response?.data?.teeth)
+        ? response.data.teeth
+        : nextOptimisticTeeth;
+      setPatientDetails((current) => {
+        if (!current || Number(current.id) !== Number(targetPatientId)) return current;
+        const nextDetail = { ...current, teeth: updatedTeeth };
+        saveCachedPatientDetail(nextDetail);
+        return nextDetail;
+      });
+    } catch (err) {
+      console.error("Tish holatini saqlashda xatolik:", err);
+      setToothError(t('toothSaveFailed'));
+      setPatientDetails((current) =>
+        current && Number(current.id) === Number(targetPatientId)
+          ? { ...current, teeth: previousTeeth }
+          : current
+      );
+    } finally {
+      setSavingToothNumber(null);
+    }
   };
 
   const patientSearchSource = searchQuery.trim()
@@ -2808,6 +2863,14 @@ export default function App() {
                   </div>
                 </div>
 
+                <ToothChart
+                  teeth={patientDetails.teeth || []}
+                  onUpdateTooth={handleUpdatePatientTooth}
+                  savingToothNumber={savingToothNumber}
+                  errorMessage={toothError}
+                  t={t}
+                />
+
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-semibold text-slate-900 dark:text-white">{t('appointments')}</h3>
@@ -2871,65 +2934,6 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  )}
-                </section>
-
-                <section className="glass-card rounded-3xl p-4">
-                  <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                      <Receipt className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                      {t('paymentHistory')}
-                    </h3>
-                    {patientPayments.length > 0 && (
-                      <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                        {patientPayments.length}
-                      </span>
-                    )}
-                  </div>
-                  {visiblePayments.length > 0 ? (
-                    <div className="divide-y divide-slate-200/60 dark:divide-white/10">
-                      {visiblePayments.map((payment) => {
-                        const isDeposit = !payment.treatment;
-                        return (
-                          <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
-                                {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
-                              </p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                                <span>{formatDateTime(payment.payment_date)}</span>
-                                <span aria-hidden="true">•</span>
-                                <span className="rounded-md bg-white/65 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                                  {isDeposit ? getPaymentMethodLabel(payment.payment_method, t) : t('balanceDeductionLabel')}
-                                </span>
-                              </div>
-                            </div>
-                            <span className={`shrink-0 text-xs font-bold ${
-                              isDeposit
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-slate-800 dark:text-slate-100'
-                            }`}>
-                              {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                      {patientPayments.length > 5 && (
-                        <div className="pt-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setShowAllPayments((prev) => !prev)}
-                            className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
-                          >
-                            {showAllPayments
-                              ? t('showLessPayments')
-                              : t('showAllPayments', { count: patientPayments.length })}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
                   )}
                 </section>
 
@@ -3042,6 +3046,87 @@ export default function App() {
                     </p>
                   </div>
                 )}
+
+                <section className="glass-card overflow-hidden rounded-3xl">
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentHistory((prev) => !prev)}
+                    aria-expanded={showPaymentHistory}
+                    className="flex w-full items-center justify-between gap-2 p-4 text-left transition hover:bg-white/40 dark:hover:bg-white/5"
+                  >
+                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                      <Receipt className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      {t('paymentHistory')}
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                        {patientPayments.length}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-slate-500 transition-transform duration-300 dark:text-slate-300 ${
+                          showPaymentHistory ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+                  <div
+                    className={`grid transition-all duration-300 ease-out ${
+                      showPaymentHistory
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="border-t border-white/60 px-4 pb-4 pt-3 dark:border-white/10">
+                        {visiblePayments.length > 0 ? (
+                          <div className="divide-y divide-slate-200/60 dark:divide-white/10">
+                            {visiblePayments.map((payment) => {
+                              const isDeposit = !payment.treatment;
+                              return (
+                                <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                                  <div className="min-w-0">
+                                    <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                                      {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
+                                    </p>
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                                      <span>{formatDateTime(payment.payment_date)}</span>
+                                      <span aria-hidden="true">•</span>
+                                      <span className="rounded-md bg-white/65 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                                        {isDeposit ? getPaymentMethodLabel(payment.payment_method, t) : t('balanceDeductionLabel')}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <span className={`shrink-0 text-xs font-bold ${
+                                    isDeposit
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-slate-800 dark:text-slate-100'
+                                  }`}>
+                                    {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            {patientPayments.length > 5 && (
+                              <div className="pt-2 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllPayments((prev) => !prev)}
+                                  className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                                >
+                                  {showAllPayments
+                                    ? t('showLessPayments')
+                                    : t('showAllPayments', { count: patientPayments.length })}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
               </div>
             ) : null}
           </section>

@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from django.conf import settings
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth
 from .serializers import (
     PatientListSerializer,
     PatientDetailSerializer,
@@ -21,6 +21,7 @@ from .serializers import (
     TreatmentSerializer,
     PaymentSerializer,
     ClinicProfileSerializer,
+    PatientToothSerializer,
 )
 from .telegram import TelegramError, send_telegram_message, validate_web_app_init_data
 
@@ -65,8 +66,52 @@ class PatientViewSet(viewsets.ModelViewSet):
                 'appointments__treatments__payments',
                 'appointments__payments',
                 'payments__treatment__appointment',
+                'teeth',
             )
         return queryset
+
+    @action(detail=True, methods=['get', 'post', 'patch'], url_path='teeth')
+    @transaction.atomic
+    def teeth(self, request, pk=None):
+        """
+        Bemorning 32 ta tish xaritasi (FDI odontogramma):
+        - GET: bemorning saqlangan tish holatlarini qaytaradi
+        - POST / PATCH: bitta tish (`tooth_number`, `status`, `note`) yoki ro'yxat (`teeth`) ni saqlaydi
+        """
+        patient = self.get_object()
+        if request.method == 'GET':
+            serializer = PatientToothSerializer(patient.teeth.all(), many=True)
+            return Response(serializer.data)
+
+        raw_items = request.data.get('teeth') if isinstance(request.data, dict) and 'teeth' in request.data else [request.data]
+        if not isinstance(raw_items, list) or len(raw_items) == 0:
+            return Response(
+                {'error': "Tish ma'lumotlari ro'yxati bo'sh bo'lmasligi kerak."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        updated_teeth = []
+        for item in raw_items:
+            serializer = PatientToothSerializer(data=item)
+            serializer.is_valid(raise_exception=True)
+            validated = serializer.validated_data
+            tooth_obj, _ = PatientTooth.objects.update_or_create(
+                patient=patient,
+                tooth_number=validated['tooth_number'],
+                defaults={
+                    'status': validated.get('status', PatientTooth.Status.HEALTHY),
+                    'note': validated.get('note', ''),
+                },
+            )
+            updated_teeth.append(tooth_obj)
+
+        all_teeth = PatientToothSerializer(patient.teeth.all(), many=True).data
+        if len(updated_teeth) == 1 and not (isinstance(request.data, dict) and 'teeth' in request.data):
+            single_data = PatientToothSerializer(updated_teeth[0]).data
+            single_data['teeth'] = all_teeth
+            return Response(single_data, status=status.HTTP_200_OK)
+
+        return Response({'teeth': all_teeth}, status=status.HTTP_200_OK)
 
 
 class AppointmentViewSet(viewsets.ModelViewSet):

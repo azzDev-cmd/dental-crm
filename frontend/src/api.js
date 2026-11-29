@@ -448,6 +448,24 @@ export const dentalApi = {
     }
   },
   getPatientDetail: (id, config = {}) => dentalApi.getPatient(id, config),
+  getPatientTeeth: (patientId, config = {}) =>
+    withRetry(
+      (attemptSignal) => api.get(
+        `/patients/${patientId}/teeth/`,
+        noCacheParams({}, { timeout: config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS, ...config }, attemptSignal)
+      ),
+      {
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+        maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+        signal: config.signal,
+      }
+    ),
+  updatePatientTooth: (patientId, data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/patients/${patientId}/teeth/`, data, reqConfig),
+      config
+    ),
   getPatientAppointments: (patientId, config = {}) =>
     withRetry(
       (attemptSignal) => api.get(

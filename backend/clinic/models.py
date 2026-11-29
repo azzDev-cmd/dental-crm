@@ -402,3 +402,61 @@ class ClinicProfile(models.Model):
 
     def __str__(self):
         return f"{self.doctor_name} — {self.clinic_name}"
+
+
+FDI_TEETH = (
+    18, 17, 16, 15, 14, 13, 12, 11,
+    21, 22, 23, 24, 25, 26, 27, 28,
+    48, 47, 46, 45, 44, 43, 42, 41,
+    31, 32, 33, 34, 35, 36, 37, 38,
+)
+
+
+class PatientTooth(models.Model):
+    """
+    Odontogramma: bemorning 32 ta tishi bo'yicha FDI holat xaritasi.
+    """
+    class Status(models.TextChoices):
+        HEALTHY = 'healthy', "Sog'lom"
+        CARIES = 'caries', 'Karies'
+        FILLING = 'filling', 'Plomba'
+        EXTRACTED = 'extracted', 'Olingan'
+        IMPLANT = 'implant', 'Implant'
+        CROWN = 'crown', 'Koronka'
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name='teeth',
+        verbose_name="Bemor",
+    )
+    tooth_number = models.PositiveSmallIntegerField(
+        db_index=True,
+        verbose_name="Tish raqami (FDI)",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.HEALTHY,
+        verbose_name="Holati",
+    )
+    note = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name="Izoh",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="O‘zgartirilgan vaqt")
+
+    class Meta:
+        verbose_name = "Bemor tishi"
+        verbose_name_plural = "Bemor tishlari"
+        ordering = ['tooth_number']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['patient', 'tooth_number'],
+                name='unique_patient_tooth',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.patient.full_name} — #{self.tooth_number}: {self.get_status_display()}"
