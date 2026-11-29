@@ -11,7 +11,7 @@ import {
 } from '../utils/inputFormatters';
 
 const BASE_INPUT_CLASSES =
-  'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:bg-slate-800';
+  'box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10';
 
 const getCursorPositionForDigitCount = (formattedValue, digitCount, minIndex = 0) => {
   if (digitCount <= 0) return minIndex;
@@ -407,7 +407,7 @@ export function DateInput({
   };
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <input
         ref={inputRef}
         type="text"

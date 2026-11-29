@@ -59,61 +59,79 @@ html {
     color 200ms ease;
 }
 
-.glass-card {
-  border: 1px solid rgb(255 255 255 / 80%);
-  background-color: rgb(255 255 255 / 65%);
-  box-shadow:
-    0 8px 30px rgb(15 23 42 / 5%),
-    inset 0 1px 0 0 rgb(255 255 255 / 80%);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  transition:
-    background-color 200ms ease,
-    border-color 200ms ease,
-    box-shadow 200ms ease,
-    color 200ms ease,
-    transform 200ms ease;
-}
+@layer base {
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
 
-.dark .glass-card {
-  border-color: rgb(255 255 255 / 10%);
-  background-color: rgb(15 23 42 / 55%);
-  box-shadow:
-    0 8px 30px rgb(0 0 0 / 35%),
-    inset 0 1px 0 0 rgb(255 255 255 / 8%);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
-
-.glass-modal {
-  border: 1px solid rgb(255 255 255 / 80%);
-  background-color: rgb(255 255 255 / 80%);
-  box-shadow:
-    0 25px 50px -12px rgb(15 23 42 / 18%),
-    inset 0 1px 0 0 rgb(255 255 255 / 85%);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-}
-
-.dark .glass-modal {
-  border-color: rgb(255 255 255 / 15%);
-  background-color: rgb(15 23 42 / 80%);
-  box-shadow:
-    0 25px 50px -12px rgb(0 0 0 / 60%),
-    inset 0 1px 0 0 rgb(255 255 255 / 10%);
-}
-
-.patients-search {
-  background-color: rgb(255 255 255 / 55%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.dark .patients-search {
-  background-color: rgb(255 255 255 / 5%);
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
 }
 
 @layer components {
+  .glass-card {
+    border: 1px solid rgb(255 255 255 / 80%);
+    background-color: rgb(255 255 255 / 65%);
+    box-shadow:
+      0 8px 30px rgb(15 23 42 / 5%),
+      inset 0 1px 0 0 rgb(255 255 255 / 80%);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease,
+      color 200ms ease,
+      transform 200ms ease;
+  }
+
+  .dark .glass-card {
+    border-color: rgb(255 255 255 / 10%);
+    background-color: rgb(15 23 42 / 55%);
+    box-shadow:
+      0 8px 30px rgb(0 0 0 / 35%),
+      inset 0 1px 0 0 rgb(255 255 255 / 8%);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .glass-modal {
+    border: 1px solid rgb(226 232 240 / 80%);
+    background-color: rgb(255 255 255 / 85%);
+    box-shadow:
+      0 25px 50px -12px rgb(15 23 42 / 18%),
+      inset 0 1px 0 0 rgb(255 255 255 / 85%);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .dark .glass-modal {
+    border-color: rgb(255 255 255 / 10%);
+    background-color: rgb(15 23 42 / 80%);
+    box-shadow:
+      0 25px 50px -12px rgb(0 0 0 / 60%),
+      inset 0 1px 0 0 rgb(255 255 255 / 10%);
+  }
+
+  .patients-search {
+    background-color: rgb(255 255 255 / 55%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .dark .patients-search {
+    background-color: rgb(255 255 255 / 5%);
+  }
+
   .dark .bg-white {
     background-color: rgb(255 255 255 / 7%);
   }

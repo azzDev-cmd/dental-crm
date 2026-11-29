@@ -2200,14 +2200,14 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchPatients')}
-                className="patients-search w-full rounded-2xl border border-white/70 bg-white/55 py-2.5 pl-3.5 pr-9 text-sm text-slate-900 shadow-sm shadow-sky-950/5 backdrop-blur-md placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-sky-500 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400"
+                className="patients-search box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 text-base text-slate-900 shadow-sm shadow-sky-950/5 backdrop-blur-md placeholder:text-slate-500 focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('closeModal')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-500 transition hover:bg-white/70 hover:text-slate-700 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 rounded-full p-1 text-slate-600 transition hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -2258,7 +2258,7 @@ export default function App() {
                   value={selectedDate}
                   onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                   aria-label={t('selectDate')}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0 sm:text-sm"
                 />
               </div>
 
@@ -2395,23 +2395,26 @@ export default function App() {
 
         {/* EKRAN 3: YANGI QABUL QO'SHISH */}
         {activeTab === 'add' && (
-          <form onSubmit={handleCreateAppointment} className="glass-card appointment-form w-full max-w-md space-y-3 rounded-3xl p-4.5">
-            <header>
+          <form
+            onSubmit={handleCreateAppointment}
+            className="glass-card appointment-form box-border w-full min-w-0 max-w-md space-y-3 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/85 p-4.5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+          >
+            <header className="min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
               <p className="text-[11px] text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
             </header>
             
-            <div>
+            <div className="min-w-0 max-w-full">
               <label htmlFor="appointment-patient" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('selectPatient')}
               </label>
-              <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+              <div className="relative min-w-0 max-w-full">
+                <User className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                 <select 
                   id="appointment-patient"
                   value={newAppt.patient_id}
                   onChange={(e) => setNewAppt({ ...newAppt, patient_id: e.target.value })}
-                  className="w-full appearance-none rounded-2xl border border-white/70 bg-white/60 py-2 pl-10 pr-3 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 >
                   <option value="">{t('selectPatientOption')}</option>
@@ -2422,30 +2425,30 @@ export default function App() {
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0 max-w-full">
               <label htmlFor="appointment-time" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('appointmentTime')}
               </label>
-              <div className="relative">
-                <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+              <div className="relative min-w-0 max-w-full">
+                <Clock className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                 <input 
                   id="appointment-time"
                   type="datetime-local" 
                   value={newAppt.appointment_time}
                   onChange={(e) => setNewAppt({ ...newAppt, appointment_time: e.target.value })}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 py-2 pl-10 pr-3 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 items-end gap-2 rounded-2xl border border-white/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
-              <div className={newAppt.customService ? 'col-span-2' : ''}>
+            <div className="box-border grid w-full min-w-0 max-w-full grid-cols-2 items-end gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+              <div className={`min-w-0 max-w-full ${newAppt.customService ? 'col-span-2' : ''}`}>
                 <label htmlFor="appointment-service" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {t('service')}
                 </label>
-                <div className="relative">
-                  <ClipboardList className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+                <div className="relative min-w-0 max-w-full">
+                  <ClipboardList className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                   <select
                     id="appointment-service"
                     value={newAppt.customService ? '__custom__' : newAppt.procedure_name}
@@ -2457,7 +2460,7 @@ export default function App() {
                         procedure_name: customService ? '' : e.target.value
                       });
                     }}
-                    className="w-full appearance-none rounded-xl border border-white/70 bg-white/65 py-2 pl-9 pr-2 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/85 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-2 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                     required
                   >
                     <option value="">{t('selectService')}</option>
@@ -2471,7 +2474,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className={newAppt.customService ? '' : 'hidden'}>
+              <div className={`min-w-0 max-w-full ${newAppt.customService ? '' : 'hidden'}`}>
                   <label htmlFor="appointment-service-name" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     {t('serviceName')}
                   </label>
@@ -2481,13 +2484,13 @@ export default function App() {
                     value={newAppt.procedure_name}
                     onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
                     placeholder={t('exampleTreatment')}
-                    className="w-full rounded-xl border border-white/70 bg-white/65 px-3 py-2 text-sm text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white/85 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                    className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                     required={newAppt.customService}
                     disabled={!newAppt.customService}
                   />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="appointment-service-price" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {t('servicePrice')}
                 </label>
@@ -2499,25 +2502,25 @@ export default function App() {
                   value={newAppt.price}
                   onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
                   placeholder={t('examplePrice')}
-                  className="w-full rounded-xl border border-white/70 bg-white/65 px-3 py-2 text-sm text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white/85 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                   required
                 />
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0 max-w-full">
               <label htmlFor="appointment-note" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('noteComplaint')}
               </label>
-              <div className="relative">
-                <FileText className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <div className="relative min-w-0 max-w-full">
+                <FileText className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-sky-600 dark:text-sky-400" />
                 <textarea 
                   id="appointment-note"
                   rows="2"
                   placeholder={t('exampleNote')}
                   value={newAppt.complaint_or_note}
                   onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
-                  className="h-16 w-full resize-none rounded-2xl border border-white/70 bg-white/60 py-2 pl-10 pr-3 text-sm text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                 />
               </div>
             </div>
@@ -2528,8 +2531,8 @@ export default function App() {
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
             >
               {isCreatingAppointment
-                ? <RefreshCw className="h-4 w-4 animate-spin" />
-                : <CalendarPlus className="h-4 w-4" />}
+                ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
+                : <CalendarPlus className="h-4 w-4 text-white" />}
               {isCreatingAppointment ? t('saving') : t('saveAppointment')}
             </button>
           </form>
@@ -2704,7 +2707,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className="glass-modal max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl p-4 shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:p-5"
+            className="glass-modal box-border max-h-[94dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 shadow-2xl backdrop-blur-xl sm:max-h-[90vh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between">
@@ -3052,7 +3055,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-appointment-title"
-            className="glass-modal max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-5 shadow-2xl"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -3076,7 +3079,7 @@ export default function App() {
             </header>
 
             <form onSubmit={handleSaveAppointmentEdit} className="space-y-3">
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="edit-appointment-time" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t('appointmentTime')}
                 </label>
@@ -3088,13 +3091,13 @@ export default function App() {
                     ...appointmentEdit,
                     appointment_time: event.target.value
                   })}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
               </div>
 
               {appointmentEdit.appointment.treatments?.length > 1 && (
-                <div>
+                <div className="min-w-0 max-w-full">
                   <label htmlFor="edit-appointment-treatment" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                     {t('serviceToEdit')}
                   </label>
@@ -3114,7 +3117,7 @@ export default function App() {
                         hasTreatment: true
                       });
                     }}
-                    className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   >
                     {appointmentEdit.appointment.treatments.map((treatment) => (
                       <option key={treatment.id} value={treatment.id}>
@@ -3125,7 +3128,7 @@ export default function App() {
                 </div>
               )}
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="edit-appointment-service" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t('service')}
                 </label>
@@ -3144,7 +3147,7 @@ export default function App() {
                       hasTreatment: true
                     });
                   }}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 >
                   <option value="">{t('selectService')}</option>
                   {clinicServices.map((service, index) => (
@@ -3167,13 +3170,13 @@ export default function App() {
                     disabled={Boolean(appointmentEdit.appointment.treatments?.find(
                       (item) => item.id === Number(appointmentEdit.treatment_id)
                     )?.is_paid)}
-                    className="mt-2 w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border mt-2 w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                     required
                   />
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="edit-appointment-price" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t('servicePrice')}
                 </label>
@@ -3191,7 +3194,7 @@ export default function App() {
                   disabled={Boolean(appointmentEdit.appointment.treatments?.find(
                     (item) => item.id === Number(appointmentEdit.treatment_id)
                   )?.is_paid)}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
                 {appointmentEdit.appointment.treatments?.find(
@@ -3201,7 +3204,7 @@ export default function App() {
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="edit-appointment-note" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t('noteComplaint')}
                 </label>
@@ -3213,7 +3216,7 @@ export default function App() {
                     ...appointmentEdit,
                     complaint_or_note: event.target.value
                   })}
-                  className="w-full resize-none rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 />
               </div>
 
@@ -3244,7 +3247,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="payment-modal-title"
-            className="glass-modal max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl p-5 shadow-2xl"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -3339,7 +3342,7 @@ export default function App() {
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
                       disabled={isSavingPayment}
-                      className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                      className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                       required
                       autoFocus
                     />
@@ -3457,7 +3460,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-patient-title"
-            className="glass-modal max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl p-5 shadow-2xl"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -3479,7 +3482,7 @@ export default function App() {
             </div>
 
             <form onSubmit={handleCreatePatient} className="space-y-3">
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-first-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('firstName')} <span className="text-rose-500">*</span>
                 </label>
@@ -3488,13 +3491,13 @@ export default function App() {
                   type="text"
                   value={newPatient.first_name}
                   onChange={(e) => setNewPatient({ ...newPatient, first_name: e.target.value })}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   autoComplete="given-name"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-last-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('lastName')} <span className="text-rose-500">*</span>
                 </label>
@@ -3503,13 +3506,13 @@ export default function App() {
                   type="text"
                   value={newPatient.last_name}
                   onChange={(e) => setNewPatient({ ...newPatient, last_name: e.target.value })}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   autoComplete="family-name"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-phone" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('phoneNumber')} <span className="text-rose-500">*</span>
                 </label>
@@ -3519,29 +3522,29 @@ export default function App() {
                   value={newPatient.phone}
                   onChange={(phone) => setNewPatient({ ...newPatient, phone })}
                   invalidMessage={t('invalidPhone')}
-                  className="rounded-2xl border border-white/70 bg-white/60 py-2 text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 text-base text-slate-900 backdrop-blur-md sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-telegram-username" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('telegram_username')}
                 </label>
-                <div className="relative">
-                  <Send className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+                <div className="relative min-w-0 max-w-full">
+                  <Send className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                   <TelegramUsernameInput
                     id="patient-telegram-username"
                     placeholder={t('telegramUsernamePlaceholder')}
                     value={newPatient.telegram_username}
                     onChange={(telegram_username) => setNewPatient({ ...newPatient, telegram_username })}
-                    className="rounded-2xl border border-white/70 bg-white/60 pl-10 pr-3 text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 pl-10 pr-3 text-base text-slate-900 backdrop-blur-md sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                     autoComplete="off"
                   />
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-birth-date" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('birthDate')}
                 </label>
@@ -3552,11 +3555,11 @@ export default function App() {
                   value={newPatient.birth_date}
                   onChange={(birth_date) => setNewPatient({ ...newPatient, birth_date })}
                   onValidityChange={setIsBirthDateValid}
-                  className="rounded-2xl border border-white/70 bg-white/60 py-2 text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 text-base text-slate-900 backdrop-blur-md sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="patient-medical-notes" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('medicalRecords')}
                 </label>
@@ -3565,7 +3568,7 @@ export default function App() {
                   rows="3"
                   value={newPatient.medical_notes}
                   onChange={(e) => setNewPatient({ ...newPatient, medical_notes: e.target.value })}
-                  className="w-full resize-y rounded-2xl border border-white/70 bg-white/60 px-3 py-2 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full resize-y rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 />
               </div>
 
@@ -3607,7 +3610,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-title"
-            className="glass-modal max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-5 shadow-2xl"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -3629,7 +3632,7 @@ export default function App() {
             </header>
 
             <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-white/70 bg-white/50 p-3 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
                 <input
                   ref={modalAvatarInputRef}
                   type="file"
@@ -3640,7 +3643,7 @@ export default function App() {
                 <DoctorAvatar
                   name={profileEdit.doctor_name || doctorProfile.name}
                   avatar={profileEdit.avatar_data}
-                  className="h-14 w-14 border border-white/70 bg-sky-500/15 text-base text-sky-700 dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
+                  className="h-14 w-14 border border-slate-200/80 bg-sky-500/15 text-base text-sky-700 dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('profilePhoto')}</p>
@@ -3649,7 +3652,7 @@ export default function App() {
                       type="button"
                       onClick={() => modalAvatarInputRef.current?.click()}
                       disabled={isProcessingAvatar || isSavingProfile}
-                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
                     >
                       {isProcessingAvatar
                         ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -3661,7 +3664,7 @@ export default function App() {
                         type="button"
                         onClick={handleRemoveProfileAvatar}
                         disabled={isProcessingAvatar || isSavingProfile}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200/70 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-60 dark:border-rose-400/20 dark:bg-rose-400/15 dark:text-rose-300"
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200/80 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-60 dark:border-rose-400/20 dark:bg-rose-400/15 dark:text-rose-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         {t('removePhoto')}
@@ -3671,7 +3674,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="doctor-profile-name" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('doctorName')} <span className="text-rose-500">*</span>
                 </label>
@@ -3682,12 +3685,12 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, doctor_name: event.target.value })}
                   placeholder={t('doctorNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="doctor-profile-specialty" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('specialist')}
                 </label>
@@ -3698,11 +3701,11 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, specialty: event.target.value })}
                   placeholder={t('specialtyPlaceholder')}
                   disabled={isSavingProfile}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="doctor-profile-clinic" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('clinicName')} <span className="text-rose-500">*</span>
                 </label>
@@ -3713,12 +3716,12 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, clinic_name: event.target.value })}
                   placeholder={t('clinicNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="doctor-profile-phone" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('phoneNumber')}
                 </label>
@@ -3729,11 +3732,11 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, phone: event.target.value })}
                   placeholder={t('phoneExample')}
                   disabled={isSavingProfile}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <label htmlFor="doctor-profile-telegram" className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
                   {t('telegram_username')}
                 </label>
@@ -3743,7 +3746,7 @@ export default function App() {
                   onChange={(nextValue) => setProfileEdit({ ...profileEdit, telegram_username: nextValue })}
                   placeholder={t('telegramUsernamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="w-full rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 text-sm text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white/80 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-base text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
                 />
               </div>
 
