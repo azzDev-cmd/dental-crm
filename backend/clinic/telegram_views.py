@@ -10,16 +10,29 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import Patient
-from .telegram import TelegramError, send_telegram_message
+from .telegram import (
+    TelegramError,
+    get_webhook_secret,
+    parse_verified_web_app_data,
+    send_telegram_message,
+)
 
 
 logger = logging.getLogger(__name__)
 
 
+def _parse_start_command(text):
+    raw_text = text.strip()
+    if raw_text.startswith("/start="):
+        return "/start", raw_text[len("/start="):].strip()
+    command, _, payload = raw_text.partition(" ")
+    return command.split("@", 1)[0], payload.strip()
+
+
 @csrf_exempt
 @require_POST
 def telegram_webhook(request):
-    expected_secret = settings.TELEGRAM_WEBHOOK_SECRET
+    expected_secret = get_webhook_secret()
     supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not expected_secret:
         return HttpResponse(status=503)
@@ -45,12 +58,11 @@ def telegram_webhook(request):
     if chat.get("type") != "private" or chat_id is None or telegram_user.get("id") != chat_id:
         return JsonResponse({"ok": True})
 
-    command, _, payload = text.strip().partition(" ")
-    if command.split("@", 1)[0] != "/start":
+    command, token_payload = _parse_start_command(text)
+    if command != "/start":
         return JsonResponse({"ok": True})
 
     incoming_username = str(telegram_user.get("username") or "").strip().lstrip("@")
-    token_payload = payload.strip()
 
     if not token_payload:
         reply = None
@@ -84,6 +96,8 @@ def telegram_webhook(request):
             send_telegram_message(chat_id, reply)
         except TelegramError:
             logger.exception("Could not send Telegram /start response.")
+            if linked:
+                return JsonResponse({"ok": True, "linked": True, "warning": "reply_failed"})
             return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
         return JsonResponse({"ok": True, "linked": linked})
 
@@ -114,6 +128,89 @@ def telegram_webhook(request):
         send_telegram_message(chat_id, reply)
     except TelegramError:
         logger.exception("Could not send Telegram deep-link response.")
+        if patient is not None:
+            return JsonResponse({"ok": True, "linked": True, "warning": "reply_failed"})
         return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
 
     return JsonResponse({"ok": True, "linked": patient is not None})
+
+
+@csrf_exempt
+@require_POST
+def telegram_link_webapp(request):
+    """Mini App startapp/start_param orqali kirgan bemorning chat_id sini bog'laydi."""
+    body = {}
+    if request.body:
+        try:
+            parsed = json.loads(request.body)
+            if isinstance(parsed, dict):
+                body = parsed
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            body = {}
+
+    init_data = request.headers.get("X-Telegram-Init-Data") or body.get("init_data") or ""
+    try:
+        auth_data = parse_verified_web_app_data(init_data)
+    except TelegramError:
+        return JsonResponse({"error": "Telegram bot sozlanmagan."}, status=503)
+    if not auth_data:
+        return JsonResponse({"error": "Telegram Mini App ma'lumotlari tasdiqlanmadi."}, status=403)
+
+    chat_id = auth_data["user_id"]
+    incoming_username = auth_data.get("username", "")
+    token_payload = str(body.get("start_param") or body.get("token") or auth_data.get("start_param") or "").strip()
+
+    now = timezone.now()
+    patient = None
+    linked = False
+    conflict = False
+
+    try:
+        with transaction.atomic():
+            if token_payload:
+                patient = Patient.objects.select_for_update().filter(
+                    telegram_link_token=token_payload,
+                    telegram_link_expires_at__gt=now,
+                ).first()
+                if patient is not None:
+                    if patient.telegram_chat_id not in (None, chat_id):
+                        conflict = True
+                        patient = None
+                    else:
+                        patient.telegram_chat_id = chat_id
+                        if incoming_username:
+                            patient.telegram_username = incoming_username
+                        patient.save(update_fields=["telegram_chat_id", "telegram_username"])
+                        linked = True
+
+            if not linked and not conflict:
+                existing = Patient.objects.filter(telegram_chat_id=chat_id).first()
+                if existing is not None:
+                    patient = existing
+                    linked = True
+                elif incoming_username:
+                    matches = list(
+                        Patient.objects.select_for_update().filter(
+                            telegram_username__iexact=incoming_username,
+                            telegram_chat_id__isnull=True,
+                        )[:2]
+                    )
+                    if len(matches) == 1:
+                        patient = matches[0]
+                        patient.telegram_chat_id = chat_id
+                        patient.telegram_username = incoming_username
+                        patient.save(update_fields=["telegram_chat_id", "telegram_username"])
+                        linked = True
+    except IntegrityError:
+        conflict = True
+        linked = False
+        patient = None
+
+    if conflict:
+        return JsonResponse({"ok": False, "linked": False, "error": "Ushbu hisob boshqa bemorga bog'langan."}, status=409)
+
+    return JsonResponse({
+        "ok": True,
+        "linked": linked,
+        "patient_id": patient.id if patient is not None else None,
+    })

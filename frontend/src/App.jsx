@@ -444,7 +444,10 @@ export default function App() {
     patientsLoadError: '',
     todayCount: 0,
     dashboardLoadError: '',
+    openPatientId: null,
   });
+  const lastVisibilityRefreshRef = useRef(0);
+  const refreshPatientDetailsRef = useRef(null);
   const datePickerRef = useRef(null);
   const lastObservedDate = useRef(getLocalDateString());
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -478,6 +481,7 @@ export default function App() {
   const [appointmentActionId, setAppointmentActionId] = useState(null);
   const [reminderActionId, setReminderActionId] = useState(null);
   const [telegramLinkLoading, setTelegramLinkLoading] = useState(false);
+  const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
 
@@ -658,8 +662,18 @@ export default function App() {
       patientsLoadError,
       todayCount: todayData.results?.length || 0,
       dashboardLoadError,
+      openPatientId: selectedPatient?.id || patientDetails?.id || null,
     };
-  }, [activeTab, cachedPatients.length, patients.length, patientsLoadError, todayData.results, dashboardLoadError]);
+  }, [
+    activeTab,
+    cachedPatients.length,
+    patients.length,
+    patientsLoadError,
+    todayData.results,
+    dashboardLoadError,
+    selectedPatient?.id,
+    patientDetails?.id,
+  ]);
 
   const fetchClinicProfile = useCallback(async () => {
     try {
@@ -732,14 +746,31 @@ export default function App() {
 
       const snapshot = visibilityStateRef.current;
       const rolledOver = handleDateRollover();
-      if (!rolledOver && (snapshot.activeTab === 'today' || snapshot.todayCount === 0 || snapshot.dashboardLoadError)) {
-        fetchDashboardData(selectedDate);
+      const now = Date.now();
+      const shouldBackgroundRefresh = now - lastVisibilityRefreshRef.current >= 2500;
+      if (shouldBackgroundRefresh) {
+        lastVisibilityRefreshRef.current = now;
+      }
+
+      if (
+        !rolledOver &&
+        (shouldBackgroundRefresh || snapshot.activeTab === 'today' || snapshot.todayCount === 0 || snapshot.dashboardLoadError)
+      ) {
+        fetchDashboardData(selectedDate, {
+          background: snapshot.todayCount > 0 && !snapshot.dashboardLoadError,
+        });
       }
       if (
-        (snapshot.activeTab === 'patients' || snapshot.activeTab === 'add') &&
-        (snapshot.patientsCount === 0 || Boolean(snapshot.patientsLoadError))
+        shouldBackgroundRefresh ||
+        ((snapshot.activeTab === 'patients' || snapshot.activeTab === 'add') &&
+          (snapshot.patientsCount === 0 || Boolean(snapshot.patientsLoadError)))
       ) {
-        fetchPatients('');
+        fetchPatients('', {
+          background: snapshot.patientsCount > 0 && !snapshot.patientsLoadError,
+        });
+      }
+      if (shouldBackgroundRefresh && snapshot.openPatientId) {
+        refreshPatientDetailsRef.current?.(snapshot.openPatientId, { background: true });
       }
     };
 
@@ -1280,6 +1311,19 @@ export default function App() {
       return next;
     });
     setSelectedPatient((prev) => (prev?.id === patientData.id ? { ...prev, ...patchFields } : prev));
+    setTodayData((prev) => {
+      if (!Array.isArray(prev?.results) || Object.keys(patchFields).length === 0) return prev;
+      let changed = false;
+      const nextResults = prev.results.map((item) => {
+        if (item.patient?.id !== patientData.id) return item;
+        changed = true;
+        return {
+          ...item,
+          patient: { ...item.patient, ...patchFields },
+        };
+      });
+      return changed ? { ...prev, results: nextResults } : prev;
+    });
   }, []);
 
   const openPatientDetails = async (patient) => {
@@ -1399,6 +1443,8 @@ export default function App() {
     );
   }, [fetchPatients, syncPatientAcrossState]);
 
+  refreshPatientDetailsRef.current = refreshPatientDetails;
+
   const syncAllData = useCallback(async ({ patientId, date = selectedDate } = {}) => {
     const openPatientId = selectedPatient?.id ?? null;
     const detailIds = Array.from(
@@ -1420,6 +1466,37 @@ export default function App() {
       ),
     ]);
   }, [fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
+
+  useEffect(() => {
+    const initData = window.Telegram?.WebApp?.initData || '';
+    if (!initData) return;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const startParam = (
+      window.Telegram?.WebApp?.initDataUnsafe?.start_param ||
+      searchParams.get('tgWebAppStartParam') ||
+      searchParams.get('start') ||
+      ''
+    ).trim();
+
+    if (!startParam) return;
+
+    let cancelled = false;
+    dentalApi
+      .linkTelegramWebApp(startParam, initData)
+      .then((res) => {
+        if (!cancelled && res?.data?.linked) {
+          void syncAllData({ patientId: res.data.patient_id });
+        }
+      })
+      .catch((error) => {
+        console.warn('Telegram WebApp start_param ulashda xatolik:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [syncAllData]);
 
   const handleSendAppointmentReminder = async (appointment) => {
     if (reminderActionId !== null) return;
@@ -3005,19 +3082,39 @@ export default function App() {
                           }`} aria-hidden="true" />
                           {t(patientDetails.telegram_linked ? 'telegramConnectedBadge' : 'telegramNotConnectedBadge')}
                         </span>
-                        {!patientDetails.telegram_linked && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!patientDetails.telegram_linked && (
+                            <button
+                              type="button"
+                              onClick={handleGenerateTelegramLink}
+                              disabled={telegramLinkLoading}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                            >
+                              {telegramLinkLoading
+                                ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                : <Link2 className="h-3.5 w-3.5" />}
+                              {t('createTelegramLink')}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={handleGenerateTelegramLink}
-                            disabled={telegramLinkLoading}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                            onClick={async () => {
+                              if (telegramStatusChecking || !patientDetails?.id) return;
+                              setTelegramStatusChecking(true);
+                              try {
+                                await refreshPatientDetails(patientDetails.id, { background: true });
+                              } finally {
+                                setTelegramStatusChecking(false);
+                              }
+                            }}
+                            disabled={telegramStatusChecking}
+                            aria-label={t('refresh')}
+                            title={t('refresh')}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition hover:bg-white disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-slate-300"
                           >
-                            {telegramLinkLoading
-                              ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                              : <Link2 className="h-3.5 w-3.5" />}
-                            {t('createTelegramLink')}
+                            <RefreshCw className={`h-3.5 w-3.5 ${telegramStatusChecking ? 'animate-spin' : ''}`} />
                           </button>
-                        )}
+                        </div>
                       </div>
                       {telegramLinkData?.link && (
                         <div className="mt-2 rounded-xl border border-sky-200/70 bg-white/75 p-2 text-xs dark:border-sky-400/20 dark:bg-slate-900/60">

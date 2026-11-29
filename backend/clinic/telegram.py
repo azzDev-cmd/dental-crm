@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode
@@ -9,8 +10,24 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 
 
+logger = logging.getLogger(__name__)
+_BOT_USERNAME_CACHE = {}
+_REGISTERED_WEBHOOKS = set()
+
+
 class TelegramError(Exception):
     """Raised when Telegram rejects or cannot process a Bot API request."""
+
+
+def get_webhook_secret():
+    """Return configured webhook secret or derive a stable secret from the bot token."""
+    explicit_secret = (getattr(settings, 'TELEGRAM_WEBHOOK_SECRET', '') or '').strip()
+    if explicit_secret:
+        return explicit_secret
+    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+    if not token:
+        return ''
+    return hashlib.sha256(f"dental-crm-webhook:{token}".encode()).hexdigest()[:32]
 
 
 def telegram_api_request(method, data, timeout=5):
@@ -48,11 +65,72 @@ def telegram_api_request(method, data, timeout=5):
     return result.get("result")
 
 
+def get_bot_username():
+    """Return normalized Telegram bot username from settings or Bot API getMe."""
+    configured = (
+        (getattr(settings, 'TELEGRAM_BOT_USERNAME', '') or '')
+        .strip()
+        .removeprefix('https://t.me/')
+        .removeprefix('http://t.me/')
+        .removeprefix('t.me/')
+        .lstrip('@')
+        .split('?')[0]
+        .strip()
+    )
+    if configured:
+        return configured
+
+    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+    if not token:
+        return ''
+    if token in _BOT_USERNAME_CACHE:
+        return _BOT_USERNAME_CACHE[token]
+
+    try:
+        me = telegram_api_request("getMe", {}, timeout=3)
+    except TelegramError:
+        return ''
+    username = str((me or {}).get("username") or "").strip().lstrip("@")
+    if username:
+        _BOT_USERNAME_CACHE[token] = username
+    return username
+
+
+def ensure_telegram_webhook(default_webhook_url=''):
+    """Ensure the Telegram bot webhook is registered once per server process."""
+    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+    target_url = (getattr(settings, 'TELEGRAM_WEBHOOK_URL', '') or '').strip() or default_webhook_url
+    secret = get_webhook_secret()
+    if not token or not target_url or not secret or not target_url.startswith('https://'):
+        return False
+
+    cache_key = (token, target_url, secret)
+    if cache_key in _REGISTERED_WEBHOOKS:
+        return True
+
+    try:
+        telegram_api_request(
+            "setWebhook",
+            {
+                "url": target_url,
+                "secret_token": secret,
+                "allowed_updates": json.dumps(["message"]),
+            },
+            timeout=3,
+        )
+        _REGISTERED_WEBHOOKS.add(cache_key)
+        return True
+    except TelegramError as error:
+        logger.warning("Could not verify/register Telegram webhook automatically: %s", error)
+        return False
+
+
 def send_telegram_message(chat_id, text, timeout=5):
     return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
 
 
-def validate_web_app_init_data(init_data):
+def parse_verified_web_app_data(init_data):
+    """Validate Telegram Mini App initData and return parsed user details if valid."""
     token = settings.TELEGRAM_BOT_TOKEN
     if not token:
         raise TelegramError("Telegram bot is not configured.")
@@ -90,4 +168,14 @@ def validate_web_app_init_data(init_data):
     now = int(time.time())
     if auth_date > now + 60 or now - auth_date > 86400:
         return None
-    return user_id
+
+    return {
+        "user_id": user_id,
+        "username": str(user.get("username") or "").strip().lstrip("@"),
+        "start_param": str(data.get("start_param") or "").strip(),
+    }
+
+
+def validate_web_app_init_data(init_data):
+    parsed = parse_verified_web_app_data(init_data)
+    return parsed["user_id"] if parsed else None

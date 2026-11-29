@@ -121,11 +121,16 @@ class TelegramReminderTests(APITestCase):
             kwargs={'pk': self.appointment.pk}
         )
 
-    def make_init_data(self, user_id=42):
+    def make_init_data(self, user_id=42, username='', start_param=''):
+        user_payload = {'id': user_id}
+        if username:
+            user_payload['username'] = username
         data = {
             'auth_date': str(int(time.time())),
-            'user': json.dumps({'id': user_id}),
+            'user': json.dumps(user_payload),
         }
+        if start_param:
+            data['start_param'] = start_param
         data_check_string = '\n'.join(
             f'{key}={value}' for key, value in sorted(data.items())
         )
@@ -284,6 +289,78 @@ class TelegramReminderTests(APITestCase):
         self.assertEqual(self.patient.telegram_chat_id, 5678)
         self.assertEqual(self.patient.telegram_username, 'reminder_patient')
         send_message.assert_called_once()
+
+    @override_settings(TELEGRAM_WEBHOOK_SECRET='')
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_webhook_works_with_derived_secret_and_equals_start_format(self, send_message):
+        from clinic.telegram import get_webhook_secret
+
+        self.patient.telegram_chat_id = None
+        self.patient.telegram_link_token = 'equals-token-123'
+        self.patient.telegram_link_expires_at = timezone.now() + timedelta(minutes=30)
+        self.patient.save(update_fields=[
+            'telegram_chat_id',
+            'telegram_link_token',
+            'telegram_link_expires_at',
+        ])
+
+        response = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start=equals-token-123',
+                    'chat': {'id': 9101, 'type': 'private'},
+                    'from': {'id': 9101, 'username': 'equals_user'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=get_webhook_secret(),
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.json()['linked'])
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.telegram_chat_id, 9101)
+        self.assertEqual(self.patient.telegram_username, 'equals_user')
+        send_message.assert_called_once()
+
+    @override_settings(TELEGRAM_BOT_USERNAME='')
+    @patch('clinic.telegram.telegram_api_request', return_value={'username': 'fetched_clinic_bot'})
+    def test_generate_telegram_link_falls_back_to_get_me_username(self, api_request):
+        from clinic.telegram import _BOT_USERNAME_CACHE
+        _BOT_USERNAME_CACHE.clear()
+        response = self.client.post(
+            reverse('patient-telegram-link', kwargs={'pk': self.patient.pk}),
+            {},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['bot_username'], 'fetched_clinic_bot')
+        self.assertTrue(response.data['link'].startswith('https://t.me/fetched_clinic_bot?start='))
+        api_request.assert_called_once_with('getMe', {}, timeout=3)
+
+    def test_link_webapp_connects_patient_using_signed_start_param(self):
+        self.patient.telegram_chat_id = None
+        self.patient.telegram_link_token = 'webapp-start-token'
+        self.patient.telegram_link_expires_at = timezone.now() + timedelta(minutes=30)
+        self.patient.save(update_fields=[
+            'telegram_chat_id',
+            'telegram_link_token',
+            'telegram_link_expires_at',
+        ])
+
+        init_data = self.make_init_data(user_id=654321, username='miniapp_patient', start_param='webapp-start-token')
+        response = self.client.post(
+            reverse('telegram-link-webapp'),
+            data=json.dumps({'start_param': 'webapp-start-token'}),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.json()['linked'])
+        self.assertEqual(response.json()['patient_id'], self.patient.id)
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.telegram_chat_id, 654321)
+        self.assertEqual(self.patient.telegram_username, 'miniapp_patient')
 
 
 class DemoPatientCommandsTests(APITestCase):

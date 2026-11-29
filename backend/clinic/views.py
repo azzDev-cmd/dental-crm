@@ -11,6 +11,7 @@ from rest_framework.decorators import action, api_view, authentication_classes, 
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.conf import settings
+from django.urls import reverse
 from django.utils.timezone import localtime
 
 from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth
@@ -24,7 +25,13 @@ from .serializers import (
     ClinicProfileSerializer,
     PatientToothSerializer,
 )
-from .telegram import TelegramError, send_telegram_message, validate_web_app_init_data
+from .telegram import (
+    TelegramError,
+    ensure_telegram_webhook,
+    get_bot_username,
+    send_telegram_message,
+    validate_web_app_init_data,
+)
 
 
 class PatientViewSet(viewsets.ModelViewSet):
@@ -118,12 +125,17 @@ class PatientViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def telegram_link(self, request, pk=None):
         """Bemor uchun 30 daqiqalik Telegram bot deep-link havolasini yaratadi."""
-        bot_username = (settings.TELEGRAM_BOT_USERNAME or '').strip().lstrip('@')
+        bot_username = get_bot_username()
         if not bot_username:
             return Response(
                 {'error': "TELEGRAM_BOT_USERNAME backend sozlamalarida ko'rsatilmagan."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+
+        webhook_url = request.build_absolute_uri(reverse('telegram-webhook'))
+        if webhook_url.startswith('http://') and 'onrender.com' in webhook_url:
+            webhook_url = 'https://' + webhook_url[len('http://'):]
+        webhook_configured = ensure_telegram_webhook(webhook_url)
 
         patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk)
         expires_at = timezone.now() + timedelta(minutes=30)
@@ -136,9 +148,11 @@ class PatientViewSet(viewsets.ModelViewSet):
         return Response(
             {
                 'link': link,
+                'startapp_link': f"https://t.me/{bot_username}?startapp={token}",
                 'bot_username': bot_username,
                 'expires_at': expires_at,
                 'telegram_linked': patient.telegram_chat_id is not None,
+                'webhook_configured': webhook_configured,
             },
             status=status.HTTP_200_OK,
         )

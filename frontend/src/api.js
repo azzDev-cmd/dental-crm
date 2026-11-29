@@ -388,6 +388,18 @@ export const dentalApi = {
       (reqConfig) => api.post(`/patients/${patientId}/telegram-link/`, {}, reqConfig),
       { retryOnTimeout: false, ...config }
     ),
+  linkTelegramWebApp: (startParam, initData, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post(
+        '/telegram/link-webapp/',
+        { start_param: startParam || '' },
+        {
+          ...reqConfig,
+          headers: { 'X-Telegram-Init-Data': initData || '' },
+        }
+      ),
+      { retryOnTimeout: false, timeout: config.timeout ?? 15000, ...config }
+    ),
 
   // Yangi qabul yaratish
   createAppointment: (data, config = {}) =>
