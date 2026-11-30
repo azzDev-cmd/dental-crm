@@ -439,7 +439,7 @@ function AppointmentActionsMenu({
             return (
               <React.Fragment key={action.id}>
                 {action.dividerBefore && (
-                  <div className="my-1 border-t border-slate-200/75 dark:border-white/10" />
+                  <div className="my-1 border-t border-slate-200/90 dark:border-slate-700/80" />
                 )}
                 <button
                   type="button"
@@ -2284,7 +2284,7 @@ export default function App() {
     return (
       <div
         key={item.id}
-        className={`glass-card relative space-y-2 rounded-3xl p-4 transition-all duration-200 ${
+        className={`glass-card relative space-y-2.5 rounded-3xl p-4 transition-all duration-200 ${
           isMenuOpen ? 'z-30' : 'z-0 active:scale-[0.99]'
         } ${
           item.status === 'CANCELLED' ? 'opacity-65' : ''
@@ -2323,7 +2323,7 @@ export default function App() {
           </p>
         ) : null}
 
-        <div className="flex items-center justify-between gap-2 border-t border-white/60 pt-2.5 dark:border-white/10">
+        <div className="flex items-center justify-between gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge.className}`}>
               {statusBadge.label}
@@ -2411,7 +2411,7 @@ export default function App() {
           </div>
         )}
         {appointment.status !== 'CANCELLED' && (
-          <div className="mt-2 flex justify-end gap-2 border-t border-white/60 pt-2 dark:border-white/10">
+          <div className="mt-2.5 flex justify-end gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
             {!isReminded && (
               <button
                 type="button"
@@ -3030,7 +3030,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="divide-y divide-slate-200/60 px-4 dark:divide-white/10">
+              <div className="divide-y divide-slate-200/90 px-4 dark:divide-slate-700/80">
                 <div className="flex items-center gap-3 py-4">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
                     <Stethoscope className="h-4 w-4" />
@@ -3140,7 +3140,7 @@ export default function App() {
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                 {t('aboutAppText')}
               </p>
-              <p className="mt-3 border-t border-white/60 pt-2.5 text-xs font-medium text-slate-600 dark:border-white/10 dark:text-slate-300">
+              <p className="mt-3 border-t border-slate-200/90 pt-2.5 text-xs font-medium text-slate-600 dark:border-slate-700/80 dark:text-slate-300">
                 {t('appVersion', { version: APP_VERSION })}
               </p>
             </div>
@@ -3342,7 +3342,7 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                  <div className="mt-3 border-t border-white/60 pt-3 dark:border-white/10">
+                  <div className="mt-3 border-t border-slate-200/90 pt-3 dark:border-slate-700/80">
                     <p className="text-xs text-slate-600 dark:text-slate-300">{t('medicalNotes')}</p>
                     <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-white">
                       {patientDetails.medical_notes || t('noNotes')}
@@ -3565,9 +3565,9 @@ export default function App() {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <div className="border-t border-white/60 px-4 pb-4 pt-3 dark:border-white/10">
+                      <div className="border-t border-slate-200/90 px-4 pb-4 pt-3 dark:border-slate-700/80">
                         {visiblePayments.length > 0 ? (
-                          <div className="max-h-60 divide-y divide-slate-200/60 overflow-y-auto overscroll-contain pr-1 dark:divide-white/10">
+                          <div className="max-h-60 divide-y divide-slate-200/90 overflow-y-auto overscroll-contain pr-1 dark:divide-slate-700/80">
                             {visiblePayments.map((payment) => {
                               const isDeposit = !payment.treatment;
                               return (
@@ -3965,7 +3965,7 @@ export default function App() {
                         {formatBalance(patientDetails.balance_due, language, t('currency'))}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-white/60 pt-2 dark:border-white/10">
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-200/90 pt-2 dark:border-slate-700/80">
                       <span className="text-slate-600 dark:text-slate-300">{t('balanceAfterPayment')}</span>
                       <span className={`font-bold ${
                         Number(patientDetails.balance_due || 0) - Number(paymentTarget.treatment.price || 0) < 0
