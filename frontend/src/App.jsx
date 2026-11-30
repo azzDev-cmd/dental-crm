@@ -4,7 +4,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal
 } from 'lucide-react';
 import {
   dentalApi,
@@ -156,6 +156,7 @@ function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base' }) {
     </div>
   );
 }
+
 const getInitialLanguage = () => {
   try {
     const savedLanguage = window.localStorage.getItem('app_lang');
@@ -333,6 +334,140 @@ function ThemeDropdown({ theme, onChange, t }) {
   );
 }
 
+const APPOINTMENT_ACTION_TONES = {
+  emerald:
+    'text-emerald-700 hover:bg-emerald-500/12 dark:text-emerald-300 dark:hover:bg-emerald-400/15',
+  sky:
+    'text-sky-700 hover:bg-sky-500/12 dark:text-sky-300 dark:hover:bg-sky-400/15',
+  amber:
+    'text-amber-700 hover:bg-amber-500/12 dark:text-amber-300 dark:hover:bg-amber-400/15',
+  rose:
+    'text-rose-700 hover:bg-rose-500/12 dark:text-rose-300 dark:hover:bg-rose-400/15',
+};
+
+function AppointmentActionsMenu({
+  isOpen,
+  onToggle,
+  onClose,
+  label,
+  actions,
+  isBusy,
+}) {
+  const containerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const [openUpward, setOpenUpward] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (!containerRef.current?.contains(event.target)) {
+        onClose();
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  const handleTriggerClick = () => {
+    if (!isOpen && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const estimatedMenuHeight = Math.min(actions.length * 42 + 24, 260);
+      const bottomSafeInset = 88;
+      const spaceBelow = window.innerHeight - rect.bottom - bottomSafeInset;
+      const spaceAbove = rect.top - 72;
+      setOpenUpward(spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow);
+    }
+    onToggle();
+  };
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={handleTriggerClick}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+          isOpen
+            ? 'border-sky-300/90 bg-sky-500/15 text-sky-700 shadow-sm shadow-sky-950/10 dark:border-sky-400/35 dark:bg-sky-400/20 dark:text-sky-200'
+            : 'border-white/80 bg-white/70 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md hover:bg-white/90 dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15'
+        }`}
+      >
+        {isBusy ? (
+          <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-300" />
+        ) : (
+          <MoreHorizontal className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
+        )}
+        <span>{label}</span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 opacity-75 transition-transform duration-200 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      <div
+        role="menu"
+        aria-label={label}
+        aria-hidden={!isOpen}
+        className={`glass-popover absolute right-0 z-40 min-w-[196px] max-w-[calc(100vw-3rem)] rounded-2xl p-1.5 transition-all duration-200 ease-out ${
+          openUpward ? 'bottom-full mb-2 origin-bottom-right' : 'top-full mt-2 origin-top-right'
+        } ${
+          isOpen
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+            : `pointer-events-none scale-95 opacity-0 ${
+                openUpward ? 'translate-y-1.5' : '-translate-y-1.5'
+              }`
+        }`}
+      >
+        <div className="space-y-0.5">
+          {actions.map((action) => {
+            const IconComponent = action.loading ? RefreshCw : action.Icon;
+            const toneClass = APPOINTMENT_ACTION_TONES[action.tone] || APPOINTMENT_ACTION_TONES.sky;
+            return (
+              <React.Fragment key={action.id}>
+                {action.dividerBefore && (
+                  <div className="my-1 border-t border-slate-200/75 dark:border-white/10" />
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={isOpen ? 0 : -1}
+                  disabled={action.disabled}
+                  title={action.title}
+                  onClick={() => {
+                    if (action.disabled) return;
+                    onClose();
+                    action.onClick();
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
+                >
+                  <IconComponent
+                    className={`h-3.5 w-3.5 shrink-0 ${action.loading ? 'animate-spin' : ''}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
   const [showSplash, setShowSplash] = useState(true);
@@ -480,6 +615,7 @@ export default function App() {
   const [isSavingAppointment, setIsSavingAppointment] = useState(false);
   const [appointmentActionId, setAppointmentActionId] = useState(null);
   const [reminderActionId, setReminderActionId] = useState(null);
+  const [openAppointmentMenuId, setOpenAppointmentMenuId] = useState(null);
   const [telegramLinkLoading, setTelegramLinkLoading] = useState(false);
   const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
@@ -654,6 +790,10 @@ export default function App() {
       }
     }
   }, [t]);
+
+  useEffect(() => {
+    setOpenAppointmentMenuId(null);
+  }, [activeTab, selectedDate]);
 
   useEffect(() => {
     visibilityStateRef.current = {
@@ -2083,10 +2223,70 @@ export default function App() {
     const statusBadge = getAppointmentStatusBadge(item.status, t);
     const activeTreatments = (item.treatments || []).filter((tr) => tr.status !== 'CANCELLED');
     const allTreatmentsPaid = activeTreatments.length > 0 && activeTreatments.every((tr) => tr.is_paid);
+    const isMenuOpen = openAppointmentMenuId === item.id;
+    const isCardBusy = appointmentActionId === item.id || reminderActionId === item.id;
+
+    const cardActions = [];
+    if (item.status !== 'CANCELLED') {
+      if (item.status !== 'COMPLETED') {
+        cardActions.push({
+          id: 'complete',
+          label: t('finish'),
+          Icon: CheckCircle2,
+          tone: 'emerald',
+          disabled: appointmentActionId !== null,
+          onClick: () => handleStatusChange(item.id, 'COMPLETED'),
+        });
+      }
+      if (!allTreatmentsPaid) {
+        cardActions.push({
+          id: 'payment',
+          label: t('makePayment'),
+          Icon: Wallet,
+          tone: 'emerald',
+          disabled: isSavingPayment,
+          onClick: () => openAppointmentPayment(item),
+        });
+      }
+      cardActions.push({
+        id: 'edit',
+        label: t('edit'),
+        Icon: Pencil,
+        tone: 'sky',
+        disabled: appointmentActionId !== null,
+        onClick: () => openAppointmentEdit(item),
+      });
+      if (!(item.reminder_sent_at || item.is_reminded)) {
+        const telegramLinked = Boolean(item.patient?.telegram_linked);
+        cardActions.push({
+          id: 'reminder',
+          label: t(telegramLinked ? 'sendReminder' : 'telegramNotLinked'),
+          Icon: telegramLinked ? Send : Link2,
+          tone: telegramLinked ? 'sky' : 'amber',
+          disabled: reminderActionId !== null,
+          loading: reminderActionId === item.id,
+          title: !telegramLinked ? t('telegramLinkRequired') : undefined,
+          onClick: () => handleSendAppointmentReminder(item),
+        });
+      }
+      cardActions.push({
+        id: 'cancel',
+        label: t('cancelAppointment'),
+        Icon: Ban,
+        tone: 'rose',
+        disabled: appointmentActionId !== null,
+        loading: appointmentActionId === item.id,
+        dividerBefore: cardActions.length > 0,
+        onClick: () => handleCancelAppointment(item),
+      });
+    }
+
     return (
       <div
         key={item.id}
-        className={`glass-card space-y-2 rounded-3xl p-4 transition-all duration-200 active:scale-[0.99] ${
+        className={`glass-card relative space-y-2 rounded-3xl p-4 transition-all duration-200 ${
+          isMenuOpen ? 'z-30' : 'z-0 active:scale-[0.99]'
+        } ${
           item.status === 'CANCELLED' ? 'opacity-65' : ''
         }`}
       >
@@ -2124,88 +2324,36 @@ export default function App() {
         ) : null}
 
         <div className="flex items-center justify-between gap-2 border-t border-white/60 pt-2.5 dark:border-white/10">
-          <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge.className}`}>
-            {statusBadge.label}
-          </span>
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge.className}`}>
+              {statusBadge.label}
+            </span>
             {(item.reminder_sent_at || item.is_reminded) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
-                <CheckCircle2 className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
                 {t('reminded')}
               </span>
             )}
-            {!(item.reminder_sent_at || item.is_reminded) && item.status !== 'CANCELLED' && (
-              <button
-                type="button"
-                onClick={() => handleSendAppointmentReminder(item)}
-                disabled={reminderActionId !== null}
-                title={!item.patient?.telegram_linked ? t('telegramLinkRequired') : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  item.patient?.telegram_linked
-                    ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
-                    : 'border-amber-200/80 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300'
-                }`}
-              >
-                {reminderActionId === item.id
-                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  : item.patient?.telegram_linked
-                    ? <Send className="h-3.5 w-3.5" />
-                    : <Link2 className="h-3.5 w-3.5" />}
-                {t(item.patient?.telegram_linked ? 'sendReminder' : 'telegramNotLinked')}
-              </button>
-            )}
-            {item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
-              <button
-                type="button"
-                onClick={() => handleStatusChange(item.id, 'COMPLETED')}
-                className="flex items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs text-white active:scale-95"
-              >
-                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                {t('finish')}
-              </button>
-            )}
-            {item.status !== 'CANCELLED' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openAppointmentEdit(item)}
-                  disabled={appointmentActionId !== null}
-                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  {t('edit')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCancelAppointment(item)}
-                  disabled={appointmentActionId !== null}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-                >
-                  {appointmentActionId === item.id
-                    ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    : <Ban className="h-3.5 w-3.5" />}
-                  {t('cancelAppointment')}
-                </button>
-                {allTreatmentsPaid ? (
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {t('paid')}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openAppointmentPayment(item)}
-                    disabled={isSavingPayment}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/60 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                  >
-                    <Wallet className="h-3.5 w-3.5" />
-                    {t('makePayment')}
-                  </button>
-                )}
-              </>
+            {allTreatmentsPaid && item.status !== 'CANCELLED' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
+                {t('paid')}
+              </span>
             )}
           </div>
+
+          {cardActions.length > 0 && (
+            <AppointmentActionsMenu
+              isOpen={isMenuOpen}
+              onToggle={() =>
+                setOpenAppointmentMenuId((current) => (current === item.id ? null : item.id))
+              }
+              onClose={() => setOpenAppointmentMenuId(null)}
+              label={t('actions')}
+              actions={cardActions}
+              isBusy={isCardBusy}
+            />
+          )}
         </div>
       </div>
     );
