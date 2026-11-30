@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import WebApp from '@twa-dev/sdk';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
@@ -114,8 +115,12 @@ const DEFAULT_DOCTOR_PROFILE = {
   clinic: 'Dental CRM',
   avatar: '',
 };
+const getTelegramWebApp = () => {
+  if (typeof window === 'undefined') return null;
+  return window.Telegram?.WebApp || WebApp || null;
+};
 const getTelegramUser = () => {
-  const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+  const tgUser = getTelegramWebApp()?.initDataUnsafe?.user;
   return tgUser && typeof tgUser === 'object' ? tgUser : null;
 };
 const getDoctorProfile = (sharedProfile) => {
@@ -632,30 +637,64 @@ export default function App() {
     customService: false
   });
 
-  // Telegram WebApp kengaytirish va qurilmaga xos eski profil keshini tozalash
+  // Telegram WebApp kengaytirish, vertikal swipe bloklash va qurilmaga xos eski profil keshini tozalash
   useEffect(() => {
     try {
       window.localStorage.removeItem('doctor_profile');
     } catch {
       // ignore storage errors
     }
-    if (window.Telegram?.WebApp) {
-      window.Telegram.WebApp.ready();
-      window.Telegram.WebApp.expand();
+    const tg = getTelegramWebApp();
+    if (tg) {
+      tg.ready?.();
+      tg.expand?.();
+      tg.disableVerticalSwipes?.();
       setTelegramUser(getTelegramUser());
     }
   }, []);
 
-  // Mobil klaviatura ochilganda visualViewport va scroll holatini barqaror saqlash
+  // Mobil iOS/Telegram WebView da klaviatura ochilib-yopilganda oynani va scrollni barqaror saqlash
   useEffect(() => {
     const rootStyle = document.documentElement.style;
-    let baselineHeight = window.visualViewport?.height || window.innerHeight;
+    const tg = getTelegramWebApp();
+    let baselineHeight = window.visualViewport?.height || tg?.viewportStableHeight || window.innerHeight;
     let scrollTimer = null;
+    let resetTimers = [];
+
+    const clearResetTimers = () => {
+      resetTimers.forEach((timerId) => window.clearTimeout(timerId));
+      resetTimers = [];
+    };
+
+    const resetOuterScroll = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+    };
+
+    const updateTelegramHeaderPad = () => {
+      const safeTop = Number(tg?.safeAreaInset?.top || 0);
+      const contentTop = Number(tg?.contentSafeAreaInset?.top || 0);
+      if (tg?.isFullscreen || contentTop > 0) {
+        const resolvedContentTop = contentTop > 0 ? contentTop : 44;
+        const resolvedSafe = safeTop > 0 ? `${safeTop}px` : 'env(safe-area-inset-top, 0px)';
+        rootStyle.setProperty('--tg-header-pad', `calc(${resolvedSafe} + ${resolvedContentTop}px)`);
+      } else {
+        rootStyle.removeProperty('--tg-header-pad');
+      }
+    };
 
     const updateViewportVars = () => {
       const vv = window.visualViewport;
-      const currentHeight = vv ? vv.height : window.innerHeight;
-      const offsetTop = vv ? vv.offsetTop : 0;
+      const vvHeight = vv ? vv.height : window.innerHeight;
+      const tgHeight = Number(tg?.viewportHeight || 0);
+      const currentHeight = tgHeight > 0 && vvHeight > 0 ? Math.min(vvHeight, tgHeight) : vvHeight;
       if (currentHeight > baselineHeight) {
         baselineHeight = currentHeight;
       }
@@ -664,13 +703,23 @@ export default function App() {
         activeEl instanceof HTMLElement &&
         activeEl.matches('input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea, select')
       );
-      const keyboardVisible = isEditing && currentHeight < baselineHeight - 120;
+      const keyboardVisible = isEditing && currentHeight < baselineHeight - 110;
       setIsKeyboardOpen(keyboardVisible);
       rootStyle.setProperty('--vvh', `${Math.round(currentHeight)}px`);
-      rootStyle.setProperty('--vv-top', `${Math.max(0, Math.round(offsetTop))}px`);
-      if (window.scrollY !== 0 || window.scrollX !== 0) {
-        window.scrollTo(0, 0);
-      }
+      updateTelegramHeaderPad();
+      resetOuterScroll();
+    };
+
+    const scheduleOuterScrollReset = () => {
+      clearResetTimers();
+      resetOuterScroll();
+      resetTimers.push(
+        window.setTimeout(resetOuterScroll, 60),
+        window.setTimeout(() => {
+          resetOuterScroll();
+          updateViewportVars();
+        }, 260)
+      );
     };
 
     const handleFocusIn = (event) => {
@@ -679,37 +728,51 @@ export default function App() {
       if (!target.matches('input, select, textarea')) return;
 
       window.clearTimeout(scrollTimer);
+      resetOuterScroll();
       scrollTimer = window.setTimeout(() => {
         updateViewportVars();
-        if (target.closest('main, [role="dialog"]')) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        const scrollContainer = target.closest('main, [role="dialog"]');
+        if (scrollContainer) {
+          target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          window.requestAnimationFrame(resetOuterScroll);
         }
       }, 180);
     };
 
-    const handleFocusOut = () => {
+    const handleFocusOut = (event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && !target.matches('input, select, textarea')) return;
       window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(updateViewportVars, 120);
+      scheduleOuterScrollReset();
     };
 
     updateViewportVars();
     window.visualViewport?.addEventListener('resize', updateViewportVars);
-    window.visualViewport?.addEventListener('scroll', updateViewportVars);
+    window.visualViewport?.addEventListener('scroll', resetOuterScroll);
     window.addEventListener('resize', updateViewportVars);
-    window.addEventListener('scroll', updateViewportVars, { passive: true });
+    window.addEventListener('scroll', resetOuterScroll, { passive: true });
     document.addEventListener('focusin', handleFocusIn);
     document.addEventListener('focusout', handleFocusOut);
+    tg?.onEvent?.('viewportChanged', updateViewportVars);
+    tg?.onEvent?.('safeAreaChanged', updateTelegramHeaderPad);
+    tg?.onEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
+    tg?.onEvent?.('fullscreenChanged', updateTelegramHeaderPad);
 
     return () => {
       window.clearTimeout(scrollTimer);
+      clearResetTimers();
       window.visualViewport?.removeEventListener('resize', updateViewportVars);
-      window.visualViewport?.removeEventListener('scroll', updateViewportVars);
+      window.visualViewport?.removeEventListener('scroll', resetOuterScroll);
       window.removeEventListener('resize', updateViewportVars);
-      window.removeEventListener('scroll', updateViewportVars);
+      window.removeEventListener('scroll', resetOuterScroll);
       document.removeEventListener('focusin', handleFocusIn);
       document.removeEventListener('focusout', handleFocusOut);
+      tg?.offEvent?.('viewportChanged', updateViewportVars);
+      tg?.offEvent?.('safeAreaChanged', updateTelegramHeaderPad);
+      tg?.offEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
+      tg?.offEvent?.('fullscreenChanged', updateTelegramHeaderPad);
       rootStyle.removeProperty('--vvh');
-      rootStyle.removeProperty('--vv-top');
+      rootStyle.removeProperty('--tg-header-pad');
     };
   }, []);
 
@@ -1676,12 +1739,12 @@ export default function App() {
   }, [fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
 
   useEffect(() => {
-    const initData = window.Telegram?.WebApp?.initData || '';
+    const initData = getTelegramWebApp()?.initData || '';
     if (!initData) return;
 
     const searchParams = new URLSearchParams(window.location.search);
     const startParam = (
-      window.Telegram?.WebApp?.initDataUnsafe?.start_param ||
+      getTelegramWebApp()?.initDataUnsafe?.start_param ||
       searchParams.get('tgWebAppStartParam') ||
       searchParams.get('start') ||
       ''
@@ -1722,7 +1785,7 @@ export default function App() {
     try {
       response = await dentalApi.sendAppointmentReminder(
         appointment.id,
-        window.Telegram?.WebApp?.initData || ''
+        getTelegramWebApp()?.initData || ''
       );
     } catch (error) {
       console.error('Telegram eslatmasini yuborishda xatolik:', error);
@@ -2534,7 +2597,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell fixed inset-x-0 top-[var(--vv-top)] flex h-[var(--vvh)] flex-col overflow-hidden bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+    <div className="app-shell fixed inset-x-0 top-0 flex h-[var(--vvh)] flex-col overflow-hidden bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
       {showSplash && (
         <div
           role="status"
@@ -2596,7 +2659,7 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/60"
         />
-        <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
+        <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <DoctorAvatar
               name={doctorProfile.name}
@@ -2629,7 +2692,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className={`mx-auto min-h-0 w-full min-w-0 max-w-md flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-pt-28 scroll-pb-28 px-4 pt-4 pb-24 text-slate-900 dark:text-slate-100 ${
+      <main className={`mx-auto min-h-0 w-full min-w-0 max-w-md flex-1 overflow-x-hidden overflow-y-auto overscroll-contain scroll-pt-28 scroll-pb-28 px-4 pt-4 pb-24 text-slate-900 dark:text-slate-100 ${
         activeTab === 'add'
           ? 'flex flex-col items-center'
           : 'flex flex-col space-y-3'
@@ -3218,7 +3281,7 @@ export default function App() {
 
       {selectedPatient && (
         <div
-          className="fixed inset-x-0 top-[var(--vv-top)] z-50 flex h-[var(--vvh)] items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
+          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={closePatientDetails}
         >
           <section
@@ -3691,7 +3754,7 @@ export default function App() {
 
       {appointmentEdit && (
         <div
-          className="fixed inset-x-0 top-[var(--vv-top)] z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-x-0 top-0 z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingAppointment && setAppointmentEdit(null)}
         >
           <section
@@ -3883,7 +3946,7 @@ export default function App() {
 
       {paymentTarget && patientDetails && (
         <div
-          className="fixed inset-x-0 top-[var(--vv-top)] z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-x-0 top-0 z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePaymentModal}
         >
           <section
@@ -4106,7 +4169,7 @@ export default function App() {
 
       {isPatientModalOpen && (
         <div
-          className="fixed inset-x-0 top-[var(--vv-top)] z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePatientModal}
         >
           <section
@@ -4256,7 +4319,7 @@ export default function App() {
 
       {profileEdit && (
         <div
-          className="fixed inset-x-0 top-[var(--vv-top)] z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingProfile && setProfileEdit(null)}
         >
           <section
