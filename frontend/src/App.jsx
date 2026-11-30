@@ -625,8 +625,6 @@ export default function App() {
   const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
-  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-  const [keyboardInset, setKeyboardInset] = useState(0);
 
   // Yangi qabul formasi holati
   const [newAppt, setNewAppt] = useState({
@@ -654,35 +652,16 @@ export default function App() {
     }
   }, []);
 
-  // Mobil iOS/Telegram WebView da klaviatura ochilib-yopilganda oynani va scrollni barqaror saqlash
+  // Telegram WebApp header safe-area o'zgaruvchisini sinxron saqlash
   useEffect(() => {
     const rootStyle = document.documentElement.style;
     const tg = getTelegramWebApp();
-    let baselineHeight = window.visualViewport?.height || tg?.viewportStableHeight || window.innerHeight;
-    let scrollTimer = null;
-    let resetTimers = [];
-
-    const clearResetTimers = () => {
-      resetTimers.forEach((timerId) => window.clearTimeout(timerId));
-      resetTimers = [];
-    };
-
-    const resetOuterScroll = () => {
-      if (window.scrollY !== 0 || window.scrollX !== 0) {
-        window.scrollTo(0, 0);
-      }
-      if (document.documentElement.scrollTop !== 0) {
-        document.documentElement.scrollTop = 0;
-      }
-      if (document.body.scrollTop !== 0) {
-        document.body.scrollTop = 0;
-      }
-    };
+    if (!tg) return undefined;
 
     const updateTelegramHeaderPad = () => {
-      const safeTop = Number(tg?.safeAreaInset?.top || 0);
-      const contentTop = Number(tg?.contentSafeAreaInset?.top || 0);
-      if (tg?.isFullscreen || contentTop > 0) {
+      const safeTop = Number(tg.safeAreaInset?.top || 0);
+      const contentTop = Number(tg.contentSafeAreaInset?.top || 0);
+      if (tg.isFullscreen || contentTop > 0) {
         const resolvedContentTop = contentTop > 0 ? contentTop : 44;
         const resolvedSafe = safeTop > 0 ? `${safeTop}px` : 'env(safe-area-inset-top, 0px)';
         rootStyle.setProperty('--tg-header-pad', `calc(${resolvedSafe} + ${resolvedContentTop}px)`);
@@ -691,86 +670,15 @@ export default function App() {
       }
     };
 
-    const updateViewportVars = () => {
-      const vv = window.visualViewport;
-      const vvHeight = vv ? vv.height : window.innerHeight;
-      const tgHeight = Number(tg?.viewportHeight || 0);
-      const currentHeight = tgHeight > 0 && vvHeight > 0 ? Math.min(vvHeight, tgHeight) : vvHeight;
-      if (currentHeight > baselineHeight) {
-        baselineHeight = currentHeight;
-      }
-      const activeEl = document.activeElement;
-      const isEditing = Boolean(
-        activeEl instanceof HTMLElement &&
-        activeEl.matches('input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea, select')
-      );
-      const diff = Math.max(0, Math.round(baselineHeight - currentHeight));
-      const keyboardVisible = isEditing && diff > 110;
-      setIsKeyboardOpen(keyboardVisible);
-      setKeyboardInset(keyboardVisible ? diff : 0);
-      updateTelegramHeaderPad();
-    };
-
-    const scheduleOuterScrollReset = () => {
-      clearResetTimers();
-      const finalizeReset = () => {
-        const activeEl = document.activeElement;
-        if (
-          activeEl instanceof HTMLElement &&
-          activeEl.matches('input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea, select')
-        ) {
-          return;
-        }
-        resetOuterScroll();
-        updateViewportVars();
-      };
-      resetTimers.push(
-        window.setTimeout(finalizeReset, 80),
-        window.setTimeout(finalizeReset, 280)
-      );
-    };
-
-    const handleFocusIn = (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (!target.matches('input, select, textarea')) return;
-
-      window.clearTimeout(scrollTimer);
-      updateViewportVars();
-      scrollTimer = window.setTimeout(() => {
-        updateViewportVars();
-        target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      }, 250);
-    };
-
-    const handleFocusOut = (event) => {
-      const target = event.target;
-      if (target instanceof HTMLElement && !target.matches('input, select, textarea')) return;
-      window.clearTimeout(scrollTimer);
-      scheduleOuterScrollReset();
-    };
-
-    updateViewportVars();
-    window.visualViewport?.addEventListener('resize', updateViewportVars);
-    window.addEventListener('resize', updateViewportVars);
-    document.addEventListener('focusin', handleFocusIn);
-    document.addEventListener('focusout', handleFocusOut);
-    tg?.onEvent?.('viewportChanged', updateViewportVars);
-    tg?.onEvent?.('safeAreaChanged', updateTelegramHeaderPad);
-    tg?.onEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
-    tg?.onEvent?.('fullscreenChanged', updateTelegramHeaderPad);
+    updateTelegramHeaderPad();
+    tg.onEvent?.('safeAreaChanged', updateTelegramHeaderPad);
+    tg.onEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
+    tg.onEvent?.('fullscreenChanged', updateTelegramHeaderPad);
 
     return () => {
-      window.clearTimeout(scrollTimer);
-      clearResetTimers();
-      window.visualViewport?.removeEventListener('resize', updateViewportVars);
-      window.removeEventListener('resize', updateViewportVars);
-      document.removeEventListener('focusin', handleFocusIn);
-      document.removeEventListener('focusout', handleFocusOut);
-      tg?.offEvent?.('viewportChanged', updateViewportVars);
-      tg?.offEvent?.('safeAreaChanged', updateTelegramHeaderPad);
-      tg?.offEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
-      tg?.offEvent?.('fullscreenChanged', updateTelegramHeaderPad);
+      tg.offEvent?.('safeAreaChanged', updateTelegramHeaderPad);
+      tg.offEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
+      tg.offEvent?.('fullscreenChanged', updateTelegramHeaderPad);
       rootStyle.removeProperty('--tg-header-pad');
     };
   }, []);
@@ -2691,12 +2599,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main
-        style={isKeyboardOpen ? { paddingBottom: `${Math.max(220, keyboardInset + 72)}px` } : undefined}
-        className={`mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain scroll-pt-24 scroll-pb-36 px-4 pt-4 text-slate-900 dark:text-slate-100 ${
-          activeTab === 'add' ? 'pb-40' : 'pb-24'
-        }`}
-      >
+      <main className="mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
@@ -3101,12 +3004,7 @@ export default function App() {
                   placeholder={t('exampleNote')}
                   value={newAppt.complaint_or_note}
                   onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
-                  onFocus={(e) => {
-                    const target = e.currentTarget;
-                    window.setTimeout(() => {
-                      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }, 250);
-                  }}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                   className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
                 />
               </div>
@@ -3296,7 +3194,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className={`glass-modal box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-36 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80 ${isKeyboardOpen ? 'pb-40' : 'pb-6'}`}
+            className="glass-modal box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between">
@@ -3769,7 +3667,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-appointment-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-36 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80 ${isKeyboardOpen ? 'pb-40' : ''}"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -3961,7 +3859,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="payment-modal-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-36 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80 ${isKeyboardOpen ? 'pb-40' : ''}"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4184,7 +4082,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-patient-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-36 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80 ${isKeyboardOpen ? 'pb-40' : ''}"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -4334,7 +4232,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-36 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80 ${isKeyboardOpen ? 'pb-40' : ''}"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4504,7 +4402,7 @@ export default function App() {
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
-      <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${isKeyboardOpen ? 'hidden' : ''}`}>
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/70 px-4 py-2 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
           <button 
             onClick={() => setActiveTab('today')}

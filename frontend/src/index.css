@@ -22,9 +22,7 @@ body {
   min-height: 100%;
   margin: 0;
   padding: 0;
-  overflow-x: clip;
-  overscroll-behavior-y: contain;
-  touch-action: manipulation;
+  overflow-x: hidden;
 }
 
 /* Custom subtle scrollbar */
@@ -80,7 +78,7 @@ body {
     font-size: 16px;
     line-height: 1.4;
     scroll-margin-top: 6rem;
-    scroll-margin-bottom: 9rem;
+    scroll-margin-bottom: 7rem;
   }
 }
 
