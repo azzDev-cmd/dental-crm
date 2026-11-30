@@ -705,7 +705,6 @@ export default function App() {
       );
       const keyboardVisible = isEditing && currentHeight < baselineHeight - 110;
       setIsKeyboardOpen(keyboardVisible);
-      rootStyle.setProperty('--vvh', `${Math.round(currentHeight)}px`);
       updateTelegramHeaderPad();
       resetOuterScroll();
     };
@@ -771,7 +770,6 @@ export default function App() {
       tg?.offEvent?.('safeAreaChanged', updateTelegramHeaderPad);
       tg?.offEvent?.('contentSafeAreaChanged', updateTelegramHeaderPad);
       tg?.offEvent?.('fullscreenChanged', updateTelegramHeaderPad);
-      rootStyle.removeProperty('--vvh');
       rootStyle.removeProperty('--tg-header-pad');
     };
   }, []);
@@ -2597,7 +2595,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell fixed inset-x-0 top-0 flex h-[var(--vvh)] flex-col overflow-hidden bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+    <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
       {showSplash && (
         <div
           role="status"
@@ -2654,7 +2652,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <header className="app-header relative z-50 shrink-0">
+      <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/60"
@@ -2692,11 +2690,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className={`mx-auto min-h-0 w-full min-w-0 max-w-md flex-1 overflow-x-hidden overflow-y-auto overscroll-contain scroll-pt-28 scroll-pb-28 px-4 pt-4 pb-24 text-slate-900 dark:text-slate-100 ${
-        activeTab === 'add'
-          ? 'flex flex-col items-center'
-          : 'flex flex-col space-y-3'
-      }`}>
+      <main className="mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain scroll-pt-28 scroll-pb-28 px-4 pt-4 pb-24 text-slate-900 dark:text-slate-100">
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
@@ -2976,7 +2970,7 @@ export default function App() {
         {activeTab === 'add' && (
           <form
             onSubmit={handleCreateAppointment}
-            className="glass-card appointment-form box-border mt-1 mb-4 w-full min-w-0 max-w-md space-y-3 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/85 p-4.5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-card appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/10 dark:bg-slate-900/80"
           >
             <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
@@ -3106,16 +3100,18 @@ export default function App() {
               </div>
             </div>
 
-            <button 
-              type="submit"
-              disabled={isCreatingAppointment}
-              className="box-border mt-2 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
-            >
-              {isCreatingAppointment
-                ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
-                : <CalendarPlus className="h-4 w-4 text-white" />}
-              {isCreatingAppointment ? t('saving') : t('saveAppointment')}
-            </button>
+            <div className="pb-1">
+              <button 
+                type="submit"
+                disabled={isCreatingAppointment}
+                className="box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
+              >
+                {isCreatingAppointment
+                  ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
+                  : <CalendarPlus className="h-4 w-4 text-white" />}
+                {isCreatingAppointment ? t('saving') : t('saveAppointment')}
+              </button>
+            </div>
           </form>
         )}
 
@@ -3281,14 +3277,14 @@ export default function App() {
 
       {selectedPatient && (
         <div
-          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={closePatientDetails}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className="glass-modal box-border max-h-[calc(var(--vvh)-0.75rem)] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[calc(var(--vvh)-2rem)] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between">
@@ -3754,14 +3750,14 @@ export default function App() {
 
       {appointmentEdit && (
         <div
-          className="fixed inset-x-0 top-0 z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingAppointment && setAppointmentEdit(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-appointment-title"
-            className="glass-modal box-border max-h-[calc(var(--vvh)-1.5rem)] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -3946,14 +3942,14 @@ export default function App() {
 
       {paymentTarget && patientDetails && (
         <div
-          className="fixed inset-x-0 top-0 z-60 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePaymentModal}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="payment-modal-title"
-            className="glass-modal box-border max-h-[calc(var(--vvh)-1.5rem)] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4169,14 +4165,14 @@ export default function App() {
 
       {isPatientModalOpen && (
         <div
-          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePatientModal}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-patient-title"
-            className="glass-modal box-border max-h-[calc(var(--vvh)-1.5rem)] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -4319,14 +4315,14 @@ export default function App() {
 
       {profileEdit && (
         <div
-          className="fixed inset-x-0 top-0 z-50 flex h-[var(--vvh)] items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingProfile && setProfileEdit(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-title"
-            className="glass-modal box-border max-h-[calc(var(--vvh)-1.5rem)] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4496,8 +4492,8 @@ export default function App() {
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
-      <div className={`relative z-40 shrink-0 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${isKeyboardOpen ? 'hidden' : ''}`}>
-        <nav className="app-bottom-nav mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/70 px-4 py-2 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
+      <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${isKeyboardOpen ? 'hidden' : ''}`}>
+        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/70 px-4 py-2 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
           <button 
             onClick={() => setActiveTab('today')}
             className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
