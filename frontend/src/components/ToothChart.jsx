@@ -302,7 +302,7 @@ export default function ToothChart({
             }}
             placeholder={t('toothNotePlaceholder')}
             disabled={savingToothNumber === selectedTooth}
-            className="box-border mt-2 w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="box-border mt-2 w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
 
           <div className="mt-2.5 flex gap-2">

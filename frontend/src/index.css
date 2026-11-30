@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --vvh: 100dvh;
+  --vv-top: 0px;
+}
+
 :root.dark {
   color-scheme: dark;
 }
@@ -10,6 +15,7 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  touch-action: manipulation;
 }
 
 html {
@@ -66,14 +72,8 @@ html {
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
-  }
-
-  @media (max-width: 639px) {
-    input,
-    select,
-    textarea {
-      font-size: 16px;
-    }
+    font-size: 16px;
+    line-height: 1.4;
   }
 }
 
@@ -256,28 +256,6 @@ html {
   .dark .hover\:bg-slate-100:hover,
   .dark .hover\:bg-slate-200:hover {
     background-color: rgb(255 255 255 / 10%);
-  }
-}
-
-@media (max-height: 700px) {
-  .appointment-form {
-    padding: 0.75rem;
-  }
-
-  .appointment-form > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0.5rem;
-  }
-
-  .appointment-form > header {
-    margin-bottom: 0.5rem;
-  }
-
-  .appointment-form textarea {
-    height: 3.25rem;
-  }
-
-  .appointment-form button[type='submit'] {
-    margin-top: 0.75rem;
   }
 }
 
