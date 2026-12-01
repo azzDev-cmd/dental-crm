@@ -12,7 +12,7 @@ function applyGenieCssVars(dialogEl, dialogRect, originRect) {
   let dx = 0;
   let dy = 100;
   let scaleX = 0.28;
-  let scaleY = 0.12;
+  let scaleY = 0.14;
 
   if (originRect) {
     const cx = originRect.left + originRect.width / 2;
@@ -22,33 +22,15 @@ function applyGenieCssVars(dialogEl, dialogRect, originRect) {
 
     dx = Math.round((cx - dialogCx) * 100) / 100;
     dy = Math.round((cy - dialogCy) * 100) / 100;
-    // Compensate for the 64% centered polygon width (18%..82%) at the collapsed endpoint
-    scaleX = clamp((originRect.width / dialogRect.width) / 0.64, 0.14, 0.85);
-    scaleY = clamp(originRect.height / dialogRect.height, 0.06, 0.55);
+    // Compensate for the centered rounded pill inset (76% width, 92% height)
+    scaleX = clamp((originRect.width / dialogRect.width) / 0.76, 0.14, 0.85);
+    scaleY = clamp((originRect.height / dialogRect.height) / 0.92, 0.08, 0.58);
   }
-
-  const isTriggerAbove = dy < -16;
-  const horizontalBias = clamp(50 + (dx / dialogRect.width) * 20, 36, 64);
-  const funnelHalf = 26;
-  const pinchLeft = clamp(horizontalBias - funnelHalf, 12, 54).toFixed(1);
-  const pinchRight = clamp(horizontalBias + funnelHalf, 46, 88).toFixed(1);
 
   dialogEl.style.setProperty('--genie-x', `${dx}px`);
   dialogEl.style.setProperty('--genie-y', `${dy}px`);
   dialogEl.style.setProperty('--genie-scale-x', scaleX.toFixed(3));
   dialogEl.style.setProperty('--genie-scale-y', scaleY.toFixed(3));
-
-  if (isTriggerAbove) {
-    dialogEl.style.setProperty('--genie-pinch-tl', `${pinchLeft}%`);
-    dialogEl.style.setProperty('--genie-pinch-tr', `${pinchRight}%`);
-    dialogEl.style.setProperty('--genie-pinch-bl', '2%');
-    dialogEl.style.setProperty('--genie-pinch-br', '98%');
-  } else {
-    dialogEl.style.setProperty('--genie-pinch-tl', '2%');
-    dialogEl.style.setProperty('--genie-pinch-tr', '98%');
-    dialogEl.style.setProperty('--genie-pinch-bl', `${pinchLeft}%`);
-    dialogEl.style.setProperty('--genie-pinch-br', `${pinchRight}%`);
-  }
 }
 
 /**
@@ -153,12 +135,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
-      if (event.animationName !== 'genieOpenTransform' && event.animationName !== 'modalBackdropFadeIn') return;
+      if (event.animationName !== 'geniePillOpen' && event.animationName !== 'modalBackdropFadeIn') return;
       clearOpeningClasses();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(clearOpeningClasses, 390);
+    const fallbackTimer = window.setTimeout(clearOpeningClasses, 410);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
@@ -166,7 +148,7 @@ export default function GenieModal({
     };
   }, [isOpen, isClosing, originRect]);
 
-  // Genie Close: recompute --genie-* vars from resting position and run CSS genieClose
+  // Genie Close: recompute --genie-* vars from resting position and run CSS geniePillClose
   useLayoutEffect(() => {
     if (!isOpen || !isClosing) return undefined;
 
@@ -199,12 +181,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
-      if (event.animationName !== 'genieCloseTransform' && event.animationName !== 'modalBackdropFadeOut') return;
+      if (event.animationName !== 'geniePillClose' && event.animationName !== 'modalBackdropFadeOut') return;
       finishClose();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(finishClose, 340);
+    const fallbackTimer = window.setTimeout(finishClose, 370);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
