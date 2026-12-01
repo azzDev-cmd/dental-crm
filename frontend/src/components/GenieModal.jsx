@@ -2,41 +2,88 @@ import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 
 const modalStack = [];
 
-function computeGenieTransform(dialogRect, originRect) {
-  if (!originRect || !dialogRect || dialogRect.width === 0 || dialogRect.height === 0) {
-    return {
-      dx: 0,
-      dy: 110,
-      sx: 0.72,
-      sy: 0.18,
-      skewDeg: -3,
-    };
-  }
-
-  const originCenterX = originRect.left + originRect.width / 2;
-  const originCenterY = originRect.top + originRect.height / 2;
-  const dialogCenterX = dialogRect.left + dialogRect.width / 2;
-  const dialogCenterY = dialogRect.top + dialogRect.height / 2;
-
-  const dx = Math.round((originCenterX - dialogCenterX) * 100) / 100;
-  const dy = Math.round((originCenterY - dialogCenterY) * 100) / 100;
-  const sx = Math.min(0.65, Math.max(0.08, originRect.width / dialogRect.width));
-  const sy = Math.min(0.45, Math.max(0.06, originRect.height / dialogRect.height));
-  const skewDeg = dx > 24 ? -3 : dx < -24 ? 3 : -2;
-
-  return { dx, dy, sx, sy, skewDeg };
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
-function prefersReducedMotion() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
+function applyGenieCssVars(dialogEl, dialogRect, originRect) {
+  if (!dialogEl || !dialogRect || dialogRect.width === 0 || dialogRect.height === 0) return;
+
+  let dx = 0;
+  let dy = 110;
+  let scaleX = 0.25;
+
+  if (originRect) {
+    const cx = originRect.left + originRect.width / 2;
+    const cy = originRect.top + originRect.height / 2;
+    const dialogCx = dialogRect.left + dialogRect.width / 2;
+    const dialogCy = dialogRect.top + dialogRect.height / 2;
+
+    dx = Math.round((cx - dialogCx) * 100) / 100;
+    dy = Math.round((cy - dialogCy) * 100) / 100;
+    scaleX = clamp(originRect.width / dialogRect.width, 0.14, 0.58);
   }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const isTriggerAbove = dy < -16;
+  const horizontalBias = clamp(50 + (dx / dialogRect.width) * 26, 32, 68);
+  const narrowHalf = clamp((scaleX * 100) * 0.72, 14, 28);
+  const narrowLeft = clamp(horizontalBias - narrowHalf, 8, 66).toFixed(1);
+  const narrowRight = clamp(horizontalBias + narrowHalf, 34, 92).toFixed(1);
+
+  const midHalf = 34;
+  const midLeft = clamp(horizontalBias - midHalf, 8, 55).toFixed(1);
+  const midRight = clamp(horizontalBias + midHalf, 45, 92).toFixed(1);
+
+  const skewSign = dx > 20 ? -1 : dx < -20 ? 1 : -1;
+  const skewEnd = `${(isTriggerAbove ? -skewSign : skewSign) * 4}deg`;
+  const skewMid = `${(isTriggerAbove ? -skewSign : skewSign) * 2}deg`;
+  const tilt = isTriggerAbove ? '10deg' : '-10deg';
+
+  dialogEl.style.setProperty('--genie-x', `${dx}px`);
+  dialogEl.style.setProperty('--genie-y', `${dy}px`);
+  dialogEl.style.setProperty('--genie-scale-x', scaleX.toFixed(3));
+  dialogEl.style.setProperty('--genie-skew-end', skewEnd);
+  dialogEl.style.setProperty('--genie-skew-mid', skewMid);
+  dialogEl.style.setProperty('--genie-tilt', tilt);
+
+  if (isTriggerAbove) {
+    // Trigger is above the dialog: top edge funnels first into the trigger
+    dialogEl.style.setProperty('--genie-pinch-tl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-pinch-tr', `${narrowRight}%`);
+    dialogEl.style.setProperty('--genie-pinch-bl', '2%');
+    dialogEl.style.setProperty('--genie-pinch-br', '98%');
+
+    dialogEl.style.setProperty('--genie-neck-tl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-neck-tr', `${narrowRight}%`);
+    dialogEl.style.setProperty('--genie-neck-bl', `${midLeft}%`);
+    dialogEl.style.setProperty('--genie-neck-br', `${midRight}%`);
+
+    dialogEl.style.setProperty('--genie-start-tl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-start-tr', `${narrowRight}%`);
+    dialogEl.style.setProperty('--genie-start-bl', `${clamp(horizontalBias - narrowHalf * 0.9, 10, 68).toFixed(1)}%`);
+    dialogEl.style.setProperty('--genie-start-br', `${clamp(horizontalBias + narrowHalf * 0.9, 32, 90).toFixed(1)}%`);
+  } else {
+    // Trigger is below or aligned with the dialog: bottom edge funnels first toward the trigger
+    dialogEl.style.setProperty('--genie-pinch-tl', '2%');
+    dialogEl.style.setProperty('--genie-pinch-tr', '98%');
+    dialogEl.style.setProperty('--genie-pinch-bl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-pinch-br', `${narrowRight}%`);
+
+    dialogEl.style.setProperty('--genie-neck-tl', `${midLeft}%`);
+    dialogEl.style.setProperty('--genie-neck-tr', `${midRight}%`);
+    dialogEl.style.setProperty('--genie-neck-bl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-neck-br', `${narrowRight}%`);
+
+    dialogEl.style.setProperty('--genie-start-tl', `${clamp(horizontalBias - narrowHalf * 0.9, 10, 68).toFixed(1)}%`);
+    dialogEl.style.setProperty('--genie-start-tr', `${clamp(horizontalBias + narrowHalf * 0.9, 32, 90).toFixed(1)}%`);
+    dialogEl.style.setProperty('--genie-start-bl', `${narrowLeft}%`);
+    dialogEl.style.setProperty('--genie-start-br', `${narrowRight}%`);
+  }
 }
 
 /**
- * Reusable Liquid Glass dialog wrapper with FLIP Genie open/close transitions
- * anchored to the clicked trigger button's DOMRect.
+ * Reusable Liquid Glass dialog wrapper with CSS-keyframe macOS Genie
+ * open and close funnel animations anchored to the clicked trigger's DOMRect.
  */
 export default function GenieModal({
   isOpen,
@@ -93,7 +140,7 @@ export default function GenieModal({
     };
   }, [isOpen, isClosing, canClose, instanceId]);
 
-  // Open FLIP transition from trigger rect to modal resting position
+  // Genie Open: measure modal resting rect, populate --genie-* vars, run CSS genieOpen
   useLayoutEffect(() => {
     if (!isOpen) {
       hasOpenedRef.current = false;
@@ -112,89 +159,43 @@ export default function GenieModal({
     const dialogEl = dialogRef.current;
     if (!dialogEl) return undefined;
 
-    const reducedMotion = prefersReducedMotion();
-    let rafId = 0;
-    let cleanupTimer = 0;
-
+    dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
     if (backdropEl) {
-      backdropEl.style.transition = 'none';
-      backdropEl.style.opacity = '0';
-    }
-
-    if (reducedMotion) {
-      dialogEl.style.transition = 'none';
-      dialogEl.style.opacity = '0';
-      dialogEl.style.transform = 'none';
-      dialogEl.style.filter = 'none';
-      void dialogEl.offsetWidth;
-
-      rafId = window.requestAnimationFrame(() => {
-        if (backdropEl) {
-          backdropEl.style.transition = 'opacity 120ms ease-out';
-          backdropEl.style.opacity = '1';
-        }
-        dialogEl.style.transition = 'opacity 120ms ease-out';
-        dialogEl.style.opacity = '1';
-      });
-
-      cleanupTimer = window.setTimeout(() => {
-        if (backdropEl) {
-          backdropEl.style.transition = '';
-          backdropEl.style.opacity = '';
-        }
-        dialogEl.style.transition = '';
-        dialogEl.style.opacity = '';
-      }, 140);
-
-      return () => {
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(cleanupTimer);
-      };
+      backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
     }
 
     const dialogRect = dialogEl.getBoundingClientRect();
-    const { dx, dy, sx, sy, skewDeg } = computeGenieTransform(dialogRect, originRect);
+    applyGenieCssVars(dialogEl, dialogRect, originRect);
 
-    dialogEl.style.willChange = 'transform, opacity, filter';
-    dialogEl.style.transition = 'none';
-    dialogEl.style.transformOrigin = 'center center';
-    dialogEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy}) skewX(${skewDeg}deg)`;
-    dialogEl.style.opacity = '0';
-    dialogEl.style.filter = 'blur(4px)';
+    // Force style calculation before adding animation classes so frame 0 reads --genie-*
     void dialogEl.offsetWidth;
+    dialogEl.classList.add('genie-modal-opening');
+    if (backdropEl) {
+      backdropEl.classList.add('genie-backdrop-opening');
+    }
 
-    rafId = window.requestAnimationFrame(() => {
+    const clearOpeningClasses = () => {
+      dialogEl.classList.remove('genie-modal-opening');
       if (backdropEl) {
-        backdropEl.style.transition = 'opacity 250ms ease-out';
-        backdropEl.style.opacity = '1';
+        backdropEl.classList.remove('genie-backdrop-opening');
       }
-      dialogEl.style.transition =
-        'transform 350ms cubic-bezier(0.22, 1, 0.36, 1), opacity 230ms ease-out, filter 280ms ease-out';
-      dialogEl.style.transform = 'translate3d(0px, 0px, 0px) scale(1, 1) skewX(0deg)';
-      dialogEl.style.opacity = '1';
-      dialogEl.style.filter = 'blur(0px)';
-    });
+    };
 
-    cleanupTimer = window.setTimeout(() => {
-      if (backdropEl) {
-        backdropEl.style.transition = '';
-        backdropEl.style.opacity = '';
-      }
-      dialogEl.style.willChange = '';
-      dialogEl.style.transition = '';
-      dialogEl.style.transformOrigin = '';
-      dialogEl.style.transform = '';
-      dialogEl.style.filter = '';
-      dialogEl.style.opacity = '';
-    }, 370);
+    const handleAnimEnd = (event) => {
+      if (event.target !== dialogEl) return;
+      clearOpeningClasses();
+    };
+
+    dialogEl.addEventListener('animationend', handleAnimEnd);
+    const fallbackTimer = window.setTimeout(clearOpeningClasses, 430);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(cleanupTimer);
+      dialogEl.removeEventListener('animationend', handleAnimEnd);
+      window.clearTimeout(fallbackTimer);
     };
   }, [isOpen, isClosing, originRect]);
 
-  // Reverse FLIP closing transition back toward the original trigger rect
+  // Genie Close: recompute --genie-* vars from resting position and run CSS genieClose
   useLayoutEffect(() => {
     if (!isOpen || !isClosing) return undefined;
 
@@ -211,53 +212,31 @@ export default function GenieModal({
       onCloseCompleteRef.current?.();
     };
 
-    const reducedMotion = prefersReducedMotion();
-    let rafId = 0;
-    let finishTimer = 0;
-
-    if (reducedMotion) {
-      if (backdropEl) {
-        backdropEl.style.transition = 'opacity 120ms ease-in';
-        backdropEl.style.opacity = '0';
-      }
-      dialogEl.style.transition = 'opacity 120ms ease-in';
-      dialogEl.style.opacity = '0';
-      finishTimer = window.setTimeout(finishClose, 130);
-      return () => window.clearTimeout(finishTimer);
+    dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+    if (backdropEl) {
+      backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
     }
 
     const dialogRect = dialogEl.getBoundingClientRect();
-    const { dx, dy, sx, sy, skewDeg } = computeGenieTransform(dialogRect, originRect);
+    applyGenieCssVars(dialogEl, dialogRect, originRect);
 
-    dialogEl.style.willChange = 'transform, opacity, filter';
-    dialogEl.style.transition = 'none';
-    dialogEl.style.transformOrigin = 'center center';
-    dialogEl.style.transform = 'translate3d(0px, 0px, 0px) scale(1, 1) skewX(0deg)';
-    dialogEl.style.opacity = '1';
-    dialogEl.style.filter = 'blur(0px)';
-    if (backdropEl) {
-      backdropEl.style.transition = 'none';
-      backdropEl.style.opacity = '1';
-    }
     void dialogEl.offsetWidth;
+    dialogEl.classList.add('genie-modal-closing');
+    if (backdropEl) {
+      backdropEl.classList.add('genie-backdrop-closing');
+    }
 
-    rafId = window.requestAnimationFrame(() => {
-      if (backdropEl) {
-        backdropEl.style.transition = 'opacity 240ms ease-in';
-        backdropEl.style.opacity = '0';
-      }
-      dialogEl.style.transition =
-        'transform 260ms cubic-bezier(0.4, 0, 0.2, 1), opacity 210ms ease-in, filter 220ms ease-in';
-      dialogEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy}) skewX(${skewDeg}deg)`;
-      dialogEl.style.opacity = '0';
-      dialogEl.style.filter = 'blur(3px)';
-    });
+    const handleAnimEnd = (event) => {
+      if (event.target !== dialogEl) return;
+      finishClose();
+    };
 
-    finishTimer = window.setTimeout(finishClose, 265);
+    dialogEl.addEventListener('animationend', handleAnimEnd);
+    const fallbackTimer = window.setTimeout(finishClose, 360);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(finishTimer);
+      dialogEl.removeEventListener('animationend', handleAnimEnd);
+      window.clearTimeout(fallbackTimer);
     };
   }, [isOpen, isClosing, originRect]);
 
