@@ -112,6 +112,8 @@ export default function GenieModal({
     if (!dialogEl) return undefined;
 
     dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+    dialogEl.style.filter = '';
+    dialogEl.style.clipPath = '';
     if (backdropEl) {
       backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
     }
@@ -173,9 +175,14 @@ export default function GenieModal({
     };
 
     dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+    dialogEl.style.filter = '';
+    dialogEl.style.clipPath = '';
     if (backdropEl) {
       backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
     }
+
+    const dialogRect = dialogEl.getBoundingClientRect();
+    applyGenieCssVars(dialogEl, dialogRect, originRect);
 
     void dialogEl.offsetWidth;
     dialogEl.classList.add('genie-modal-closing');
@@ -185,12 +192,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
-      if (event.animationName !== 'genieCloseCollapse' && event.animationName !== 'modalBackdropFadeOut') return;
+      if (event.animationName !== 'geniePillClose' && event.animationName !== 'modalBackdropFadeOut') return;
       finishClose();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(finishClose, 360);
+    const fallbackTimer = window.setTimeout(finishClose, 370);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
