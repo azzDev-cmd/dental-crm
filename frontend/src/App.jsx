@@ -19,6 +19,8 @@ import {
   saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
+import GenieModal from './components/GenieModal';
+import { getTriggerRect } from './utils/genieOrigin';
 import PatientPortal from './components/PatientPortal';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -454,10 +456,10 @@ function AppointmentActionsMenu({
                   tabIndex={isOpen ? 0 : -1}
                   disabled={action.disabled}
                   title={action.title}
-                  onClick={() => {
+                  onClick={(event) => {
                     if (action.disabled) return;
+                    action.onClick(event);
                     onClose();
-                    action.onClick();
                   }}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
                 >
@@ -631,6 +633,38 @@ export default function App() {
   const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
+  const [modalAnim, setModalAnim] = useState({
+    patientDetails: { originRect: null, closing: false },
+    appointmentEdit: { originRect: null, closing: false },
+    payment: { originRect: null, closing: false },
+    newPatient: { originRect: null, closing: false },
+    profileEdit: { originRect: null, closing: false },
+  });
+
+  const markModalOpening = useCallback((key, triggerSource = null) => {
+    const capturedRect = getTriggerRect(triggerSource);
+    setModalAnim((prev) => ({
+      ...prev,
+      [key]: {
+        originRect: capturedRect,
+        closing: false,
+      },
+    }));
+  }, []);
+
+  const startModalClosing = useCallback((key) => {
+    setModalAnim((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], closing: true },
+    }));
+  }, []);
+
+  const clearModalAnim = useCallback((key) => {
+    setModalAnim((prev) => ({
+      ...prev,
+      [key]: { originRect: null, closing: false },
+    }));
+  }, []);
 
   // Yangi qabul formasi holati
   const [newAppt, setNewAppt] = useState({
@@ -1035,7 +1069,8 @@ export default function App() {
     }
   }, [portalRole, activeTab, patientsLoadError, fetchPatients]);
 
-  const openProfileEdit = () => {
+  const openProfileEdit = (triggerSource = null) => {
+    markModalOpening('profileEdit', triggerSource);
     setProfileEditError('');
     setProfileEdit({
       doctor_name: doctorProfile.name,
@@ -1047,6 +1082,17 @@ export default function App() {
         : '',
       avatar_data: doctorProfile.avatar || '',
     });
+  };
+
+  const finalizeCloseProfileEdit = () => {
+    setProfileEdit(null);
+    setProfileEditError('');
+    clearModalAnim('profileEdit');
+  };
+
+  const closeProfileEdit = () => {
+    if (isSavingProfile) return;
+    startModalClosing('profileEdit');
   };
 
   const handleProfileAvatarUpload = async (event) => {
@@ -1113,7 +1159,7 @@ export default function App() {
         const saved = response?.data || verified?.profile || payload;
         setSharedProfile(saved);
         saveCachedProfile(saved);
-        setProfileEdit(null);
+        startModalClosing('profileEdit');
         showProfileSavedNotice();
       },
       onError: (err) => {
@@ -1284,7 +1330,8 @@ export default function App() {
     });
   };
 
-  const openAppointmentEdit = (appointment) => {
+  const openAppointmentEdit = (appointment, triggerSource = null) => {
+    markModalOpening('appointmentEdit', triggerSource);
     const treatment = appointment.treatments?.find((item) => !item.is_paid)
       || appointment.treatments?.[0]
       || null;
@@ -1299,6 +1346,17 @@ export default function App() {
       customService: Boolean(treatment && !clinicServices.includes(treatment.procedure_name)),
       hasTreatment: Boolean(treatment)
     });
+  };
+
+  const finalizeCloseAppointmentEdit = () => {
+    setAppointmentEdit(null);
+    setAppointmentEditError('');
+    clearModalAnim('appointmentEdit');
+  };
+
+  const closeAppointmentEdit = () => {
+    if (isSavingAppointment) return;
+    startModalClosing('appointmentEdit');
   };
 
   const handleSaveAppointmentEdit = async (event) => {
@@ -1357,7 +1415,7 @@ export default function App() {
               : current
           );
         }
-        setAppointmentEdit(null);
+        startModalClosing('appointmentEdit');
       },
       onError: (error) => {
         console.error("Qabulni tahrirlashda xatolik:", error);
@@ -1516,7 +1574,7 @@ export default function App() {
         medical_notes: newPatient.medical_notes.trim()
       });
 
-      setIsPatientModalOpen(false);
+      startModalClosing('newPatient');
       setIsBirthDateValid(true);
       setNewPatient({
         first_name: '',
@@ -1546,10 +1604,21 @@ export default function App() {
     }
   };
 
-  const closePatientModal = () => {
-    if (isCreatingPatient) return;
+  const openPatientModal = (triggerSource = null) => {
+    markModalOpening('newPatient', triggerSource);
+    setCreatePatientError('');
+    setIsPatientModalOpen(true);
+  };
+
+  const finalizeClosePatientModal = () => {
     setIsPatientModalOpen(false);
     setCreatePatientError('');
+    clearModalAnim('newPatient');
+  };
+
+  const closePatientModal = () => {
+    if (isCreatingPatient) return;
+    startModalClosing('newPatient');
   };
 
   const syncPatientAcrossState = useCallback((patientData) => {
@@ -1609,7 +1678,10 @@ export default function App() {
     });
   }, []);
 
-  const openPatientDetails = async (patient) => {
+  const openPatientDetails = async (patient, triggerSource = null) => {
+    if (triggerSource || !selectedPatient) {
+      markModalOpening('patientDetails', triggerSource);
+    }
     const requestId = ++patientDetailsRequestId.current;
     patientDetailsAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -2131,7 +2203,7 @@ export default function App() {
 
         setPaymentStatusNotice('');
         setPaymentError('');
-        setPaymentTarget(null);
+        startModalClosing('payment');
         setPaymentAmount('');
         setPaymentMethod('CASH');
         if (targetType === 'deposit') {
@@ -2152,7 +2224,17 @@ export default function App() {
     });
   };
 
-  const openAppointmentPayment = async (appointment) => {
+  const openPaymentModal = (target, triggerSource = null, initialAmount = '') => {
+    markModalOpening('payment', triggerSource);
+    setPaymentAmount(initialAmount);
+    setPaymentMethod('CASH');
+    setPaymentError('');
+    setPaymentStatusNotice('');
+    setPaymentTarget(target);
+  };
+
+  const openAppointmentPayment = async (appointment, triggerSource = null) => {
+    markModalOpening('payment', triggerSource);
     const patientSummary = appointment.patient || {};
     const listMatch = patients.find((item) => item.id === patientSummary.id) || {};
     const cachedDetail = getCachedPatientDetail(patientSummary.id) || {};
@@ -2193,6 +2275,7 @@ export default function App() {
       console.error("To'lov uchun bemor ma'lumotlarini yuklashda xatolik:", err);
       if (!initialPatient.id) {
         setPaymentTarget(null);
+        clearModalAnim('payment');
         setPatientDetailsError(t('patientLoadFailed'));
       }
     } finally {
@@ -2200,17 +2283,21 @@ export default function App() {
     }
   };
 
-  const closePaymentModal = () => {
-    if (isSavingPayment) return;
+  const finalizeClosePaymentModal = () => {
     setPaymentTarget(null);
     setPaymentAmount('');
     setPaymentMethod('CASH');
     setPaymentStatusNotice('');
     setPaymentError('');
+    clearModalAnim('payment');
   };
 
-  const closePatientDetails = () => {
-    if (serviceActionId !== null || isSavingPayment || savingToothNumber !== null) return;
+  const closePaymentModal = () => {
+    if (isSavingPayment) return;
+    startModalClosing('payment');
+  };
+
+  const finalizeClosePatientDetails = () => {
     window.clearTimeout(paymentSuccessTimerRef.current);
     patientDetailsRequestId.current += 1;
     patientDetailsAbortRef.current?.abort();
@@ -2231,6 +2318,13 @@ export default function App() {
     setTelegramLinkData(null);
     setTelegramLinkError('');
     setPaymentTarget(null);
+    clearModalAnim('patientDetails');
+    clearModalAnim('payment');
+  };
+
+  const closePatientDetails = () => {
+    if (serviceActionId !== null || isSavingPayment || savingToothNumber !== null) return;
+    startModalClosing('patientDetails');
   };
 
   const handleUpdatePatientTooth = async ({ tooth_number, status, note = '' }) => {
@@ -2400,7 +2494,7 @@ export default function App() {
           Icon: Wallet,
           tone: 'emerald',
           disabled: isSavingPayment,
-          onClick: () => openAppointmentPayment(item),
+          onClick: (event) => openAppointmentPayment(item, event),
         });
       }
       cardActions.push({
@@ -2409,7 +2503,7 @@ export default function App() {
         Icon: Pencil,
         tone: 'sky',
         disabled: appointmentActionId !== null,
-        onClick: () => openAppointmentEdit(item),
+        onClick: (event) => openAppointmentEdit(item, event),
       });
       if (!(item.reminder_sent_at || item.is_reminded)) {
         const telegramLinked = Boolean(item.patient?.telegram_linked);
@@ -2609,7 +2703,7 @@ export default function App() {
             )}
             <button
               type="button"
-              onClick={() => openAppointmentEdit(appointment)}
+              onClick={(event) => openAppointmentEdit(appointment, event)}
               disabled={appointmentActionId !== null}
               className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
             >
@@ -2837,10 +2931,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setCreatePatientError('');
-                setIsPatientModalOpen(true);
-              }}
+              onClick={(event) => openPatientModal(event)}
               className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
             >
               <PlusCircle className="h-4 w-4" />
@@ -3033,7 +3124,7 @@ export default function App() {
                 <button
                   type="button"
                   key={p.id}
-                  onClick={() => openPatientDetails(p)}
+                  onClick={(event) => openPatientDetails(p, event)}
                   className="glass-card flex w-full items-center justify-between rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
                 >
                   <div>
@@ -3374,17 +3465,18 @@ export default function App() {
       </main>
 
       {selectedPatient && (
-        <div
-          className="modal-backdrop-fade fixed inset-0 z-50 flex items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
-          onClick={closePatientDetails}
+        <GenieModal
+          isOpen={Boolean(selectedPatient)}
+          isClosing={modalAnim.patientDetails.closing}
+          originRect={modalAnim.patientDetails.originRect}
+          canClose={serviceActionId === null && !isSavingPayment && savingToothNumber === null && !paymentTarget && !appointmentEdit}
+          onRequestClose={closePatientDetails}
+          onCloseComplete={finalizeClosePatientDetails}
+          zIndexClass="z-50"
+          backdropClassName="items-end p-0 sm:items-center sm:p-4"
+          dialogClassName="max-h-[92dvh] max-w-xl rounded-t-3xl p-4 pb-6 sm:max-h-[90dvh] sm:rounded-3xl sm:p-5"
+          ariaLabelledBy="patient-details-title"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="patient-details-title"
-            className="glass-modal mac-genie-open box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
-            onClick={(e) => e.stopPropagation()}
-          >
             <header className="mb-4 flex items-start justify-between">
               <div>
                 <h2 id="patient-details-title" className="text-lg font-bold text-slate-900 dark:text-white">
@@ -3547,14 +3639,11 @@ export default function App() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(event) => {
                           const debtAmount = Number(patientDetails.balance_due || 0) < 0
                             ? String(Math.abs(Number(patientDetails.balance_due || 0)))
                             : '';
-                          setPaymentAmount(debtAmount);
-                          setPaymentMethod('CASH');
-                          setPaymentError('');
-                          setPaymentTarget({ type: 'deposit' });
+                          openPaymentModal({ type: 'deposit' }, event, debtAmount);
                         }}
                         className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-sm transition sm:w-auto ${
                           Number(patientDetails.balance_due || 0) < 0
@@ -3727,10 +3816,8 @@ export default function App() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setPaymentError('');
-                                  setPaymentMethod('CASH');
-                                  setPaymentTarget({ type: 'treatment', treatment });
+                                onClick={(event) => {
+                                  openPaymentModal({ type: 'treatment', treatment }, event);
                                 }}
                                 disabled={isSavingPayment || serviceActionId !== null}
                                 className="flex items-center justify-center gap-1 rounded-xl bg-sky-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-60"
@@ -3842,22 +3929,22 @@ export default function App() {
                 </section>
               </div>
             ) : null}
-          </section>
-        </div>
+        </GenieModal>
       )}
 
       {appointmentEdit && (
-        <div
-          className="modal-backdrop-fade fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
-          onClick={() => !isSavingAppointment && setAppointmentEdit(null)}
+        <GenieModal
+          isOpen={Boolean(appointmentEdit)}
+          isClosing={modalAnim.appointmentEdit.closing}
+          originRect={modalAnim.appointmentEdit.originRect}
+          canClose={!isSavingAppointment}
+          onRequestClose={closeAppointmentEdit}
+          onCloseComplete={finalizeCloseAppointmentEdit}
+          zIndexClass="z-60"
+          backdropClassName="items-center p-4"
+          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          ariaLabelledBy="edit-appointment-title"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-appointment-title"
-            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
-            onClick={(event) => event.stopPropagation()}
-          >
             <header className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 id="edit-appointment-title" className="font-bold text-slate-900 dark:text-white">
@@ -3869,7 +3956,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setAppointmentEdit(null)}
+                onClick={closeAppointmentEdit}
                 disabled={isSavingAppointment}
                 aria-label={t('closeModal')}
                 className="rounded-xl p-2 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -4034,22 +4121,22 @@ export default function App() {
                 {isSavingAppointment ? t('saving') : t('save')}
               </button>
             </form>
-          </section>
-        </div>
+        </GenieModal>
       )}
 
       {paymentTarget && patientDetails && (
-        <div
-          className="modal-backdrop-fade fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
-          onClick={closePaymentModal}
+        <GenieModal
+          isOpen={Boolean(paymentTarget && patientDetails)}
+          isClosing={modalAnim.payment.closing}
+          originRect={modalAnim.payment.originRect}
+          canClose={!isSavingPayment}
+          onRequestClose={closePaymentModal}
+          onCloseComplete={finalizeClosePaymentModal}
+          zIndexClass="z-60"
+          backdropClassName="items-center p-4"
+          dialogClassName="max-h-[90dvh] max-w-sm rounded-3xl p-5"
+          ariaLabelledBy="payment-modal-title"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="payment-modal-title"
-            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
-            onClick={(e) => e.stopPropagation()}
-          >
             <header className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 id="payment-modal-title" className="font-bold text-slate-900 dark:text-white">
@@ -4257,22 +4344,22 @@ export default function App() {
                 )}
               </div>
             </form>
-          </section>
-        </div>
+        </GenieModal>
       )}
 
       {isPatientModalOpen && (
-        <div
-          className="modal-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
-          onClick={closePatientModal}
+        <GenieModal
+          isOpen={isPatientModalOpen}
+          isClosing={modalAnim.newPatient.closing}
+          originRect={modalAnim.newPatient.originRect}
+          canClose={!isCreatingPatient}
+          onRequestClose={closePatientModal}
+          onCloseComplete={finalizeClosePatientModal}
+          zIndexClass="z-50"
+          backdropClassName="items-center p-4"
+          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          ariaLabelledBy="new-patient-title"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-patient-title"
-            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
-            onClick={(e) => e.stopPropagation()}
-          >
             <div className="mb-4 flex items-start justify-between">
               <div>
                 <h2 id="new-patient-title" className="text-lg font-bold text-slate-900 dark:text-white">
@@ -4407,22 +4494,22 @@ export default function App() {
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </GenieModal>
       )}
 
       {profileEdit && (
-        <div
-          className="modal-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
-          onClick={() => !isSavingProfile && setProfileEdit(null)}
+        <GenieModal
+          isOpen={Boolean(profileEdit)}
+          isClosing={modalAnim.profileEdit.closing}
+          originRect={modalAnim.profileEdit.originRect}
+          canClose={!isSavingProfile}
+          onRequestClose={closeProfileEdit}
+          onCloseComplete={finalizeCloseProfileEdit}
+          zIndexClass="z-50"
+          backdropClassName="items-center p-4"
+          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          ariaLabelledBy="edit-profile-title"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-profile-title"
-            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
-            onClick={(event) => event.stopPropagation()}
-          >
             <header className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 id="edit-profile-title" className="text-lg font-bold text-slate-900 dark:text-white">
@@ -4432,7 +4519,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setProfileEdit(null)}
+                onClick={closeProfileEdit}
                 disabled={isSavingProfile}
                 aria-label={t('closeModal')}
                 className="rounded-xl p-1.5 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -4569,7 +4656,7 @@ export default function App() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setProfileEdit(null)}
+                  onClick={closeProfileEdit}
                   disabled={isSavingProfile}
                   className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
                 >
@@ -4585,8 +4672,7 @@ export default function App() {
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </GenieModal>
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
