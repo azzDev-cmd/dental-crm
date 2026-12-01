@@ -327,73 +327,25 @@ body {
     opacity 200ms ease-out;
 }
 
-@keyframes macGenieOpen {
+@keyframes modalSurfaceIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 120px, 0) scale3d(0.7, 0.16, 1) skewX(-3deg);
-    filter: blur(4px);
-  }
-  55% {
-    opacity: 0.9;
-    transform: translate3d(0, 18px, 0) scale3d(0.96, 0.78, 1) skewX(-1deg);
-    filter: blur(1px);
+    transform: translate3d(0, 8px, 0) scale(0.95);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) skewX(0deg);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-@keyframes geniePillOpen {
-  0% {
-    transform: translate3d(var(--genie-x, 0px), var(--genie-y, 110px), 0)
-      scale3d(var(--genie-scale-x, 0.28), var(--genie-scale-y, 0.14), 1);
-    border-radius: 220px;
-    clip-path: inset(4% 12% 4% 12% round 220px);
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-    border-radius: 24px;
-    clip-path: inset(0% 0% 0% 0% round 24px);
-  }
-}
-
-@keyframes geniePillOpenOpacity {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes geniePillClose {
-  0% {
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-    border-radius: 24px;
-  }
-  100% {
-    transform: translate3d(var(--genie-x, 0px), var(--genie-y, 110px), 0)
-      scale3d(var(--genie-scale-x, 0.28), var(--genie-scale-y, 0.14), 1);
-    border-radius: 220px;
-  }
-}
-
-@keyframes geniePillCloseBlurFade {
+@keyframes modalSurfaceOut {
   0% {
     opacity: 1;
-    filter: blur(0px);
-    animation-timing-function: ease-out;
-  }
-  55% {
-    opacity: 0.82;
-    filter: blur(6px);
-    animation-timing-function: ease-in;
+    transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    filter: blur(12px);
+    transform: translate3d(0, 8px, 0) scale(0.95);
   }
 }
 
@@ -415,36 +367,20 @@ body {
   }
 }
 
-.mac-genie-open {
-  animation: macGenieOpen 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: bottom center;
-  will-change: transform, opacity, border-radius;
+.modal-surface-enter {
+  animation: modalSurfaceIn 200ms ease-out both;
 }
 
-.genie-modal-opening {
-  animation:
-    geniePillOpen 380ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    geniePillOpenOpacity 220ms ease-out both;
-  transform-origin: center center;
-  will-change: transform, opacity, border-radius, clip-path;
+.modal-surface-exit {
+  animation: modalSurfaceOut 200ms ease-out forwards;
 }
 
-.genie-modal-closing {
-  animation:
-    geniePillClose 350ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    geniePillCloseBlurFade 350ms forwards;
-  transform-origin: center center;
-  will-change: transform, opacity, border-radius, filter;
+.modal-backdrop-enter {
+  animation: modalBackdropFadeIn 200ms ease-out both;
 }
 
-.modal-backdrop-fade,
-.genie-backdrop-opening {
-  animation: modalBackdropFadeIn 240ms ease-out both;
-}
-
-.genie-backdrop-closing {
-  animation: modalBackdropFadeOut 350ms ease-out forwards;
-  will-change: opacity;
+.modal-backdrop-exit {
+  animation: modalBackdropFadeOut 200ms ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -453,22 +389,16 @@ body {
     animation: none;
   }
 
-  .mac-genie-open,
-  .genie-modal-opening,
-  .modal-backdrop-fade,
-  .genie-backdrop-opening {
-    animation: modalBackdropFadeIn 120ms ease-out both;
-    clip-path: none;
+  .modal-surface-enter,
+  .modal-backdrop-enter {
+    animation: modalBackdropFadeIn 100ms ease-out both;
     transform: none;
-    filter: none;
   }
 
-  .genie-modal-closing,
-  .genie-backdrop-closing {
-    animation: modalBackdropFadeOut 120ms ease-in forwards;
-    clip-path: none;
+  .modal-surface-exit,
+  .modal-backdrop-exit {
+    animation: modalBackdropFadeOut 100ms ease-out forwards;
     transform: none;
-    filter: none;
   }
 
   .payment-history-collapse,

@@ -19,8 +19,7 @@ import {
   saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
-import GenieModal from './components/GenieModal';
-import { getTriggerRect } from './utils/genieOrigin';
+import Modal from './components/Modal';
 import PatientPortal from './components/PatientPortal';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -633,36 +632,25 @@ export default function App() {
   const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
-  const [modalAnim, setModalAnim] = useState({
-    patientDetails: { originRect: null, closing: false },
-    appointmentEdit: { originRect: null, closing: false },
-    payment: { originRect: null, closing: false },
-    newPatient: { originRect: null, closing: false },
-    profileEdit: { originRect: null, closing: false },
+  const [closingModals, setClosingModals] = useState({
+    patientDetails: false,
+    appointmentEdit: false,
+    payment: false,
+    newPatient: false,
+    profileEdit: false,
   });
 
-  const markModalOpening = useCallback((key, triggerSource = null) => {
-    const capturedRect = getTriggerRect(triggerSource);
-    setModalAnim((prev) => ({
-      ...prev,
-      [key]: {
-        originRect: capturedRect,
-        closing: false,
-      },
-    }));
-  }, []);
-
   const startModalClosing = useCallback((key) => {
-    setModalAnim((prev) => ({
+    setClosingModals((prev) => ({
       ...prev,
-      [key]: { ...prev[key], closing: true },
+      [key]: true,
     }));
   }, []);
 
-  const clearModalAnim = useCallback((key) => {
-    setModalAnim((prev) => ({
+  const clearModalClosing = useCallback((key) => {
+    setClosingModals((prev) => ({
       ...prev,
-      [key]: { originRect: null, closing: false },
+      [key]: false,
     }));
   }, []);
 
@@ -1069,8 +1057,8 @@ export default function App() {
     }
   }, [portalRole, activeTab, patientsLoadError, fetchPatients]);
 
-  const openProfileEdit = (triggerSource = null) => {
-    markModalOpening('profileEdit', triggerSource);
+  const openProfileEdit = () => {
+    clearModalClosing('profileEdit');
     setProfileEditError('');
     setProfileEdit({
       doctor_name: doctorProfile.name,
@@ -1087,7 +1075,7 @@ export default function App() {
   const finalizeCloseProfileEdit = () => {
     setProfileEdit(null);
     setProfileEditError('');
-    clearModalAnim('profileEdit');
+    clearModalClosing('profileEdit');
   };
 
   const closeProfileEdit = () => {
@@ -1330,8 +1318,8 @@ export default function App() {
     });
   };
 
-  const openAppointmentEdit = (appointment, triggerSource = null) => {
-    markModalOpening('appointmentEdit', triggerSource);
+  const openAppointmentEdit = (appointment) => {
+    clearModalClosing('appointmentEdit');
     const treatment = appointment.treatments?.find((item) => !item.is_paid)
       || appointment.treatments?.[0]
       || null;
@@ -1351,7 +1339,7 @@ export default function App() {
   const finalizeCloseAppointmentEdit = () => {
     setAppointmentEdit(null);
     setAppointmentEditError('');
-    clearModalAnim('appointmentEdit');
+    clearModalClosing('appointmentEdit');
   };
 
   const closeAppointmentEdit = () => {
@@ -1604,8 +1592,8 @@ export default function App() {
     }
   };
 
-  const openPatientModal = (triggerSource = null) => {
-    markModalOpening('newPatient', triggerSource);
+  const openPatientModal = () => {
+    clearModalClosing('newPatient');
     setCreatePatientError('');
     setIsPatientModalOpen(true);
   };
@@ -1613,7 +1601,7 @@ export default function App() {
   const finalizeClosePatientModal = () => {
     setIsPatientModalOpen(false);
     setCreatePatientError('');
-    clearModalAnim('newPatient');
+    clearModalClosing('newPatient');
   };
 
   const closePatientModal = () => {
@@ -1678,10 +1666,8 @@ export default function App() {
     });
   }, []);
 
-  const openPatientDetails = async (patient, triggerSource = null) => {
-    if (triggerSource || !selectedPatient) {
-      markModalOpening('patientDetails', triggerSource);
-    }
+  const openPatientDetails = async (patient) => {
+    clearModalClosing('patientDetails');
     const requestId = ++patientDetailsRequestId.current;
     patientDetailsAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -2224,8 +2210,8 @@ export default function App() {
     });
   };
 
-  const openPaymentModal = (target, triggerSource = null, initialAmount = '') => {
-    markModalOpening('payment', triggerSource);
+  const openPaymentModal = (target, initialAmount = '') => {
+    clearModalClosing('payment');
     setPaymentAmount(initialAmount);
     setPaymentMethod('CASH');
     setPaymentError('');
@@ -2233,8 +2219,8 @@ export default function App() {
     setPaymentTarget(target);
   };
 
-  const openAppointmentPayment = async (appointment, triggerSource = null) => {
-    markModalOpening('payment', triggerSource);
+  const openAppointmentPayment = async (appointment) => {
+    clearModalClosing('payment');
     const patientSummary = appointment.patient || {};
     const listMatch = patients.find((item) => item.id === patientSummary.id) || {};
     const cachedDetail = getCachedPatientDetail(patientSummary.id) || {};
@@ -2275,7 +2261,7 @@ export default function App() {
       console.error("To'lov uchun bemor ma'lumotlarini yuklashda xatolik:", err);
       if (!initialPatient.id) {
         setPaymentTarget(null);
-        clearModalAnim('payment');
+        clearModalClosing('payment');
         setPatientDetailsError(t('patientLoadFailed'));
       }
     } finally {
@@ -2289,7 +2275,7 @@ export default function App() {
     setPaymentMethod('CASH');
     setPaymentStatusNotice('');
     setPaymentError('');
-    clearModalAnim('payment');
+    clearModalClosing('payment');
   };
 
   const closePaymentModal = () => {
@@ -2318,8 +2304,8 @@ export default function App() {
     setTelegramLinkData(null);
     setTelegramLinkError('');
     setPaymentTarget(null);
-    clearModalAnim('patientDetails');
-    clearModalAnim('payment');
+    clearModalClosing('patientDetails');
+    clearModalClosing('payment');
   };
 
   const closePatientDetails = () => {
@@ -2494,7 +2480,7 @@ export default function App() {
           Icon: Wallet,
           tone: 'emerald',
           disabled: isSavingPayment,
-          onClick: (event) => openAppointmentPayment(item, event),
+          onClick: () => openAppointmentPayment(item),
         });
       }
       cardActions.push({
@@ -2503,7 +2489,7 @@ export default function App() {
         Icon: Pencil,
         tone: 'sky',
         disabled: appointmentActionId !== null,
-        onClick: (event) => openAppointmentEdit(item, event),
+        onClick: () => openAppointmentEdit(item),
       });
       if (!(item.reminder_sent_at || item.is_reminded)) {
         const telegramLinked = Boolean(item.patient?.telegram_linked);
@@ -2703,7 +2689,7 @@ export default function App() {
             )}
             <button
               type="button"
-              onClick={(event) => openAppointmentEdit(appointment, event)}
+              onClick={() => openAppointmentEdit(appointment)}
               disabled={appointmentActionId !== null}
               className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
             >
@@ -2741,7 +2727,7 @@ export default function App() {
   if (portalRole === 'error') {
     return (
       <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
-        <div className="glass-modal mac-genie-open w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
+        <div className="glass-modal modal-surface-enter w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
@@ -2931,7 +2917,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={(event) => openPatientModal(event)}
+              onClick={openPatientModal}
               className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
             >
               <PlusCircle className="h-4 w-4" />
@@ -3124,7 +3110,7 @@ export default function App() {
                 <button
                   type="button"
                   key={p.id}
-                  onClick={(event) => openPatientDetails(p, event)}
+                  onClick={() => openPatientDetails(p)}
                   className="glass-card flex w-full items-center justify-between rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
                 >
                   <div>
@@ -3465,10 +3451,9 @@ export default function App() {
       </main>
 
       {selectedPatient && (
-        <GenieModal
+        <Modal
           isOpen={Boolean(selectedPatient)}
-          isClosing={modalAnim.patientDetails.closing}
-          originRect={modalAnim.patientDetails.originRect}
+          isClosing={closingModals.patientDetails}
           canClose={serviceActionId === null && !isSavingPayment && savingToothNumber === null && !paymentTarget && !appointmentEdit}
           onRequestClose={closePatientDetails}
           onCloseComplete={finalizeClosePatientDetails}
@@ -3639,11 +3624,11 @@ export default function App() {
                       </div>
                       <button
                         type="button"
-                        onClick={(event) => {
+                        onClick={() => {
                           const debtAmount = Number(patientDetails.balance_due || 0) < 0
                             ? String(Math.abs(Number(patientDetails.balance_due || 0)))
                             : '';
-                          openPaymentModal({ type: 'deposit' }, event, debtAmount);
+                          openPaymentModal({ type: 'deposit' }, debtAmount);
                         }}
                         className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-sm transition sm:w-auto ${
                           Number(patientDetails.balance_due || 0) < 0
@@ -3816,8 +3801,8 @@ export default function App() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={(event) => {
-                                  openPaymentModal({ type: 'treatment', treatment }, event);
+                                onClick={() => {
+                                  openPaymentModal({ type: 'treatment', treatment });
                                 }}
                                 disabled={isSavingPayment || serviceActionId !== null}
                                 className="flex items-center justify-center gap-1 rounded-xl bg-sky-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-60"
@@ -3929,14 +3914,13 @@ export default function App() {
                 </section>
               </div>
             ) : null}
-        </GenieModal>
+        </Modal>
       )}
 
       {appointmentEdit && (
-        <GenieModal
+        <Modal
           isOpen={Boolean(appointmentEdit)}
-          isClosing={modalAnim.appointmentEdit.closing}
-          originRect={modalAnim.appointmentEdit.originRect}
+          isClosing={closingModals.appointmentEdit}
           canClose={!isSavingAppointment}
           onRequestClose={closeAppointmentEdit}
           onCloseComplete={finalizeCloseAppointmentEdit}
@@ -4121,14 +4105,13 @@ export default function App() {
                 {isSavingAppointment ? t('saving') : t('save')}
               </button>
             </form>
-        </GenieModal>
+        </Modal>
       )}
 
       {paymentTarget && patientDetails && (
-        <GenieModal
+        <Modal
           isOpen={Boolean(paymentTarget && patientDetails)}
-          isClosing={modalAnim.payment.closing}
-          originRect={modalAnim.payment.originRect}
+          isClosing={closingModals.payment}
           canClose={!isSavingPayment}
           onRequestClose={closePaymentModal}
           onCloseComplete={finalizeClosePaymentModal}
@@ -4344,14 +4327,13 @@ export default function App() {
                 )}
               </div>
             </form>
-        </GenieModal>
+        </Modal>
       )}
 
       {isPatientModalOpen && (
-        <GenieModal
+        <Modal
           isOpen={isPatientModalOpen}
-          isClosing={modalAnim.newPatient.closing}
-          originRect={modalAnim.newPatient.originRect}
+          isClosing={closingModals.newPatient}
           canClose={!isCreatingPatient}
           onRequestClose={closePatientModal}
           onCloseComplete={finalizeClosePatientModal}
@@ -4494,14 +4476,13 @@ export default function App() {
                 </button>
               </div>
             </form>
-        </GenieModal>
+        </Modal>
       )}
 
       {profileEdit && (
-        <GenieModal
+        <Modal
           isOpen={Boolean(profileEdit)}
-          isClosing={modalAnim.profileEdit.closing}
-          originRect={modalAnim.profileEdit.originRect}
+          isClosing={closingModals.profileEdit}
           canClose={!isSavingProfile}
           onRequestClose={closeProfileEdit}
           onCloseComplete={finalizeCloseProfileEdit}
@@ -4672,7 +4653,7 @@ export default function App() {
                 </button>
               </div>
             </form>
-        </GenieModal>
+        </Modal>
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
