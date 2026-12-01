@@ -148,7 +148,7 @@ export default function GenieModal({
     };
   }, [isOpen, isClosing, originRect]);
 
-  // Genie Close: recompute --genie-* vars from resting position and run CSS geniePillClose
+  // Close: smooth center horizontal collapse + progressive blur before clearing state
   useLayoutEffect(() => {
     if (!isOpen || !isClosing) return undefined;
 
@@ -162,6 +162,13 @@ export default function GenieModal({
     const finishClose = () => {
       if (closeFinishedRef.current) return;
       closeFinishedRef.current = true;
+      dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+      dialogEl.style.filter = '';
+      dialogEl.style.clipPath = '';
+      dialogEl.style.willChange = '';
+      if (backdropEl) {
+        backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
+      }
       onCloseCompleteRef.current?.();
     };
 
@@ -169,9 +176,6 @@ export default function GenieModal({
     if (backdropEl) {
       backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
     }
-
-    const dialogRect = dialogEl.getBoundingClientRect();
-    applyGenieCssVars(dialogEl, dialogRect, originRect);
 
     void dialogEl.offsetWidth;
     dialogEl.classList.add('genie-modal-closing');
@@ -181,12 +185,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
-      if (event.animationName !== 'geniePillClose' && event.animationName !== 'modalBackdropFadeOut') return;
+      if (event.animationName !== 'genieCloseCollapse' && event.animationName !== 'modalBackdropFadeOut') return;
       finishClose();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(finishClose, 370);
+    const fallbackTimer = window.setTimeout(finishClose, 360);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
