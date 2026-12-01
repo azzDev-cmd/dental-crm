@@ -2310,7 +2310,7 @@ export default function App() {
     (item) => item.status === 'CANCELLED'
   );
   const activePatientAppointments = (patientDetails?.appointments || []).filter(
-    (appointment) => appointment.status !== 'CANCELLED'
+    (appointment) => appointment.status !== 'CANCELLED' && appointment.status !== 'COMPLETED'
   );
   const cancelledPatientAppointments = (patientDetails?.appointments || []).filter(
     (appointment) => appointment.status === 'CANCELLED'
@@ -2319,7 +2319,8 @@ export default function App() {
   const visiblePayments = showAllPayments ? patientPayments : patientPayments.slice(0, 5);
   const patientTreatments = (() => {
     const byId = new Map();
-    activePatientAppointments.forEach((appointment) => {
+    (patientDetails?.appointments || []).forEach((appointment) => {
+      if (appointment.status === 'CANCELLED') return;
       (appointment.treatments || []).forEach((treatment) => {
         if (treatment.status === 'CANCELLED') return;
         byId.set(treatment.id, {
