@@ -1125,3 +1125,42 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(len(detail_after_legacy.data['completed_treatments']), 3)
         self.assertEqual(legacy_completed.treatments.count(), 1)
         self.assertEqual(legacy_completed.treatments.first().status, Treatment.Status.COMPLETED)
+
+        # PATCH /api/appointments/<id>/ with an existing PLANNED treatment returns COMPLETED in the same response
+        patched_with_existing_tr = Appointment.objects.create(
+            patient=patient,
+            appointment_time=timezone.now() + timedelta(hours=5),
+            status=Appointment.Status.PENDING,
+        )
+        Treatment.objects.create(
+            appointment=patched_with_existing_tr,
+            procedure_name='Plomba qo‘yish',
+            price=Decimal('220000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        patch_existing_res = self.client.patch(
+            reverse('appointment-detail', kwargs={'pk': patched_with_existing_tr.pk}),
+            {'status': Appointment.Status.COMPLETED},
+            format='json',
+        )
+        self.assertEqual(patch_existing_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_existing_res.data['treatments'][0]['status'], Treatment.Status.COMPLETED)
+        self.assertTrue(patch_existing_res.data['treatments'][0]['is_completed'])
+
+        # Pre-existing COMPLETED appointment with an unsynced PLANNED treatment auto-syncs on GET /api/patients/<id>/
+        stale_completed = Appointment.objects.create(
+            patient=patient,
+            appointment_time=timezone.now() - timedelta(hours=3),
+            status=Appointment.Status.COMPLETED,
+        )
+        stale_tr = Treatment.objects.create(
+            appointment=stale_completed,
+            procedure_name='Rentgen',
+            price=Decimal('80000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+        resynced_detail = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        self.assertEqual(resynced_detail.status_code, status.HTTP_200_OK)
+        stale_tr.refresh_from_db()
+        self.assertEqual(stale_tr.status, Treatment.Status.COMPLETED)
+        self.assertEqual(len(resynced_detail.data['completed_treatments']), 5)

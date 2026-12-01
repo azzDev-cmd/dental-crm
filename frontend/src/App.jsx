@@ -1228,19 +1228,53 @@ export default function App() {
           );
           const updatedTreatmentMap = new Map();
           nextAppointments.forEach((appt) => {
-            (appt.treatments || []).forEach((tr) => updatedTreatmentMap.set(tr.id, tr));
+            (appt.treatments || []).forEach((tr) => {
+              updatedTreatmentMap.set(tr.id, {
+                ...tr,
+                appointment_time: tr.appointment_time || appt.appointment_time,
+              });
+            });
+          });
+          const seenTreatmentIds = new Set();
+          const mappedTreatments = Array.isArray(current.treatments)
+            ? current.treatments.map((tr) => {
+                seenTreatmentIds.add(tr.id);
+                return updatedTreatmentMap.get(tr.id) || tr;
+              })
+            : [];
+          const addedTreatments = [];
+          updatedTreatmentMap.forEach((tr, trId) => {
+            if (!seenTreatmentIds.has(trId)) {
+              addedTreatments.push(tr);
+            }
           });
           const nextTreatments = Array.isArray(current.treatments)
-            ? current.treatments.map((tr) => updatedTreatmentMap.get(tr.id) || tr)
+            ? [...mappedTreatments, ...addedTreatments]
             : current.treatments;
+          const completedById = new Map();
+          [...(current.completed_treatments || []), ...(nextTreatments || [])].forEach((tr) => {
+            if (!tr) return;
+            const latest = updatedTreatmentMap.get(tr.id) || tr;
+            if (latest.status === 'COMPLETED' || Boolean(latest.is_completed)) {
+              completedById.set(latest.id, latest);
+            } else {
+              completedById.delete(latest.id);
+            }
+          });
           const nextDetails = {
             ...current,
             appointments: nextAppointments,
             ...(nextTreatments !== undefined ? { treatments: nextTreatments } : {}),
+            ...(Array.isArray(current.completed_treatments)
+              ? { completed_treatments: Array.from(completedById.values()) }
+              : {}),
           };
           saveCachedPatientDetail(nextDetails);
           return nextDetails;
         });
+        if (newStatus === 'COMPLETED' && targetPatientId && selectedPatient?.id === targetPatientId) {
+          setPatientServiceTab('completed');
+        }
       },
       onError: (err) => {
         console.error('Qabul holatini yangilashda xatolik:', err);
@@ -2294,8 +2328,8 @@ export default function App() {
         });
       });
     });
-    (patientDetails?.treatments || []).forEach((treatment) => {
-      if (treatment.status === 'CANCELLED') return;
+    [...(patientDetails?.treatments || []), ...(patientDetails?.completed_treatments || [])].forEach((treatment) => {
+      if (!treatment || treatment.status === 'CANCELLED') return;
       if (!byId.has(treatment.id)) {
         byId.set(treatment.id, treatment);
       }

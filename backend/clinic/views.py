@@ -83,8 +83,9 @@ class PatientViewSet(viewsets.ModelViewSet):
         unsynced_completed = list(
             instance.appointments.filter(
                 status=Appointment.Status.COMPLETED,
-                treatments__isnull=True,
-            )
+            ).filter(
+                Q(treatments__isnull=True) | Q(treatments__status=Treatment.Status.PLANNED)
+            ).distinct()
         )
         if unsynced_completed:
             with transaction.atomic():
@@ -226,6 +227,16 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
             headers=headers,
         )
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        appointment = serializer.save()
+        appointment = self.get_queryset().get(pk=appointment.pk)
+        return Response(self.get_serializer(appointment).data)
 
     @action(detail=True, methods=['post'], url_path='send-reminder')
     @transaction.atomic
