@@ -1112,3 +1112,16 @@ class PatientPortalDualModeTests(APITestCase):
         detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
         self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(detail_res.data['completed_treatments']), 2)
+
+        # Pre-existing COMPLETED appointment without note or treatment backfills on retrieve
+        legacy_completed = Appointment.objects.create(
+            patient=patient,
+            appointment_time=timezone.now() - timedelta(days=1),
+            status=Appointment.Status.COMPLETED,
+            complaint_or_note='',
+        )
+        detail_after_legacy = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        self.assertEqual(detail_after_legacy.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(detail_after_legacy.data['completed_treatments']), 3)
+        self.assertEqual(legacy_completed.treatments.count(), 1)
+        self.assertEqual(legacy_completed.treatments.first().status, Treatment.Status.COMPLETED)

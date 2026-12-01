@@ -78,6 +78,22 @@ class PatientViewSet(viewsets.ModelViewSet):
             )
         return queryset
 
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        unsynced_completed = list(
+            instance.appointments.filter(
+                status=Appointment.Status.COMPLETED,
+                treatments__isnull=True,
+            )
+        )
+        if unsynced_completed:
+            with transaction.atomic():
+                for appt in unsynced_completed:
+                    appt.sync_status_effects()
+            instance = self.get_object()
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
+
     @action(detail=True, methods=['get', 'post', 'patch', 'put'], url_path='teeth')
     @transaction.atomic
     def teeth(self, request, pk=None):
@@ -195,7 +211,21 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        return super().create(request, *args, **kwargs)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        appointment = serializer.save()
+        if appointment.status in (Appointment.Status.COMPLETED, Appointment.Status.CANCELLED):
+            appointment.sync_status_effects(
+                procedure_name=request.data.get('procedure_name') or request.data.get('service_name'),
+                price=request.data.get('price'),
+            )
+            appointment = self.get_queryset().get(pk=appointment.pk)
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            self.get_serializer(appointment).data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )
 
     @action(detail=True, methods=['post'], url_path='send-reminder')
     @transaction.atomic

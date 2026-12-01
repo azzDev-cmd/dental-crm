@@ -198,20 +198,18 @@ class Appointment(models.Model):
                         status=Treatment.Status.COMPLETED,
                         performed_at=now,
                     )
-                elif candidate_name:
+                else:
+                    final_name = (candidate_name or 'Ko‘rik')[:255]
                     try:
                         parsed_price = Decimal(str(price)) if price not in (None, '') else Decimal('0.00')
                         if parsed_price < 0:
                             parsed_price = Decimal('0.00')
                     except Exception:
                         parsed_price = Decimal('0.00')
-                    if not Treatment.objects.filter(
-                        appointment=self,
-                        procedure_name=candidate_name[:255],
-                    ).exists():
+                    if not Treatment.objects.filter(appointment=self).exists():
                         Treatment.objects.create(
                             appointment=self,
-                            procedure_name=candidate_name[:255],
+                            procedure_name=final_name,
                             price=parsed_price,
                             status=Treatment.Status.COMPLETED,
                             performed_at=now,

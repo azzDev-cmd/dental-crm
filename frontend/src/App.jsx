@@ -1161,7 +1161,9 @@ export default function App() {
       ? refreshTasks(result, verifiedResult)
       : refreshTasks;
     if (Array.isArray(tasks) && tasks.length > 0) {
-      Promise.allSettled(tasks);
+      await Promise.allSettled(tasks);
+    } else if (tasks && typeof tasks.then === 'function') {
+      await tasks;
     }
     return { ok: true, result, verified: Boolean(verifiedResult) };
   }, []);
@@ -1221,11 +1223,20 @@ export default function App() {
         }));
         setPatientDetails((current) => {
           if (!current || (targetPatientId && current.id !== targetPatientId)) return current;
+          const nextAppointments = (current.appointments || []).map((item) =>
+            applyStatusToAppointment(item, serverAppointment)
+          );
+          const updatedTreatmentMap = new Map();
+          nextAppointments.forEach((appt) => {
+            (appt.treatments || []).forEach((tr) => updatedTreatmentMap.set(tr.id, tr));
+          });
+          const nextTreatments = Array.isArray(current.treatments)
+            ? current.treatments.map((tr) => updatedTreatmentMap.get(tr.id) || tr)
+            : current.treatments;
           const nextDetails = {
             ...current,
-            appointments: (current.appointments || []).map((item) =>
-              applyStatusToAppointment(item, serverAppointment)
-            ),
+            appointments: nextAppointments,
+            ...(nextTreatments !== undefined ? { treatments: nextTreatments } : {}),
           };
           saveCachedPatientDetail(nextDetails);
           return nextDetails;
@@ -2272,18 +2283,29 @@ export default function App() {
   );
   const patientPayments = patientDetails?.payments || [];
   const visiblePayments = showAllPayments ? patientPayments : patientPayments.slice(0, 5);
-  const patientTreatments = activePatientAppointments.flatMap((appointment) =>
-    (appointment.treatments || [])
-      .filter((treatment) => treatment.status !== 'CANCELLED')
-      .map((treatment) => ({
-        ...treatment,
-        appointment_time: appointment.appointment_time
-      }))
-  );
+  const patientTreatments = (() => {
+    const byId = new Map();
+    activePatientAppointments.forEach((appointment) => {
+      (appointment.treatments || []).forEach((treatment) => {
+        if (treatment.status === 'CANCELLED') return;
+        byId.set(treatment.id, {
+          ...treatment,
+          appointment_time: treatment.appointment_time || appointment.appointment_time,
+        });
+      });
+    });
+    (patientDetails?.treatments || []).forEach((treatment) => {
+      if (treatment.status === 'CANCELLED') return;
+      if (!byId.has(treatment.id)) {
+        byId.set(treatment.id, treatment);
+      }
+    });
+    return Array.from(byId.values());
+  })();
   const visibleTreatments = patientTreatments.filter((treatment) =>
     patientServiceTab === 'planned'
-      ? treatment.status === 'PLANNED'
-      : treatment.status === 'COMPLETED'
+      ? treatment.status === 'PLANNED' && !treatment.is_completed
+      : treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)
   );
 
   const renderPaymentMethodSelector = () => (
@@ -3604,7 +3626,7 @@ export default function App() {
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {t('plannedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'PLANNED').length})
+                    {t('plannedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'PLANNED' && !treatment.is_completed).length})
                   </button>
                   <button
                     type="button"
@@ -3615,7 +3637,7 @@ export default function App() {
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {t('providedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'COMPLETED').length})
+                    {t('providedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)).length})
                   </button>
                 </div>
 
