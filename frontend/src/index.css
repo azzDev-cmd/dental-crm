@@ -327,10 +327,57 @@ body {
     opacity 200ms ease-out;
 }
 
+@keyframes macGenieOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 120px, 0) scale3d(0.7, 0.16, 1) skewX(-3deg);
+    filter: blur(4px);
+  }
+  55% {
+    opacity: 0.9;
+    transform: translate3d(0, 18px, 0) scale3d(0.96, 0.78, 1) skewX(-1deg);
+    filter: blur(1px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) skewX(0deg);
+    filter: blur(0);
+  }
+}
+
+@keyframes modalBackdropFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.mac-genie-open {
+  animation: macGenieOpen 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: bottom center;
+  will-change: transform, opacity, filter;
+}
+
+.modal-backdrop-fade {
+  animation: modalBackdropFadeIn 0.25s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .splash-card-enter,
   .splash-progress-bar {
     animation: none;
+  }
+
+  .mac-genie-open {
+    animation: modalBackdropFadeIn 120ms ease-out both;
+    transform: none;
+    filter: none;
+  }
+
+  .modal-backdrop-fade {
+    animation: modalBackdropFadeIn 120ms ease-out both;
   }
 
   .payment-history-collapse,

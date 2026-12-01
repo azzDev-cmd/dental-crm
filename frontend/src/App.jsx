@@ -2647,7 +2647,7 @@ export default function App() {
   if (portalRole === 'error') {
     return (
       <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
-        <div className="glass-modal w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
+        <div className="glass-modal mac-genie-open w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
@@ -3375,14 +3375,14 @@ export default function App() {
 
       {selectedPatient && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
+          className="modal-backdrop-fade fixed inset-0 z-50 flex items-end justify-center bg-slate-950/25 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={closePatientDetails}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className="glass-modal box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal mac-genie-open box-border max-h-[92dvh] w-full max-w-xl overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-t-3xl border border-slate-200/80 bg-white/85 p-4 pb-6 shadow-2xl backdrop-blur-xl sm:max-h-[90dvh] sm:rounded-3xl sm:p-5 dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between">
@@ -3848,14 +3848,14 @@ export default function App() {
 
       {appointmentEdit && (
         <div
-          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="modal-backdrop-fade fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingAppointment && setAppointmentEdit(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-appointment-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4040,14 +4040,14 @@ export default function App() {
 
       {paymentTarget && patientDetails && (
         <div
-          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="modal-backdrop-fade fixed inset-0 z-60 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePaymentModal}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="payment-modal-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-sm overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -4263,14 +4263,14 @@ export default function App() {
 
       {isPatientModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="modal-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={closePatientModal}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-patient-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -4413,14 +4413,14 @@ export default function App() {
 
       {profileEdit && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
+          className="modal-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-md"
           onClick={() => !isSavingProfile && setProfileEdit(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-title"
-            className="glass-modal box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-modal mac-genie-open box-border max-h-[90dvh] w-full max-w-md overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 rounded-3xl border border-slate-200/80 bg-white/85 p-5 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="mb-4 flex items-start justify-between gap-3">
