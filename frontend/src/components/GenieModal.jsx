@@ -112,10 +112,13 @@ export default function GenieModal({
     if (!dialogEl) return undefined;
 
     dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+    dialogEl.style.opacity = '';
     dialogEl.style.filter = '';
     dialogEl.style.clipPath = '';
+    dialogEl.style.willChange = '';
     if (backdropEl) {
       backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
+      backdropEl.style.opacity = '';
     }
 
     const dialogRect = dialogEl.getBoundingClientRect();
@@ -164,21 +167,23 @@ export default function GenieModal({
     const finishClose = () => {
       if (closeFinishedRef.current) return;
       closeFinishedRef.current = true;
-      dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
-      dialogEl.style.filter = '';
-      dialogEl.style.clipPath = '';
-      dialogEl.style.willChange = '';
+      // Keep the forwards-filled closing classes intact and lock opacity at 0 until React unmounts,
+      // preventing a 1-frame snap back to full opacity before state clears.
+      dialogEl.style.opacity = '0';
       if (backdropEl) {
-        backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
+        backdropEl.style.opacity = '0';
       }
       onCloseCompleteRef.current?.();
     };
 
     dialogEl.classList.remove('genie-modal-opening', 'genie-modal-closing');
+    dialogEl.style.opacity = '';
     dialogEl.style.filter = '';
     dialogEl.style.clipPath = '';
+    dialogEl.style.willChange = '';
     if (backdropEl) {
       backdropEl.classList.remove('genie-backdrop-opening', 'genie-backdrop-closing');
+      backdropEl.style.opacity = '';
     }
 
     const dialogRect = dialogEl.getBoundingClientRect();

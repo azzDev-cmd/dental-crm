@@ -386,14 +386,14 @@ body {
     filter: blur(0px);
     animation-timing-function: ease-out;
   }
-  58% {
-    opacity: 0.85;
+  55% {
+    opacity: 0.82;
     filter: blur(6px);
     animation-timing-function: ease-in;
   }
   100% {
     opacity: 0;
-    filter: blur(11px);
+    filter: blur(12px);
   }
 }
 
@@ -443,7 +443,8 @@ body {
 }
 
 .genie-backdrop-closing {
-  animation: modalBackdropFadeOut 320ms ease-in forwards;
+  animation: modalBackdropFadeOut 350ms ease-out forwards;
+  will-change: opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
