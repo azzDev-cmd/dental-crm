@@ -634,13 +634,22 @@ export const dentalApi = {
 
   // Mijoz portali (Patient Mini App) API lari
   getPortalRole: (initData, config = {}) =>
-    api.get('/portal/role/', {
-      ...noCacheParams({}, config),
-      headers: {
-        ...(config.headers || {}),
-        'X-Telegram-Init-Data': initData || '',
-      },
-    }),
+    withRetry(
+      (attemptSignal) =>
+        api.get('/portal/role/', {
+          ...noCacheParams({}, config, attemptSignal),
+          headers: {
+            ...(config.headers || {}),
+            'X-Telegram-Init-Data': initData || '',
+          },
+        }),
+      {
+        retries: config.retries ?? 2,
+        delayMs: config.retryDelayMs ?? 1500,
+        maxDurationMs: config.maxDurationMs ?? 60000,
+        signal: config.signal,
+      }
+    ),
   getPortalMe: (initData, config = {}) =>
     withRetry(
       (attemptSignal) =>

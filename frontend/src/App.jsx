@@ -478,6 +478,7 @@ function AppointmentActionsMenu({
 export default function App() {
   const [portalRole, setPortalRole] = useState(() => (getTelegramInitData() ? 'checking' : 'dentist'));
   const [portalRoleError, setPortalRoleError] = useState('');
+  const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
   const [showSplash, setShowSplash] = useState(true);
@@ -880,10 +881,12 @@ export default function App() {
     if (!initData) {
       setPortalRole('dentist');
       setPortalRoleError('');
+      setPortalRoleErrorDetail('');
       return 'dentist';
     }
     setPortalRole('checking');
     setPortalRoleError('');
+    setPortalRoleErrorDetail('');
     try {
       const res = await dentalApi.getPortalRole(initData);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
@@ -891,8 +894,14 @@ export default function App() {
       return nextRole;
     } catch (error) {
       console.error('Telegram rolini aniqlashda xatolik:', error);
+      const serverError = error?.response?.data?.error;
+      const detail = [
+        error?.response?.status ? `HTTP ${error.response.status}` : null,
+        serverError || formatErrorDetail(error) || null,
+      ].filter(Boolean).join(' • ');
       setPortalRole('error');
       setPortalRoleError(t('portalRoleError'));
+      setPortalRoleErrorDetail(detail);
       return 'error';
     }
   }, [t]);
@@ -2555,7 +2564,14 @@ export default function App() {
       <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
         <div className="glass-modal w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
+            {portalRoleErrorDetail && (
+              <p className="break-words font-mono text-[11px] text-slate-500 dark:text-slate-300">
+                {portalRoleErrorDetail}
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => resolvePortalRole()}

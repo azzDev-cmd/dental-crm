@@ -131,22 +131,23 @@ def send_telegram_message(chat_id, text, timeout=5):
 
 def parse_verified_web_app_data(init_data):
     """Validate Telegram Mini App initData and return parsed user details if valid."""
-    token = settings.TELEGRAM_BOT_TOKEN
+    token = (settings.TELEGRAM_BOT_TOKEN or "").strip()
     if not token:
         raise TelegramError("Telegram bot is not configured.")
     if not init_data:
         return None
 
     try:
-        values = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
+        values = parse_qsl(init_data, keep_blank_values=True, strict_parsing=False)
         data = dict(values)
         received_hash = data.pop("hash")
-        if len(data) != len(values) - 1:
+        if not received_hash:
             return None
         auth_date = int(data["auth_date"])
         user = json.loads(data["user"])
         user_id = int(user["id"])
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        logger.warning("Rejected malformed Telegram initData payload.")
         return None
 
     data_check_string = "\n".join(
@@ -163,10 +164,12 @@ def parse_verified_web_app_data(init_data):
         hashlib.sha256,
     ).hexdigest()
     if not hmac.compare_digest(received_hash, expected_hash):
+        logger.warning("Rejected Telegram initData: HMAC signature mismatch.")
         return None
 
     now = int(time.time())
     if auth_date > now + 60 or now - auth_date > 86400:
+        logger.warning("Rejected Telegram initData: expired auth_date (%s vs %s).", auth_date, now)
         return None
 
     return {
