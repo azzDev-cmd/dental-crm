@@ -3,7 +3,7 @@ import WebApp from '@twa-dev/sdk';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
-  User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, AtSign, TrendingUp,
+  User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
   Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal
 } from 'lucide-react';
@@ -3368,58 +3368,18 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                {doctorProfile.telegram_username && (
+                {telegramUser && (
                   <div className="flex items-center gap-3 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
-                      <AtSign className="h-4 w-4" />
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
+                      <User className="h-4 w-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramAccount')}</p>
-                      <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
-                        @{doctorProfile.telegram_username}
+                      <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramUserId')}</p>
+                      <p className="mt-0.5 truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">
+                        {telegramUser.id ?? t('notEntered')}
                       </p>
                     </div>
                   </div>
-                )}
-                {telegramUser && (
-                  <>
-                    <div className="flex items-center gap-3 py-4">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
-                        <User className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramUserId')}</p>
-                        <p className="mt-0.5 truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">
-                          {telegramUser.id ?? t('notEntered')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 py-4">
-                      <div className="min-w-0">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('firstName')}</p>
-                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
-                          {telegramUser.first_name || t('notEntered')}
-                        </p>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('lastName')}</p>
-                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
-                          {telegramUser.last_name || t('notEntered')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 py-4">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
-                        <AtSign className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramAccount')}</p>
-                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
-                          {telegramUser.username ? `@${telegramUser.username}` : t('notEntered')}
-                        </p>
-                      </div>
-                    </div>
-                  </>
                 )}
               </div>
             </div>
