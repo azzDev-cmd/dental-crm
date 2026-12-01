@@ -19,6 +19,7 @@ import {
   saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
+import PatientPortal from './components/PatientPortal';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -119,6 +120,7 @@ const getTelegramWebApp = () => {
   if (typeof window === 'undefined') return null;
   return window.Telegram?.WebApp || WebApp || null;
 };
+const getTelegramInitData = () => getTelegramWebApp()?.initData || '';
 const getTelegramUser = () => {
   const tgUser = getTelegramWebApp()?.initDataUnsafe?.user;
   return tgUser && typeof tgUser === 'object' ? tgUser : null;
@@ -474,6 +476,9 @@ function AppointmentActionsMenu({
 }
 
 export default function App() {
+  const [portalRole, setPortalRole] = useState(() => (getTelegramInitData() ? 'checking' : 'dentist'));
+  const [portalRoleError, setPortalRoleError] = useState('');
+  const hasLoadedDentistDataRef = useRef(false);
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
   const [showSplash, setShowSplash] = useState(true);
   const [splashExiting, setSplashExiting] = useState(false);
@@ -870,8 +875,38 @@ export default function App() {
     }
   }, []);
 
-  // Dastlabki yuklanish (faqat 1 marta mount bo'lganda)
+  const resolvePortalRole = useCallback(async () => {
+    const initData = getTelegramInitData();
+    if (!initData) {
+      setPortalRole('dentist');
+      setPortalRoleError('');
+      return 'dentist';
+    }
+    setPortalRole('checking');
+    setPortalRoleError('');
+    try {
+      const res = await dentalApi.getPortalRole(initData);
+      const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
+      setPortalRole(nextRole);
+      return nextRole;
+    } catch (error) {
+      console.error('Telegram rolini aniqlashda xatolik:', error);
+      setPortalRole('error');
+      setPortalRoleError(t('portalRoleError'));
+      return 'error';
+    }
+  }, [t]);
+
   useEffect(() => {
+    if (getTelegramInitData()) {
+      void resolvePortalRole();
+    }
+  }, [resolvePortalRole]);
+
+  // Dastlabki yuklanish (faqat Dentist CRM uchun)
+  useEffect(() => {
+    if (portalRole !== 'dentist' || hasLoadedDentistDataRef.current) return;
+    hasLoadedDentistDataRef.current = true;
     const initialDate = initialDateRef.current;
     const cachedDashboard = getCachedDashboard(initialDate);
     const hasDashboardCache = Boolean(cachedDashboard?.todayData || cachedDashboard?.stats);
@@ -880,10 +915,10 @@ export default function App() {
     fetchDashboardData(initialDate, { background: hasDashboardCache });
     fetchPatients('', { background: hasPatientsCache });
     fetchClinicProfile();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [portalRole, fetchDashboardData, fetchPatients, fetchClinicProfile]);
 
   useEffect(() => {
+    if (portalRole !== 'dentist') return;
     if (isFirstDateEffectRef.current) {
       isFirstDateEffectRef.current = false;
       return;
@@ -893,7 +928,7 @@ export default function App() {
       setTodayData(cachedDashboard.todayData);
     }
     fetchDashboardData(selectedDate);
-  }, [selectedDate, fetchDashboardData]);
+  }, [portalRole, selectedDate, fetchDashboardData]);
 
   useEffect(() => {
     let midnightTimeout;
@@ -920,7 +955,7 @@ export default function App() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (portalRole !== 'dentist' || document.visibilityState !== 'visible') return;
 
       const snapshot = visibilityStateRef.current;
       const rolledOver = handleDateRollover();
@@ -959,7 +994,7 @@ export default function App() {
       window.clearTimeout(midnightTimeout);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [selectedDate, fetchDashboardData, fetchPatients]);
+  }, [portalRole, selectedDate, fetchDashboardData, fetchPatients]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -982,13 +1017,14 @@ export default function App() {
 
   useEffect(() => {
     if (
+      portalRole === 'dentist' &&
       (activeTab === 'patients' || activeTab === 'add') &&
       (!hasLoadedPatientsRef.current || Boolean(patientsLoadError)) &&
       activePatientRequestsRef.current === 0
     ) {
       fetchPatients('');
     }
-  }, [activeTab, patientsLoadError, fetchPatients]);
+  }, [portalRole, activeTab, patientsLoadError, fetchPatients]);
 
   const openProfileEdit = () => {
     setProfileEditError('');
@@ -2502,6 +2538,57 @@ export default function App() {
       </article>
     );
   };
+
+  if (portalRole === 'checking') {
+    return (
+      <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+        <div className="glass-modal flex items-center gap-3 rounded-3xl px-6 py-4 text-sm font-semibold shadow-xl">
+          <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
+          <span>{t('loading')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (portalRole === 'error') {
+    return (
+      <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+        <div className="glass-modal w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
+          <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
+          <button
+            type="button"
+            onClick={() => resolvePortalRole()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700"
+          >
+            <RefreshCw className="h-4 w-4" />
+            {t('portalRoleRetry')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (portalRole === 'patient') {
+    return (
+      <PatientPortal
+        initData={getTelegramInitData()}
+        language={language}
+        onChangeLanguage={setLanguage}
+        theme={theme}
+        onChangeTheme={setTheme}
+        t={t}
+        LanguageDropdown={LanguageDropdown}
+        ThemeDropdown={ThemeDropdown}
+        DoctorAvatar={DoctorAvatar}
+        formatMoney={formatMoney}
+        formatBalance={formatBalance}
+        formatDateTime={formatDateTime}
+        getLocalDateString={getLocalDateString}
+        getAppointmentStatusBadge={getAppointmentStatusBadge}
+      />
+    );
+  }
 
   return (
     <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">

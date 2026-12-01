@@ -1,0 +1,732 @@
+from datetime import datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import Sum, Q
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
+from rest_framework import status
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from .models import Appointment, ClinicProfile, Patient, Payment, Treatment
+from .serializers import (
+    AppointmentDetailSerializer,
+    ClinicProfileSerializer,
+    PaymentSerializer,
+    TreatmentSerializer,
+    _format_decimal,
+)
+from .telegram import TelegramError, parse_verified_web_app_data
+
+
+PORTAL_SERVICES = [
+    {'key': 'checkup', 'name': 'Ko‘rik', 'price': '100000.00', 'duration_minutes': 30},
+    {'key': 'cleaning', 'name': 'Tish tozalash', 'price': '300000.00', 'duration_minutes': 30},
+    {'key': 'filling', 'name': 'Plomba', 'price': '400000.00', 'duration_minutes': 45},
+    {'key': 'extraction', 'name': 'Tish olish', 'price': '350000.00', 'duration_minutes': 30},
+    {'key': 'implant', 'name': 'Implant', 'price': '3500000.00', 'duration_minutes': 60},
+]
+
+_PORTAL_SERVICES_BY_KEY = {item['key']: item for item in PORTAL_SERVICES}
+_PORTAL_SERVICES_BY_NAME = {item['name'].lower(): item for item in PORTAL_SERVICES}
+
+
+def _extract_init_data(request):
+    header_value = request.headers.get('X-Telegram-Init-Data', '')
+    if header_value:
+        return header_value
+    if hasattr(request, 'data') and isinstance(request.data, dict):
+        body_value = request.data.get('init_data', '')
+        if body_value:
+            return str(body_value)
+    return str(request.query_params.get('init_data', '') or '')
+
+
+def _require_verified_telegram_user(request):
+    """Verify X-Telegram-Init-Data and return (auth_data, None) or (None, Response)."""
+    init_data = _extract_init_data(request)
+    if not init_data:
+        return None, Response(
+            {'error': "Telegram Mini App orqali kiring (initData topilmadi)."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    try:
+        auth_data = parse_verified_web_app_data(init_data)
+    except TelegramError:
+        return None, Response(
+            {'error': "Telegram bot sozlamalari to‘liq emas."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    if not auth_data:
+        return None, Response(
+            {'error': "Telegram Mini App ma'lumotlari tasdiqlanmadi."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return auth_data, None
+
+
+def is_dentist_telegram_user(user_id):
+    return user_id in settings.DENTIST_TELEGRAM_IDS
+
+
+def resolve_or_create_telegram_patient(
+    *,
+    chat_id,
+    username='',
+    first_name='',
+    last_name='',
+    token_payload='',
+):
+    """
+    Telegram foydalanuvchisi (chat_id) bo'yicha bemor profilini topadi,
+    token yoki username bilan bog'laydi yoki yangisini yaratadi.
+    Returns (patient, created, conflict_message).
+    """
+    clean_username = str(username or '').strip().lstrip('@')
+    clean_first = str(first_name or '').strip()[:100]
+    clean_last = str(last_name or '').strip()[:100]
+    clean_token = str(token_payload or '').strip()
+    now = timezone.now()
+
+    with transaction.atomic():
+        if clean_token:
+            token_patient = (
+                Patient.objects.select_for_update()
+                .filter(
+                    telegram_link_token=clean_token,
+                    telegram_link_expires_at__gt=now,
+                )
+                .first()
+            )
+            if token_patient is not None:
+                if token_patient.telegram_chat_id not in (None, chat_id):
+                    return None, False, "Ushbu havola boshqa Telegram hisobiga bog'langan."
+                update_fields = ['telegram_chat_id']
+                token_patient.telegram_chat_id = chat_id
+                if clean_username and token_patient.telegram_username != clean_username:
+                    token_patient.telegram_username = clean_username
+                    update_fields.append('telegram_username')
+                token_patient.save(update_fields=update_fields)
+                return token_patient, False, None
+
+        existing = Patient.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
+        if existing is not None:
+            if clean_username and existing.telegram_username != clean_username:
+                existing.telegram_username = clean_username
+                existing.save(update_fields=['telegram_username'])
+            return existing, False, None
+
+        if clean_username:
+            matches = list(
+                Patient.objects.select_for_update().filter(
+                    telegram_username__iexact=clean_username,
+                    telegram_chat_id__isnull=True,
+                )[:2]
+            )
+            if len(matches) == 1:
+                matched = matches[0]
+                matched.telegram_chat_id = chat_id
+                matched.telegram_username = clean_username
+                matched.save(update_fields=['telegram_chat_id', 'telegram_username'])
+                return matched, False, None
+
+        fallback_first = clean_first or clean_username or f"Mijoz {str(chat_id)[-4:]}"
+        created_patient = Patient.objects.create(
+            first_name=fallback_first,
+            last_name=clean_last,
+            phone=None,
+            telegram_username=clean_username or None,
+            telegram_chat_id=chat_id,
+        )
+        return created_patient, True, None
+
+
+def _build_portal_payload(patient):
+    patient_obj = (
+        Patient.objects.prefetch_related(
+            'appointments__treatments__payments',
+            'appointments__payments',
+            'payments__treatment__appointment',
+            'teeth',
+        )
+        .get(pk=patient.pk)
+    )
+    appointments = list(patient_obj.appointments.order_by('-appointment_time'))
+    payments = list(patient_obj.payments.order_by('-payment_date'))
+    treatments = [
+        treatment
+        for appointment in appointments
+        if appointment.status != Appointment.Status.CANCELLED
+        for treatment in appointment.treatments.all()
+        if treatment.status != Treatment.Status.CANCELLED
+    ]
+    treatments.sort(key=lambda item: item.performed_at, reverse=True)
+
+    paid_deposits = Decimal('0.00')
+    service_charges = Decimal('0.00')
+    for payment in payments:
+        amount = payment.amount_paid or Decimal('0.00')
+        if payment.treatment_id is None:
+            paid_deposits += amount
+        else:
+            treatment = getattr(payment, 'treatment', None)
+            if treatment is not None and (
+                treatment.status == Treatment.Status.CANCELLED
+                or (
+                    treatment.appointment is not None
+                    and treatment.appointment.status == Appointment.Status.CANCELLED
+                )
+            ):
+                continue
+            service_charges += amount
+
+    total_cost = sum(
+        (
+            (item.price or Decimal('0.00'))
+            for item in treatments
+            if item.status == Treatment.Status.COMPLETED
+        ),
+        Decimal('0.00'),
+    )
+    unpaid_services_count = 0
+    for item in treatments:
+        try:
+            has_payment = item.payments is not None
+        except Payment.DoesNotExist:
+            has_payment = False
+        if not has_payment:
+            unpaid_services_count += 1
+
+    balance_due = paid_deposits - service_charges
+    clinic = ClinicProfile.get_solo()
+
+    return {
+        'patient': {
+            'id': patient_obj.id,
+            'first_name': patient_obj.first_name,
+            'last_name': patient_obj.last_name,
+            'full_name': patient_obj.full_name,
+            'phone': patient_obj.phone or '',
+            'telegram_username': patient_obj.telegram_username or '',
+            'telegram_linked': patient_obj.telegram_chat_id is not None,
+            'birth_date': patient_obj.birth_date.isoformat() if patient_obj.birth_date else None,
+            'medical_notes': patient_obj.medical_notes or '',
+            'needs_profile_completion': not bool((patient_obj.phone or '').strip()),
+            'total_cost': _format_decimal(total_cost),
+            'total_paid': _format_decimal(paid_deposits),
+            'balance_due': _format_decimal(balance_due),
+            'unpaid_services_count': unpaid_services_count,
+        },
+        'appointments': AppointmentDetailSerializer(appointments, many=True).data,
+        'treatments': TreatmentSerializer(treatments, many=True).data,
+        'payments': PaymentSerializer(payments, many=True).data,
+        'clinic': ClinicProfileSerializer(clinic).data,
+        'services': PORTAL_SERVICES,
+    }
+
+
+def _compute_slots_for_date(target_date, duration_minutes=30):
+    tz = timezone.get_current_timezone()
+    work_start_hour = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
+    work_end_hour = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
+    break_start_hour = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
+    break_end_hour = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
+    step_minutes = 30
+
+    day_start = timezone.make_aware(datetime.combine(target_date, time(work_start_hour, 0)), tz)
+    day_end = timezone.make_aware(datetime.combine(target_date, time(work_end_hour, 0)), tz)
+    break_start = timezone.make_aware(datetime.combine(target_date, time(break_start_hour, 0)), tz)
+    break_end = timezone.make_aware(datetime.combine(target_date, time(break_end_hour, 0)), tz)
+
+    busy_intervals = []
+    appointments = (
+        Appointment.objects.filter(
+            appointment_time__date=target_date,
+        )
+        .exclude(status=Appointment.Status.CANCELLED)
+        .only('id', 'appointment_time', 'duration_minutes')
+    )
+    for appt in appointments:
+        appt_start = timezone.localtime(appt.appointment_time, tz)
+        appt_duration = max(15, int(appt.duration_minutes or 30))
+        busy_intervals.append((appt_start, appt_start + timedelta(minutes=appt_duration)))
+
+    now = timezone.now()
+    slot_delta = timedelta(minutes=duration_minutes)
+    step_delta = timedelta(minutes=step_minutes)
+    slots = []
+    cursor = day_start
+
+    while cursor + slot_delta <= day_end:
+        slot_end = cursor + slot_delta
+        overlaps_break = cursor < break_end and break_start < slot_end
+        if not overlaps_break:
+            is_past = cursor <= now
+            is_busy = any(cursor < busy_end and busy_start < slot_end for busy_start, busy_end in busy_intervals)
+            available = not is_past and not is_busy
+            reason = 'past' if is_past else ('booked' if is_busy else None)
+            slots.append({
+                'time': cursor.strftime('%H:%M'),
+                'end_time': slot_end.strftime('%H:%M'),
+                'start_at': cursor.isoformat(),
+                'available': available,
+                'reason': reason,
+            })
+        cursor += step_delta
+
+    return {
+        'date': target_date.isoformat(),
+        'duration': duration_minutes,
+        'work_hours': f"{work_start_hour:02d}:00-{work_end_hour:02d}:00",
+        'break_hours': f"{break_start_hour:02d}:00-{break_end_hour:02d}:00",
+        'slots': slots,
+    }
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_role_view(request):
+    """Foydalanuvchi rolini (dentist yoki patient) aniqlaydi."""
+    init_data = _extract_init_data(request)
+    if not init_data:
+        return Response({
+            'role': 'dentist',
+            'in_telegram': False,
+            'dentist_ids_configured': bool(settings.DENTIST_TELEGRAM_IDS),
+        })
+
+    try:
+        auth_data = parse_verified_web_app_data(init_data)
+    except TelegramError:
+        return Response(
+            {'error': "Telegram bot sozlamalari to‘liq emas."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    if not auth_data:
+        return Response(
+            {'error': "Telegram Mini App ma'lumotlari tasdiqlanmadi."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    user_id = auth_data['user_id']
+    if is_dentist_telegram_user(user_id):
+        return Response({
+            'role': 'dentist',
+            'in_telegram': True,
+            'telegram_user_id': user_id,
+        })
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=user_id,
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    return Response({
+        'role': 'patient',
+        'in_telegram': True,
+        'telegram_user_id': user_id,
+        'patient_id': patient.id,
+    })
+
+
+@api_view(['GET', 'PATCH'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_me_view(request):
+    """Mijozning o'z bemor kartasi, qabullari, muolajalari va balansini qaytaradi / yangilaydi."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    if request.method == 'PATCH':
+        data = request.data if isinstance(request.data, dict) else {}
+        update_fields = []
+
+        if 'first_name' in data:
+            first_name = str(data.get('first_name') or '').strip()
+            if not first_name:
+                return Response(
+                    {'first_name': ["Ism bo'sh bo'lmasligi kerak."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            patient.first_name = first_name[:100]
+            update_fields.append('first_name')
+
+        if 'last_name' in data:
+            patient.last_name = str(data.get('last_name') or '').strip()[:100]
+            update_fields.append('last_name')
+
+        if 'phone' in data:
+            raw_phone = str(data.get('phone') or '').strip()
+            if raw_phone:
+                digits = ''.join(ch for ch in raw_phone if ch.isdigit())
+                if digits.startswith('998') and len(digits) == 12:
+                    normalized_phone = f"+{digits}"
+                elif len(digits) == 9:
+                    normalized_phone = f"+998{digits}"
+                else:
+                    return Response(
+                        {'phone': ["Telefon raqamini +998 XX XXX XX XX formatida kiriting."]},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if Patient.objects.filter(phone=normalized_phone).exclude(pk=patient.pk).exists():
+                    return Response(
+                        {'phone': ["Ushbu telefon raqami boshqa bemor kartasiga bog'langan."]},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                patient.phone = normalized_phone
+            else:
+                patient.phone = None
+            update_fields.append('phone')
+
+        if 'birth_date' in data:
+            raw_birth = data.get('birth_date')
+            if raw_birth in (None, ''):
+                patient.birth_date = None
+                update_fields.append('birth_date')
+            else:
+                parsed_birth = parse_date(str(raw_birth).strip())
+                if parsed_birth is None:
+                    return Response(
+                        {'birth_date': ["Tug'ilgan sana YYYY-MM-DD formatida bo'lishi kerak."]},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                patient.birth_date = parsed_birth
+                update_fields.append('birth_date')
+
+        if update_fields:
+            patient.save(update_fields=[*update_fields, 'updated_at'])
+
+    return Response(_build_portal_payload(patient), status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_available_slots_view(request):
+    """Tanlangan sana uchun bo'sh vaqt slotlarini qaytaradi."""
+    date_param = request.query_params.get('date')
+    if date_param:
+        target_date = parse_date(date_param)
+        if target_date is None:
+            return Response(
+                {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    else:
+        target_date = timezone.localdate()
+
+    raw_duration = request.query_params.get('duration', '30')
+    try:
+        duration_minutes = int(raw_duration)
+    except (TypeError, ValueError):
+        return Response(
+            {'duration': ["Davomiylik daqiqada butun son bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if duration_minutes < 15 or duration_minutes > 120:
+        return Response(
+            {'duration': ["Davomiylik 15 dan 120 daqiqagacha bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response(_compute_slots_for_date(target_date, duration_minutes), status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_book_view(request):
+    """Mijoz tomonidan bo'sh vaqtga yangi qabul (PENDING) yaratadi."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    data = request.data if isinstance(request.data, dict) else {}
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    tz = timezone.get_current_timezone()
+    raw_appointment_time = data.get('appointment_time')
+    slot_start = None
+    if raw_appointment_time:
+        parsed_dt = parse_datetime(str(raw_appointment_time).strip())
+        if parsed_dt is not None:
+            slot_start = timezone.make_aware(parsed_dt, tz) if timezone.is_naive(parsed_dt) else timezone.localtime(parsed_dt, tz)
+    elif data.get('date') and data.get('time'):
+        parsed_date = parse_date(str(data.get('date')).strip())
+        try:
+            hh, mm = str(data.get('time')).strip().split(':', 1)
+            parsed_time = time(int(hh), int(mm))
+        except (ValueError, TypeError):
+            parsed_time = None
+        if parsed_date is not None and parsed_time is not None:
+            slot_start = timezone.make_aware(datetime.combine(parsed_date, parsed_time), tz)
+
+    if slot_start is None:
+        return Response(
+            {'error': "Qabul sanasi va vaqtini to'g'ri tanlang."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    service_key = str(data.get('service_key') or '').strip().lower()
+    raw_procedure = str(data.get('procedure_name') or '').strip()
+    matched_service = (
+        _PORTAL_SERVICES_BY_KEY.get(service_key)
+        or _PORTAL_SERVICES_BY_NAME.get(raw_procedure.lower())
+    )
+    procedure_name = (matched_service['name'] if matched_service else raw_procedure)[:255]
+
+    raw_duration = data.get('duration_minutes') or data.get('duration') or (
+        matched_service['duration_minutes'] if matched_service else getattr(settings, 'PORTAL_DEFAULT_SLOT_MINUTES', 30)
+    )
+    try:
+        duration_minutes = int(raw_duration)
+    except (TypeError, ValueError):
+        return Response(
+            {'error': "Davomiylik noto'g'ri ko'rsatilgan."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if duration_minutes < 15 or duration_minutes > 120:
+        return Response(
+            {'error': "Davomiylik 15 dan 120 daqiqagacha bo'lishi kerak."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if matched_service:
+        service_price = Decimal(matched_service['price'])
+    else:
+        try:
+            service_price = Decimal(str(data.get('price') or '0').strip() or '0')
+        except (InvalidOperation, ValueError):
+            service_price = Decimal('0.00')
+        if service_price < 0:
+            service_price = Decimal('0.00')
+
+    slot_end = slot_start + timedelta(minutes=duration_minutes)
+    work_start_hour = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
+    work_end_hour = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
+    break_start_hour = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
+    break_end_hour = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
+
+    slot_date = slot_start.date()
+    day_start = timezone.make_aware(datetime.combine(slot_date, time(work_start_hour, 0)), tz)
+    day_end = timezone.make_aware(datetime.combine(slot_date, time(work_end_hour, 0)), tz)
+    break_start = timezone.make_aware(datetime.combine(slot_date, time(break_start_hour, 0)), tz)
+    break_end = timezone.make_aware(datetime.combine(slot_date, time(break_end_hour, 0)), tz)
+
+    if slot_start <= timezone.now():
+        return Response(
+            {'error': "O'tgan vaqtga yozilib bo'lmaydi."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if slot_start < day_start or slot_end > day_end:
+        return Response(
+            {'error': f"Ish vaqti {work_start_hour:02d}:00 dan {work_end_hour:02d}:00 gacha."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if slot_start < break_end and break_start < slot_end:
+        return Response(
+            {'error': f"{break_start_hour:02d}:00–{break_end_hour:02d}:00 tushlik tanaffusi vaqtiga yozilib bo'lmaydi."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    complaint_or_note = str(data.get('complaint_or_note') or data.get('note') or '').strip()
+
+    with transaction.atomic():
+        patient_locked = Patient.objects.select_for_update().get(pk=patient.pk)
+        profile_fields = []
+        if data.get('first_name'):
+            cleaned_first = str(data.get('first_name')).strip()[:100]
+            if cleaned_first:
+                patient_locked.first_name = cleaned_first
+                profile_fields.append('first_name')
+        if data.get('last_name') is not None and str(data.get('last_name')).strip():
+            patient_locked.last_name = str(data.get('last_name')).strip()[:100]
+            profile_fields.append('last_name')
+        if data.get('phone'):
+            digits = ''.join(ch for ch in str(data.get('phone')) if ch.isdigit())
+            if digits.startswith('998') and len(digits) == 12:
+                normalized_phone = f"+{digits}"
+            elif len(digits) == 9:
+                normalized_phone = f"+998{digits}"
+            else:
+                return Response(
+                    {'error': "Telefon raqamini +998 XX XXX XX XX formatida kiriting."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if Patient.objects.filter(phone=normalized_phone).exclude(pk=patient_locked.pk).exists():
+                return Response(
+                    {'error': "Ushbu telefon raqami boshqa bemorga tegishli."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            patient_locked.phone = normalized_phone
+            profile_fields.append('phone')
+        if profile_fields:
+            patient_locked.save(update_fields=[*profile_fields, 'updated_at'])
+
+        same_day_appts = (
+            Appointment.objects.select_for_update()
+            .filter(appointment_time__date=slot_date)
+            .exclude(status=Appointment.Status.CANCELLED)
+        )
+        for existing in same_day_appts:
+            existing_start = timezone.localtime(existing.appointment_time, tz)
+            existing_end = existing_start + timedelta(minutes=max(15, int(existing.duration_minutes or 30)))
+            if slot_start < existing_end and existing_start < slot_end:
+                return Response(
+                    {'error': "Ushbu vaqt allaqachon band qilingan. Boshqa bo'sh vaqt tanlang."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        appointment = Appointment.objects.create(
+            patient=patient_locked,
+            appointment_time=slot_start,
+            duration_minutes=duration_minutes,
+            status=Appointment.Status.PENDING,
+            complaint_or_note=complaint_or_note,
+        )
+        if procedure_name:
+            Treatment.objects.create(
+                appointment=appointment,
+                procedure_name=procedure_name,
+                price=service_price,
+                status=Treatment.Status.PLANNED,
+            )
+
+    portal_data = _build_portal_payload(patient_locked)
+    appointment_data = next(
+        (item for item in portal_data['appointments'] if item['id'] == appointment.id),
+        AppointmentDetailSerializer(appointment).data,
+    )
+    return Response(
+        {
+            'appointment': appointment_data,
+            'available_slots': _compute_slots_for_date(slot_date, duration_minutes),
+            'portal': portal_data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_topup_view(request):
+    """Mijoz balansini to'ldirish (Click / Payme / Karta)."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    data = request.data if isinstance(request.data, dict) else {}
+    raw_amount = str(data.get('amount') or data.get('amount_paid') or '').strip().replace(' ', '').replace(',', '.')
+    try:
+        amount = Decimal(raw_amount)
+    except (InvalidOperation, ValueError, TypeError):
+        return Response(
+            {'amount': ["To'lov summasini to'g'ri kiriting."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if amount <= Decimal('0.00'):
+        return Response(
+            {'amount': ["To'lov summasi 0 dan katta bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    payment_method = str(data.get('payment_method') or Payment.PaymentMethod.ONLINE).strip().upper()
+    if payment_method not in (
+        Payment.PaymentMethod.ONLINE,
+        Payment.PaymentMethod.CARD,
+        Payment.PaymentMethod.TRANSFER,
+    ):
+        payment_method = Payment.PaymentMethod.ONLINE
+
+    provider = str(data.get('provider') or '').strip()[:32]
+    custom_note = str(data.get('note') or '').strip()[:200]
+    provider_label = provider or ('Karta' if payment_method == Payment.PaymentMethod.CARD else 'Click / Payme')
+    note = custom_note or f"Mijoz portali orqali balans to'ldirish ({provider_label})"
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    with transaction.atomic():
+        patient_locked = Patient.objects.select_for_update().get(pk=patient.pk)
+        payment = Payment.objects.create(
+            patient=patient_locked,
+            appointment=None,
+            treatment=None,
+            amount_paid=amount,
+            payment_method=payment_method,
+            note=note,
+        )
+
+    portal_data = _build_portal_payload(patient_locked)
+    return Response(
+        {
+            'payment': PaymentSerializer(payment).data,
+            'patient_balance_due': portal_data['patient']['balance_due'],
+            'patient_total_paid': portal_data['patient']['total_paid'],
+            'portal': portal_data,
+        },
+        status=status.HTTP_201_CREATED,
+    )

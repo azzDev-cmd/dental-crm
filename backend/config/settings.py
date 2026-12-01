@@ -190,11 +190,32 @@ TELEGRAM_BOT_USERNAME = (
 )
 TELEGRAM_WEBHOOK_SECRET = os.getenv('TELEGRAM_WEBHOOK_SECRET', '').strip()
 TELEGRAM_WEBHOOK_URL = os.getenv('TELEGRAM_WEBHOOK_URL', '').strip()
-TELEGRAM_ADMIN_IDS = frozenset(
-    int(user_id.strip())
-    for user_id in os.getenv('TELEGRAM_ADMIN_IDS', '').split(',')
-    if user_id.strip()
+
+
+def _parse_telegram_id_list(*env_names):
+    parsed_ids = []
+    for name in env_names:
+        raw_value = os.getenv(name, '')
+        for user_id in raw_value.split(','):
+            cleaned = user_id.strip()
+            if cleaned and cleaned.lstrip('-').isdigit():
+                parsed_ids.append(int(cleaned))
+    return frozenset(parsed_ids)
+
+
+TELEGRAM_ADMIN_IDS = _parse_telegram_id_list('TELEGRAM_ADMIN_IDS')
+DENTIST_TELEGRAM_IDS = (
+    _parse_telegram_id_list('DENTIST_TELEGRAM_IDS', 'ADMIN_TELEGRAM_ID')
+    or TELEGRAM_ADMIN_IDS
 )
+if not TELEGRAM_ADMIN_IDS and DENTIST_TELEGRAM_IDS:
+    TELEGRAM_ADMIN_IDS = DENTIST_TELEGRAM_IDS
+
+PORTAL_WORK_START_HOUR = 9
+PORTAL_WORK_END_HOUR = 19
+PORTAL_BREAK_START_HOUR = 13
+PORTAL_BREAK_END_HOUR = 14
+PORTAL_DEFAULT_SLOT_MINUTES = 30
 
 # CORS settings for Frontend & Telegram Mini App (TMA)
 CORS_ALLOWED_ORIGINS = [

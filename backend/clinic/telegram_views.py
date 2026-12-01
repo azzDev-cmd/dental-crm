@@ -10,6 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import Patient
+from .portal_views import is_dentist_telegram_user, resolve_or_create_telegram_patient
 from .telegram import (
     TelegramError,
     get_webhook_secret,
@@ -63,33 +64,41 @@ def telegram_webhook(request):
         return JsonResponse({"ok": True})
 
     incoming_username = str(telegram_user.get("username") or "").strip().lstrip("@")
+    incoming_first_name = str(telegram_user.get("first_name") or "").strip()
+    incoming_last_name = str(telegram_user.get("last_name") or "").strip()
 
     if not token_payload:
+        if is_dentist_telegram_user(chat_id):
+            reply = "Assalomu alaykum! Siz shifokor (Dentist CRM) sifatida tasdiqlandingiz. Boshqaruv panelini ochish uchun ilova tugmasini bosing."
+            try:
+                send_telegram_message(chat_id, reply)
+            except TelegramError:
+                logger.exception("Could not send Telegram dentist /start response.")
+            return JsonResponse({"ok": True, "linked": False, "role": "dentist"})
+
         reply = None
         linked = False
+        created = False
         try:
-            with transaction.atomic():
-                if Patient.objects.filter(telegram_chat_id=chat_id).exists():
-                    linked = True
-                    reply = "Telegram hisobingiz allaqachon bemor kartasiga ulangan. Eslatmalar shu bot orqali yuboriladi."
-                elif incoming_username:
-                    matches = list(
-                        Patient.objects.select_for_update().filter(
-                            telegram_username__iexact=incoming_username,
-                            telegram_chat_id__isnull=True,
-                        )[:2]
-                    )
-                    if len(matches) == 1:
-                        matched_patient = matches[0]
-                        matched_patient.telegram_chat_id = chat_id
-                        matched_patient.telegram_username = incoming_username
-                        matched_patient.save(update_fields=["telegram_chat_id", "telegram_username"])
-                        linked = True
-                        reply = "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi."
+            already_linked = Patient.objects.filter(telegram_chat_id=chat_id).exists()
+            patient, created, _ = resolve_or_create_telegram_patient(
+                chat_id=chat_id,
+                username=incoming_username,
+                first_name=incoming_first_name,
+                last_name=incoming_last_name,
+            )
+            linked = patient is not None
+            if created:
+                reply = (
+                    "Assalomu alaykum! Siz uchun klinika bemor profili yaratildi. "
+                    "Mini App orqali bo'sh vaqtlarga yozilishingiz va balansingizni ko'rishingiz mumkin."
+                )
+            elif already_linked:
+                reply = "Telegram hisobingiz allaqachon bemor kartasiga ulangan. Eslatmalar shu bot orqali yuboriladi."
+            else:
+                reply = "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi."
         except IntegrityError:
             linked = False
-
-        if reply is None:
             reply = "Salom! Bemor kartangizni ulash uchun klinika yuborgan maxsus bog'lash havolasi orqali kiring."
 
         try:
@@ -97,9 +106,9 @@ def telegram_webhook(request):
         except TelegramError:
             logger.exception("Could not send Telegram /start response.")
             if linked:
-                return JsonResponse({"ok": True, "linked": True, "warning": "reply_failed"})
+                return JsonResponse({"ok": True, "linked": True, "created": created, "warning": "reply_failed"})
             return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
-        return JsonResponse({"ok": True, "linked": linked})
+        return JsonResponse({"ok": True, "linked": linked, "created": created})
 
     now = timezone.now()
     patient = None

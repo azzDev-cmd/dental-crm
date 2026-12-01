@@ -1,0 +1,1060 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  CalendarDays,
+  CalendarPlus,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  CreditCard,
+  FileText,
+  Phone,
+  RefreshCw,
+  Send,
+  Smartphone,
+  Sparkles,
+  UserCircle,
+  Wallet,
+} from 'lucide-react';
+import { dentalApi } from '../api';
+import { UzbekPhoneInput } from './SmartInputs';
+import {
+  formatUzbekPhoneDisplay,
+  isoToDisplayDate,
+  isValidUzbekPhone,
+  stripTelegramPrefix,
+} from '../utils/inputFormatters';
+
+const SERVICE_LABEL_KEYS = {
+  checkup: 'serviceCheckup',
+  cleaning: 'serviceCleaning',
+  filling: 'serviceFilling',
+  extraction: 'serviceExtraction',
+  implant: 'serviceImplant',
+};
+
+const TOPUP_PRESETS = [100000, 250000, 500000, 1000000];
+
+const TOPUP_PROVIDERS = [
+  { id: 'click', label: 'Click', method: 'ONLINE', Icon: Smartphone },
+  { id: 'payme', label: 'Payme', method: 'ONLINE', Icon: Smartphone },
+  { id: 'card', labelKey: 'paymentCard', method: 'CARD', Icon: CreditCard },
+];
+
+export default function PatientPortal({
+  initData,
+  language,
+  onChangeLanguage,
+  theme,
+  onChangeTheme,
+  t,
+  LanguageDropdown,
+  ThemeDropdown,
+  DoctorAvatar,
+  formatMoney,
+  formatBalance,
+  formatDateTime,
+  getLocalDateString,
+  getAppointmentStatusBadge,
+}) {
+  const [activeTab, setActiveTab] = useState('book');
+  const [portalData, setPortalData] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  // Booking state
+  const [selectedServiceKey, setSelectedServiceKey] = useState('checkup');
+  const [selectedDate, setSelectedDate] = useState(() => getLocalDateString());
+  const [slotsData, setSlotsData] = useState({ slots: [] });
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [selectedSlotTime, setSelectedSlotTime] = useState('');
+  const [bookingNote, setBookingNote] = useState('');
+  const [bookingFirstName, setBookingFirstName] = useState('');
+  const [bookingPhone, setBookingPhone] = useState('');
+  const [isBooking, setIsBooking] = useState(false);
+  const [bookingError, setBookingError] = useState('');
+  const [bookingSuccess, setBookingSuccess] = useState('');
+
+  // Profile completion / edit state
+  const [profileFirstName, setProfileFirstName] = useState('');
+  const [profileLastName, setProfileLastName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
+
+  // Top-up state
+  const [topUpAmount, setTopUpAmount] = useState('250000');
+  const [topUpProvider, setTopUpProvider] = useState('click');
+  const [isToppingUp, setIsToppingUp] = useState(false);
+  const [topUpError, setTopUpError] = useState('');
+  const [topUpSuccess, setTopUpSuccess] = useState('');
+
+  const syncProfileDrafts = useCallback((patient) => {
+    if (!patient) return;
+    setProfileFirstName(patient.first_name || '');
+    setProfileLastName(patient.last_name || '');
+    setProfilePhone(patient.phone || '');
+    setBookingFirstName((current) => current || patient.first_name || '');
+    setBookingPhone((current) => current || patient.phone || '');
+  }, []);
+
+  const fetchPortalMe = useCallback(async ({ background = false } = {}) => {
+    if (!background) setIsLoading(true);
+    setLoadError('');
+    try {
+      const res = await dentalApi.getPortalMe(initData);
+      if (res?.data) {
+        setPortalData(res.data);
+        syncProfileDrafts(res.data.patient);
+      }
+      return true;
+    } catch (error) {
+      const detail = error?.response?.data?.error || error?.message || t('portalRoleError');
+      setLoadError(detail);
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [initData, syncProfileDrafts, t]);
+
+  const services = useMemo(() => portalData?.services || [], [portalData?.services]);
+  const selectedService = useMemo(
+    () => services.find((item) => item.key === selectedServiceKey) || services[0] || null,
+    [services, selectedServiceKey]
+  );
+  const slotDuration = selectedService?.duration_minutes || 30;
+
+  const fetchAvailableSlots = useCallback(async (dateValue = selectedDate, durationValue = slotDuration) => {
+    setSlotsLoading(true);
+    try {
+      const res = await dentalApi.getPortalAvailableSlots(dateValue, durationValue, initData);
+      const nextSlotsData = res?.data || { slots: [] };
+      setSlotsData(nextSlotsData);
+      setSelectedSlotTime((prev) => {
+        const stillAvailable = (nextSlotsData.slots || []).some((slot) => slot.time === prev && slot.available);
+        if (stillAvailable) return prev;
+        const firstAvailable = (nextSlotsData.slots || []).find((slot) => slot.available);
+        return firstAvailable ? firstAvailable.time : '';
+      });
+    } catch (error) {
+      console.error('Available slots load failed:', error);
+      setSlotsData({ slots: [] });
+    } finally {
+      setSlotsLoading(false);
+    }
+  }, [initData, selectedDate, slotDuration]);
+
+  useEffect(() => {
+    void fetchPortalMe();
+  }, [fetchPortalMe]);
+
+  useEffect(() => {
+    void fetchAvailableSlots(selectedDate, slotDuration);
+  }, [selectedDate, slotDuration, fetchAvailableSlots]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        fetchPortalMe({ background: true }),
+        fetchAvailableSlots(selectedDate, slotDuration),
+      ]);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleBookAppointment = async (event) => {
+    event.preventDefault();
+    if (isBooking) return;
+    setBookingError('');
+    setBookingSuccess('');
+
+    if (!selectedSlotTime) {
+      setBookingError(t('portalSelectSlotError'));
+      return;
+    }
+    if (patient?.needs_profile_completion && bookingPhone && !isValidUzbekPhone(bookingPhone)) {
+      setBookingError(t('invalidPhone'));
+      return;
+    }
+
+    setIsBooking(true);
+    try {
+      const response = await dentalApi.bookPortalAppointment(
+        {
+          date: selectedDate,
+          time: selectedSlotTime,
+          service_key: selectedService?.key || 'checkup',
+          procedure_name: selectedService?.name || 'Ko‘rik',
+          duration_minutes: slotDuration,
+          complaint_or_note: bookingNote.trim(),
+          ...(patient?.needs_profile_completion && bookingFirstName.trim()
+            ? { first_name: bookingFirstName.trim() }
+            : {}),
+          ...(patient?.needs_profile_completion && bookingPhone.trim()
+            ? { phone: bookingPhone.trim() }
+            : {}),
+        },
+        initData
+      );
+      if (response?.data?.portal) {
+        setPortalData(response.data.portal);
+        syncProfileDrafts(response.data.portal.patient);
+      }
+      if (response?.data?.available_slots) {
+        setSlotsData(response.data.available_slots);
+      } else {
+        void fetchAvailableSlots(selectedDate, slotDuration);
+      }
+      setBookingNote('');
+      setSelectedSlotTime('');
+      setBookingSuccess(t('portalBookingSuccess'));
+    } catch (error) {
+      const serverMsg = error?.response?.data?.error;
+      setBookingError(serverMsg || t('portalBookingFailed'));
+      if (error?.response?.status === 409) {
+        void fetchAvailableSlots(selectedDate, slotDuration);
+      }
+    } finally {
+      setIsBooking(false);
+    }
+  };
+
+  const handleSaveProfile = async (event) => {
+    event.preventDefault();
+    if (isSavingProfile) return;
+    setProfileError('');
+    setProfileSuccess('');
+
+    if (!profileFirstName.trim()) {
+      setProfileError(t('firstNameRequired'));
+      return;
+    }
+    if (profilePhone.trim() && !isValidUzbekPhone(profilePhone)) {
+      setProfileError(t('invalidPhone'));
+      return;
+    }
+
+    setIsSavingProfile(true);
+    try {
+      const response = await dentalApi.updatePortalMe(
+        {
+          first_name: profileFirstName.trim(),
+          last_name: profileLastName.trim(),
+          phone: profilePhone.trim(),
+        },
+        initData
+      );
+      if (response?.data) {
+        setPortalData(response.data);
+        syncProfileDrafts(response.data.patient);
+      }
+      setProfileSuccess(t('portalProfileUpdated'));
+    } catch (error) {
+      const data = error?.response?.data;
+      const msg =
+        data?.error ||
+        data?.phone?.[0] ||
+        data?.first_name?.[0] ||
+        t('profileSaveFailed');
+      setProfileError(msg);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleTopUp = async (event) => {
+    event.preventDefault();
+    if (isToppingUp) return;
+    setTopUpError('');
+    setTopUpSuccess('');
+
+    const numericAmount = Number(String(topUpAmount).replace(/\s+/g, '').replace(',', '.'));
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setTopUpError(t('invalidAmount'));
+      return;
+    }
+
+    const chosenProvider = TOPUP_PROVIDERS.find((item) => item.id === topUpProvider) || TOPUP_PROVIDERS[0];
+    setIsToppingUp(true);
+    try {
+      const response = await dentalApi.topUpPortalBalance(
+        {
+          amount: numericAmount,
+          payment_method: chosenProvider.method,
+          provider: chosenProvider.label || t(chosenProvider.labelKey),
+        },
+        initData
+      );
+      if (response?.data?.portal) {
+        setPortalData(response.data.portal);
+      } else {
+        await fetchPortalMe({ background: true });
+      }
+      setTopUpSuccess(t('portalTopUpSuccess'));
+    } catch (error) {
+      const data = error?.response?.data;
+      setTopUpError(data?.error || data?.amount?.[0] || t('portalTopUpFailed'));
+    } finally {
+      setIsToppingUp(false);
+    }
+  };
+
+  const clinic = portalData?.clinic || {
+    clinic_name: 'Dental CRM',
+    doctor_name: 'Dr. Azizbek',
+    specialty: 'Stomatolog-terapevt',
+    phone: '',
+    telegram_username: '',
+    avatar_data: '',
+  };
+  const patient = portalData?.patient || null;
+  const appointments = portalData?.appointments || [];
+  const treatments = portalData?.treatments || [];
+  const payments = portalData?.payments || [];
+
+  const [todayDateKey] = useState(() => getLocalDateString());
+  const upcomingAppointments = appointments.filter(
+    (item) => item.status !== 'CANCELLED' && item.status !== 'COMPLETED'
+  );
+  const pastAppointments = appointments.filter(
+    (item) => !upcomingAppointments.some((up) => up.id === item.id)
+  );
+
+  const quickDates = useMemo(() => {
+    const [y, m, d] = todayDateKey.split('-').map(Number);
+    const offsets = [0, 1, 2];
+    const labels = [t('portalTodayLabel'), t('portalTomorrowLabel'), t('portalDayAfterLabel')];
+    return offsets.map((offset, index) => {
+      const dateObj = new Date(y, (m || 1) - 1, (d || 1) + offset);
+      return {
+        value: getLocalDateString(dateObj),
+        label: labels[index],
+      };
+    });
+  }, [getLocalDateString, t, todayDateKey]);
+
+  const serviceDisplayName = (service) => {
+    const key = SERVICE_LABEL_KEYS[service?.key];
+    return key ? t(key) : service?.name || '';
+  };
+
+  return (
+    <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+      <header className="app-header sticky top-0 z-50 shrink-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/60"
+        />
+        <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <DoctorAvatar
+              name={clinic.doctor_name || clinic.clinic_name}
+              avatar={clinic.avatar_data}
+              className="h-9 w-9 border border-white/80 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base leading-tight font-bold text-sky-600 dark:text-sky-400">
+                {clinic.clinic_name || 'Dental CRM'}
+              </h1>
+              <p className="flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
+                <span className="truncate">{t('portalBadge')}</span>
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeDropdown theme={theme} onChange={onChangeTheme} t={t} />
+            <LanguageDropdown language={language} onChange={onChangeLanguage} t={t} />
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing || isLoading}
+              aria-label={t('refreshData')}
+              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+            >
+              <RefreshCw className={`h-5 w-5 ${isRefreshing || isLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''}`} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
+        {loadError && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200/80 bg-rose-50/80 px-3 py-2.5 text-sm text-rose-700 backdrop-blur-md dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+          >
+            <span className="min-w-0 flex-1">{loadError}</span>
+            <button
+              type="button"
+              onClick={() => fetchPortalMe()}
+              className="shrink-0 font-semibold underline"
+            >
+              {t('refreshData')}
+            </button>
+          </div>
+        )}
+
+        {isLoading && !portalData ? (
+          <div className="glass-card flex items-center justify-center gap-2 rounded-3xl p-8 text-sm text-slate-600 dark:text-slate-300">
+            <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
+            <span>{t('loading')}</span>
+          </div>
+        ) : null}
+
+        {/* TAB 1: BOOK APPOINTMENT */}
+        {activeTab === 'book' && (
+          <div className="space-y-3">
+            <div className="glass-card rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:from-sky-500/20 dark:via-slate-900/75 dark:to-indigo-500/15">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
+                    <Sparkles className="h-3 w-3" />
+                    {clinic.doctor_name}
+                  </p>
+                  <h2 className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+                    {t('portalHeroTitle')}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                    {t('portalHeroSubtitle')}
+                  </p>
+                </div>
+                {stripTelegramPrefix(clinic.telegram_username) && (
+                  <a
+                    href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(clinic.telegram_username))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t('telegramAccount')}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-sky-200/80 bg-white/80 text-sky-600 shadow-sm transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-sky-300"
+                  >
+                    <Send className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleBookAppointment}
+              className="glass-card box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/10 dark:bg-slate-900/80"
+            >
+              {/* Service selector */}
+              {services.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t('portalChooseService')}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {services.map((service) => {
+                      const active = selectedService?.key === service.key;
+                      return (
+                        <button
+                          key={service.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedServiceKey(service.key);
+                            setBookingSuccess('');
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition ${
+                            active
+                              ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
+                              : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold">{serviceDisplayName(service)}</p>
+                            <p className="text-[11px] opacity-75">
+                              {t('portalDurationMinutes', { minutes: service.duration_minutes })}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-xs font-bold text-sky-700 dark:text-sky-300">
+                            {formatMoney(service.price)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Date selector */}
+              <div>
+                <label htmlFor="portal-booking-date" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {t('portalChooseDate')}
+                </label>
+                <div className="mb-2 flex gap-2">
+                  {quickDates.map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(item.value);
+                        setBookingSuccess('');
+                      }}
+                      className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
+                        selectedDate === item.value
+                          ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
+                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative box-border w-full min-w-0 max-w-full">
+                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
+                  <input
+                    id="portal-booking-date"
+                    type="date"
+                    min={getLocalDateString()}
+                    value={selectedDate}
+                    onChange={(event) => {
+                      if (event.target.value) {
+                        setSelectedDate(event.target.value);
+                        setBookingSuccess('');
+                      }
+                    }}
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Slots grid */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t('portalAvailableSlots')}
+                  </p>
+                  {slotsLoading && <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" />}
+                </div>
+                <p className="mb-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  {t('portalWorkBreakHint')}
+                </p>
+
+                {slotsData.slots?.length > 0 && slotsData.slots.some((slot) => slot.available) ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {slotsData.slots.map((slot) => {
+                      const isSelected = selectedSlotTime === slot.time && slot.available;
+                      return (
+                        <button
+                          key={slot.time}
+                          type="button"
+                          disabled={!slot.available}
+                          onClick={() => {
+                            setSelectedSlotTime(slot.time);
+                            setBookingError('');
+                            setBookingSuccess('');
+                          }}
+                          className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                            !slot.available
+                              ? 'cursor-not-allowed border-slate-200/50 bg-slate-100/60 text-slate-400 line-through opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-slate-500'
+                              : isSelected
+                                ? 'border-sky-600 bg-sky-600 text-white shadow-sm shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
+                                : 'border-slate-200/80 bg-white/75 text-slate-800 hover:border-sky-300 hover:bg-sky-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          {slot.time}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 p-3 text-center text-xs text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-300">
+                    {slotsLoading ? t('loading') : t('portalNoFreeSlots')}
+                  </div>
+                )}
+              </div>
+
+              {patient?.needs_profile_completion && (
+                <div className="space-y-2.5 rounded-2xl border border-sky-200/70 bg-sky-500/10 p-3 dark:border-sky-400/20 dark:bg-sky-400/10">
+                  <p className="text-xs font-semibold text-sky-800 dark:text-sky-200">
+                    {t('portalCompleteProfileTitle')}
+                  </p>
+                  <input
+                    type="text"
+                    value={bookingFirstName}
+                    onChange={(event) => setBookingFirstName(event.target.value)}
+                    placeholder={t('firstName')}
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/10 dark:text-white"
+                    required
+                  />
+                  <UzbekPhoneInput
+                    value={bookingPhone}
+                    onChange={setBookingPhone}
+                    placeholder={t('phoneExample')}
+                    invalidMessage={t('invalidPhone')}
+                    required
+                  />
+                </div>
+              )}
+
+              <div className="box-border w-full min-w-0 max-w-full">
+                <label htmlFor="portal-booking-note" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {t('noteComplaint')}
+                </label>
+                <div className="relative box-border w-full min-w-0 max-w-full">
+                  <FileText className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  <textarea
+                    id="portal-booking-note"
+                    rows="2"
+                    value={bookingNote}
+                    onChange={(event) => setBookingNote(event.target.value)}
+                    onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+                    placeholder={t('exampleNote')}
+                    className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {bookingError && (
+                <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
+                  {bookingError}
+                </p>
+              )}
+              {bookingSuccess && (
+                <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{bookingSuccess}</span>
+                </p>
+              )}
+
+              <div className="pb-1">
+                <button
+                  type="submit"
+                  disabled={isBooking || !selectedSlotTime}
+                  className="box-border flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                >
+                  {isBooking
+                    ? <RefreshCw className="h-4 w-4 animate-spin" />
+                    : <CalendarPlus className="h-4 w-4" />}
+                  {isBooking ? t('saving') : t('portalBookNow')}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* TAB 2: PATIENT CARD */}
+        {activeTab === 'card' && patient && (
+          <div className="space-y-3">
+            <div className="glass-card rounded-3xl p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">{patient.full_name}</h2>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    <span>{patient.phone ? formatUzbekPhoneDisplay(patient.phone) : t('notEntered')}</span>
+                  </p>
+                  {patient.birth_date && (
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                      {t('birthDate')}: {isoToDisplayDate(patient.birth_date)}
+                    </p>
+                  )}
+                </div>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                  Number(patient.balance_due || 0) < 0
+                    ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
+                    : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
+                }`}>
+                  {formatBalance(patient.balance_due, language, t('currency'))}
+                </span>
+              </div>
+
+              {patient.medical_notes && (
+                <div className="mt-3 border-t border-slate-200/90 pt-3 dark:border-slate-700/80">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t('portalDoctorNotes')}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-white">
+                    {patient.medical_notes}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Profile completion / update form */}
+            <form onSubmit={handleSaveProfile} className="glass-card space-y-3 rounded-3xl p-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {t('portalCompleteProfileTitle')}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  {t('portalCompleteProfileSubtitle')}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={profileFirstName}
+                  onChange={(event) => setProfileFirstName(event.target.value)}
+                  placeholder={t('firstName')}
+                  className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  required
+                />
+                <input
+                  type="text"
+                  value={profileLastName}
+                  onChange={(event) => setProfileLastName(event.target.value)}
+                  placeholder={t('lastName')}
+                  className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+              <UzbekPhoneInput
+                value={profilePhone}
+                onChange={setProfilePhone}
+                placeholder={t('phoneExample')}
+                invalidMessage={t('invalidPhone')}
+              />
+              {profileError && (
+                <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>
+              )}
+              {profileSuccess && (
+                <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
+              )}
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+              >
+                {isSavingProfile && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                {isSavingProfile ? t('saving') : t('portalSaveProfile')}
+              </button>
+            </form>
+
+            {/* Upcoming & past appointments */}
+            <section className="space-y-2.5">
+              <h3 className="px-1 text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
+                {t('portalUpcomingAppointments')} ({upcomingAppointments.length})
+              </h3>
+              {upcomingAppointments.length === 0 ? (
+                <div className="glass-card rounded-3xl p-4 text-center text-xs text-slate-600 dark:text-slate-300">
+                  {t('portalNoAppointments')}
+                </div>
+              ) : (
+                upcomingAppointments.map((appt) => {
+                  const badge = getAppointmentStatusBadge(appt.status, t);
+                  return (
+                    <article key={appt.id} className="glass-card space-y-2 rounded-3xl p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                            <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                            <span>{formatDateTime(appt.appointment_time)}</span>
+                          </p>
+                          {appt.complaint_or_note && (
+                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                              {appt.complaint_or_note}
+                            </p>
+                          )}
+                        </div>
+                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                          {badge.label}
+                        </span>
+                      </div>
+                      {appt.treatments?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 border-t border-slate-200/90 pt-2 dark:border-slate-700/80">
+                          {appt.treatments.map((tr) => (
+                            <span
+                              key={tr.id}
+                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-700 dark:border-sky-400/20 dark:text-sky-300"
+                            >
+                              <span>{tr.procedure_name}</span>
+                              <span>•</span>
+                              <span>{formatMoney(tr.price)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })
+              )}
+            </section>
+
+            {pastAppointments.length > 0 && (
+              <section className="space-y-2.5">
+                <h3 className="px-1 text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
+                  {t('portalPastAppointments')} ({pastAppointments.length})
+                </h3>
+                {pastAppointments.map((appt) => {
+                  const badge = getAppointmentStatusBadge(appt.status, t);
+                  return (
+                    <article key={appt.id} className={`glass-card space-y-2 rounded-3xl p-4 ${appt.status === 'CANCELLED' ? 'opacity-65' : ''}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          {formatDateTime(appt.appointment_time)}
+                        </p>
+                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                          {badge.label}
+                        </span>
+                      </div>
+                      {appt.treatments?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {appt.treatments.map((tr) => (
+                            <span
+                              key={tr.id}
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2 py-0.5 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            >
+                              <span>{tr.procedure_name}</span>
+                              <span>•</span>
+                              <span>{formatMoney(tr.price)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            {/* Treatments history */}
+            <section className="glass-card space-y-2.5 rounded-3xl p-4">
+              <div className="flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {t('portalProvidedServices')}
+                </h3>
+              </div>
+              {treatments.length === 0 ? (
+                <p className="text-xs text-slate-600 dark:text-slate-300">{t('portalNoServices')}</p>
+              ) : (
+                <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
+                  {treatments.map((tr) => (
+                    <div key={tr.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                          {tr.procedure_name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {formatDateTime(tr.performed_at)}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          {formatMoney(tr.price)}
+                        </p>
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          tr.is_paid
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                        }`}>
+                          {t(tr.is_paid ? 'portalPaidBadge' : 'portalUnpaidBadge')}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: BALANCE & TOPUP */}
+        {activeTab === 'balance' && patient && (
+          <div className="space-y-3">
+            <div className={`glass-card rounded-3xl p-5 ${
+              Number(patient.balance_due || 0) < 0
+                ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
+                : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'
+            }`}>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('currentBalance')}</p>
+              <p className={`mt-1 text-2xl font-bold tracking-tight ${
+                Number(patient.balance_due || 0) < 0
+                  ? 'text-rose-600 dark:text-rose-300'
+                  : 'text-emerald-600 dark:text-emerald-300'
+              }`}>
+                {formatBalance(patient.balance_due, language, t('currency'))}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200/90 pt-3 text-xs dark:border-slate-700/80">
+                <div>
+                  <p className="text-slate-600 dark:text-slate-300">{t('totalPaid')}</p>
+                  <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_paid)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-600 dark:text-slate-300">{t('totalServices')}</p>
+                  <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_cost)}</p>
+                </div>
+              </div>
+              {Number(patient.unpaid_services_count || 0) > 0 && (
+                <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('unpaidServices', { count: patient.unpaid_services_count })}</span>
+                </p>
+              )}
+            </div>
+
+            <form onSubmit={handleTopUp} className="glass-card space-y-3.5 rounded-3xl p-5">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  {t('portalTopUpTitle')}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {TOPUP_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setTopUpAmount(String(preset));
+                      setTopUpError('');
+                      setTopUpSuccess('');
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      Number(topUpAmount) === preset
+                        ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
+                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
+                    }`}
+                  >
+                    {formatMoney(preset)}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label htmlFor="portal-topup-amount" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {t('portalTopUpAmount')}
+                </label>
+                <input
+                  id="portal-topup-amount"
+                  type="number"
+                  min="1000"
+                  step="1000"
+                  value={topUpAmount}
+                  onChange={(event) => setTopUpAmount(event.target.value)}
+                  className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  required
+                />
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {t('portalTopUpProvider')}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {TOPUP_PROVIDERS.map((provider) => {
+                    const ProviderIcon = provider.Icon;
+                    const active = topUpProvider === provider.id;
+                    return (
+                      <button
+                        key={provider.id}
+                        type="button"
+                        onClick={() => setTopUpProvider(provider.id)}
+                        className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
+                            : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                        }`}
+                      >
+                        <ProviderIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{provider.label || t(provider.labelKey)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {topUpError && (
+                <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{topUpError}</p>
+              )}
+              {topUpSuccess && (
+                <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{topUpSuccess}</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={isToppingUp}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-600 active:scale-[0.99] disabled:opacity-60 dark:bg-emerald-500/90 dark:hover:bg-emerald-500"
+              >
+                {isToppingUp
+                  ? <RefreshCw className="h-4 w-4 animate-spin" />
+                  : <Wallet className="h-4 w-4" />}
+                {isToppingUp ? t('saving') : t('portalTopUpSubmit')}
+              </button>
+            </form>
+
+            <section className="glass-card space-y-2.5 rounded-3xl p-4">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t('paymentHistory')}</h3>
+              {payments.length === 0 ? (
+                <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
+              ) : (
+                <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
+                  {payments.map((payment) => {
+                    const isDeposit = !payment.treatment;
+                    return (
+                      <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                            {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
+                          </p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            {formatDateTime(payment.payment_date)}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 text-xs font-bold ${
+                          isDeposit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'
+                        }`}>
+                          {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/70 px-4 py-2 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('book')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${
+              activeTab === 'book'
+                ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Calendar className="mb-0.5 h-5 w-5" />
+            {t('portalTabBook')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('card')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${
+              activeTab === 'card'
+                ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <UserCircle className="mb-0.5 h-5 w-5" />
+            {t('portalTabCard')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('balance')}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${
+              activeTab === 'balance'
+                ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Wallet className="mb-0.5 h-5 w-5" />
+            {t('portalTabBalance')}
+          </button>
+        </nav>
+      </div>
+    </div>
+  );
+}

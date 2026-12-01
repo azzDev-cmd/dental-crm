@@ -227,6 +227,9 @@ class PatientListSerializer(_PatientFinancialsMixin):
             'unpaid_services_count',
             'created_at',
         ]
+        extra_kwargs = {
+            'phone': {'required': True, 'allow_blank': False, 'allow_null': False},
+        }
 
 
 # -------------------------------------------------------------
@@ -272,6 +275,7 @@ class AppointmentListSerializer(serializers.ModelSerializer):
             'patient',
             'patient_id',
             'appointment_time',
+            'duration_minutes',
             'status',
             'status_display',
             'complaint_or_note',
@@ -328,6 +332,7 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             'patient',
             'patient_id',
             'appointment_time',
+            'duration_minutes',
             'status',
             'status_display',
             'complaint_or_note',

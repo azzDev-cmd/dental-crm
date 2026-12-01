@@ -631,6 +631,103 @@ export const dentalApi = {
     }
     return response;
   },
+
+  // Mijoz portali (Patient Mini App) API lari
+  getPortalRole: (initData, config = {}) =>
+    api.get('/portal/role/', {
+      ...noCacheParams({}, config),
+      headers: {
+        ...(config.headers || {}),
+        'X-Telegram-Init-Data': initData || '',
+      },
+    }),
+  getPortalMe: (initData, config = {}) =>
+    withRetry(
+      (attemptSignal) =>
+        api.get('/portal/me/', {
+          ...noCacheParams({}, config, attemptSignal),
+          headers: {
+            ...(config.headers || {}),
+            'X-Telegram-Init-Data': initData || '',
+          },
+        }),
+      {
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+        maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+        signal: config.signal,
+      }
+    ),
+  updatePortalMe: (data, initData, config = {}) =>
+    runMutationRequest(
+      (reqConfig) =>
+        api.patch(
+          '/portal/me/',
+          {
+            ...data,
+            ...(data.phone !== undefined ? { phone: normalizeUzbekPhoneForApi(data.phone) || '' } : {}),
+            ...(data.birth_date !== undefined
+              ? { birth_date: data.birth_date ? normalizeDateForApi(data.birth_date) : null }
+              : {}),
+          },
+          {
+            ...reqConfig,
+            headers: {
+              ...(reqConfig.headers || {}),
+              'X-Telegram-Init-Data': initData || '',
+            },
+          }
+        ),
+      config
+    ),
+  getPortalAvailableSlots: (date, duration = 30, initData = '', config = {}) =>
+    api.get('/portal/available-slots/', {
+      ...noCacheParams({ date, duration }, config),
+      headers: {
+        ...(config.headers || {}),
+        'X-Telegram-Init-Data': initData || '',
+      },
+    }),
+  bookPortalAppointment: (data, initData, config = {}) =>
+    runMutationRequest(
+      (reqConfig) =>
+        api.post(
+          '/portal/book/',
+          {
+            ...data,
+            ...(data.phone ? { phone: normalizeUzbekPhoneForApi(data.phone) || '' } : {}),
+          },
+          {
+            ...reqConfig,
+            headers: {
+              ...(reqConfig.headers || {}),
+              'X-Telegram-Init-Data': initData || '',
+            },
+          }
+        ),
+      { retryOnTimeout: false, ...config }
+    ),
+  topUpPortalBalance: (data, initData, config = {}) =>
+    runMutationRequest(
+      (reqConfig) =>
+        api.post(
+          '/portal/topup/',
+          {
+            ...data,
+            ...(data?.amount !== undefined
+              ? { amount: String(data.amount).trim().replace(/\s+/g, '').replace(',', '.') }
+              : {}),
+          },
+          {
+            ...reqConfig,
+            headers: {
+              ...(reqConfig.headers || {}),
+              'X-Telegram-Init-Data': initData || '',
+            },
+          }
+        ),
+      { retryOnTimeout: false, ...config }
+    ),
 };
 
 export default api;

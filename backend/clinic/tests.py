@@ -877,3 +877,179 @@ class AdminStaticAndTelegramListTests(APITestCase):
         admin_res = self.client.get('/admin/login/')
         self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
         self.assertIn('/static/unfold/', admin_res.content.decode('utf-8'))
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='123456:unit-test-token',
+    DENTIST_TELEGRAM_IDS=frozenset({42}),
+    TELEGRAM_ADMIN_IDS=frozenset({42}),
+    TELEGRAM_WEBHOOK_SECRET='test-webhook-secret',
+)
+class PatientPortalDualModeTests(APITestCase):
+    def make_init_data(self, user_id=777001, first_name='Madina', last_name='Aliyeva', username='madina_uz'):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({
+                'id': user_id,
+                'first_name': first_name,
+                'last_name': last_name,
+                'username': username,
+            }),
+        }
+        data_check_string = '\n'.join(
+            f'{key}={value}' for key, value in sorted(data.items())
+        )
+        secret_key = hmac.new(
+            b'WebAppData',
+            b'123456:unit-test-token',
+            hashlib.sha256,
+        ).digest()
+        data['hash'] = hmac.new(
+            secret_key,
+            data_check_string.encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        return urlencode(data)
+
+    def test_role_detection_distinguishes_dentist_and_patient(self):
+        dentist_res = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=self.make_init_data(user_id=42, first_name='Azizbek'),
+        )
+        self.assertEqual(dentist_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(dentist_res.data['role'], 'dentist')
+        self.assertTrue(dentist_res.data['in_telegram'])
+
+        patient_res = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=self.make_init_data(user_id=777001),
+        )
+        self.assertEqual(patient_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patient_res.data['role'], 'patient')
+        self.assertTrue(patient_res.data['in_telegram'])
+        self.assertTrue(Patient.objects.filter(telegram_chat_id=777001).exists())
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_plain_start_auto_creates_new_patient_and_recognizes_dentist(self, send_message):
+        dentist_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': 42, 'type': 'private'},
+                    'from': {'id': 42, 'first_name': 'Doctor'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(dentist_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(dentist_res.json()['role'], 'dentist')
+        self.assertFalse(Patient.objects.filter(telegram_chat_id=42).exists())
+
+        patient_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': 888999, 'type': 'private'},
+                    'from': {'id': 888999, 'first_name': 'Sardor', 'last_name': 'Karimov', 'username': 'sardor_k'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(patient_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(patient_res.json()['linked'])
+        self.assertTrue(patient_res.json()['created'])
+        created_patient = Patient.objects.get(telegram_chat_id=888999)
+        self.assertEqual(created_patient.first_name, 'Sardor')
+        self.assertEqual(created_patient.last_name, 'Karimov')
+        self.assertEqual(created_patient.telegram_username, 'sardor_k')
+        self.assertIsNone(created_patient.phone)
+        self.assertEqual(send_message.call_count, 2)
+
+    def test_portal_me_isolates_patient_and_allows_profile_update(self):
+        other = Patient.objects.create(
+            first_name='Other',
+            last_name='Secret',
+            phone='+998901119988',
+            telegram_chat_id=999111,
+            medical_notes='Maxfiy tibbiy izoh',
+        )
+        unauth = self.client.get(reverse('portal-me'))
+        self.assertEqual(unauth.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        init_data = self.make_init_data(user_id=777002, first_name='Dilnoza', last_name='R')
+        me_res = self.client.get(
+            reverse('portal-me'),
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(me_res.data['patient']['id'], other.id)
+        self.assertTrue(me_res.data['patient']['needs_profile_completion'])
+
+        patch_res = self.client.patch(
+            reverse('portal-me'),
+            {'phone': '+998901234567', 'first_name': 'Dilnoza'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['patient']['phone'], '+998901234567')
+        self.assertFalse(patch_res.data['patient']['needs_profile_completion'])
+
+    def test_available_slots_booking_and_topup_flow(self):
+        target_date = (timezone.localdate() + timedelta(days=3)).isoformat()
+        slots_url = reverse('portal-available-slots') + f'?date={target_date}&duration=30'
+        slots_res = self.client.get(slots_url)
+        self.assertEqual(slots_res.status_code, status.HTTP_200_OK)
+        slot_times = {s['time']: s for s in slots_res.data['slots']}
+        self.assertIn('09:00', slot_times)
+        self.assertTrue(slot_times['09:00']['available'])
+        # Lunch break 13:00-14:00 should not appear as bookable slots
+        self.assertNotIn('13:00', slot_times)
+        self.assertNotIn('13:30', slot_times)
+
+        init_data = self.make_init_data(user_id=777003, first_name='Jasur', last_name='T')
+        book_res = self.client.post(
+            reverse('portal-book'),
+            {
+                'date': target_date,
+                'time': '10:00',
+                'service_key': 'cleaning',
+                'complaint_or_note': 'Tish tozalashga yozilmoqchiman',
+                'phone': '+998907654321',
+            },
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(book_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(book_res.data['appointment']['status'], Appointment.Status.PENDING)
+        self.assertEqual(len(book_res.data['appointment']['treatments']), 1)
+
+        # Booking the same slot again must fail with 409 Conflict
+        second_init = self.make_init_data(user_id=777004, first_name='Another', last_name='User')
+        conflict_res = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '10:00', 'service_key': 'checkup'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=second_init,
+        )
+        self.assertEqual(conflict_res.status_code, status.HTTP_409_CONFLICT)
+
+        # Updated slots mark 10:00 as unavailable
+        slots_after = self.client.get(slots_url)
+        after_map = {s['time']: s for s in slots_after.data['slots']}
+        self.assertFalse(after_map['10:00']['available'])
+
+        # Top up patient balance
+        topup_res = self.client.post(
+            reverse('portal-topup'),
+            {'amount': '250000', 'payment_method': 'ONLINE', 'provider': 'Payme'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(topup_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(topup_res.data['patient_balance_due'], '250000.00')
+        self.assertEqual(topup_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)

@@ -172,6 +172,8 @@ def parse_verified_web_app_data(init_data):
     return {
         "user_id": user_id,
         "username": str(user.get("username") or "").strip().lstrip("@"),
+        "first_name": str(user.get("first_name") or "").strip(),
+        "last_name": str(user.get("last_name") or "").strip(),
         "start_param": str(data.get("start_param") or "").strip(),
     }
 

@@ -9,6 +9,13 @@ from .views import (
     health_check,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
+from .portal_views import (
+    portal_available_slots_view,
+    portal_book_view,
+    portal_me_view,
+    portal_role_view,
+    portal_topup_view,
+)
 
 router = DefaultRouter()
 router.register(r'patients', PatientViewSet, basename='patient')
@@ -22,5 +29,10 @@ urlpatterns = [
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
     path('telegram/link-webapp/', telegram_link_webapp, name='telegram-link-webapp'),
+    path('portal/role/', portal_role_view, name='portal-role'),
+    path('portal/me/', portal_me_view, name='portal-me'),
+    path('portal/available-slots/', portal_available_slots_view, name='portal-available-slots'),
+    path('portal/book/', portal_book_view, name='portal-book'),
+    path('portal/topup/', portal_topup_view, name='portal-topup'),
     path('', include(router.urls)),
 ]
