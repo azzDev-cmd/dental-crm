@@ -24,6 +24,7 @@ class TreatmentSerializer(serializers.ModelSerializer):
     """Muolaja (bajarilgan ish) serializeri"""
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     is_paid = serializers.SerializerMethodField()
+    is_completed = serializers.SerializerMethodField()
 
     def get_is_paid(self, treatment):
         if treatment.status == Treatment.Status.CANCELLED:
@@ -32,6 +33,9 @@ class TreatmentSerializer(serializers.ModelSerializer):
             return treatment.payments is not None
         except Payment.DoesNotExist:
             return False
+
+    def get_is_completed(self, treatment):
+        return treatment.status == Treatment.Status.COMPLETED
 
     def to_internal_value(self, data):
         if isinstance(data, dict):
@@ -61,6 +65,7 @@ class TreatmentSerializer(serializers.ModelSerializer):
             'price',
             'status',
             'status_display',
+            'is_completed',
             'is_paid',
             'performed_at',
         ]
@@ -350,6 +355,13 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['reminder_sent_at', 'reminded_at', 'is_reminded']
 
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and 'procedure_name' not in data and 'service_name' in data:
+            normalized = data.copy()
+            normalized['procedure_name'] = normalized.pop('service_name')
+            data = normalized
+        return super().to_internal_value(data)
+
     @transaction.atomic
     def update(self, instance, validated_data):
         previous_appointment_time = instance.appointment_time
@@ -359,13 +371,23 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         price = validated_data.pop('price', None)
         has_procedure = procedure_name is not None
         has_price = price is not None
+        if (
+            has_price
+            and not has_procedure
+            and validated_data.get('status') == Appointment.Status.COMPLETED
+        ):
+            fallback_name = str(
+                validated_data.get('complaint_or_note') or instance.complaint_or_note or ''
+            ).strip()
+            if fallback_name:
+                procedure_name = fallback_name[:255]
+                has_procedure = True
         if has_procedure != has_price:
             raise serializers.ValidationError(
                 {'procedure_name': 'Xizmat nomi va narxi birgalikda berilishi kerak.'}
             )
 
         appointment = super().update(instance, validated_data)
-        appointment.sync_status_effects()
         if (
             appointment.reminder_sent_at
             and (
@@ -376,41 +398,44 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             appointment.reminder_sent_at = None
             appointment.reminder_sent_to_chat_id = None
             appointment.save(update_fields=['reminder_sent_at', 'reminder_sent_to_chat_id'])
-        if not has_procedure:
-            return appointment
 
-        if treatment_id is not None:
-            try:
-                treatment = Treatment.objects.select_for_update().get(
-                    pk=treatment_id,
-                    appointment=appointment
+        if has_procedure:
+            if treatment_id is not None:
+                try:
+                    treatment = Treatment.objects.select_for_update().get(
+                        pk=treatment_id,
+                        appointment=appointment
+                    )
+                except Treatment.DoesNotExist as error:
+                    raise serializers.ValidationError(
+                        {'treatment_id': 'Xizmat ushbu qabulga tegishli emas.'}
+                    ) from error
+            else:
+                treatment = appointment.treatments.select_for_update().first()
+
+            if treatment is None:
+                Treatment.objects.create(
+                    appointment=appointment,
+                    procedure_name=procedure_name,
+                    price=price,
+                    status=(
+                        Treatment.Status.COMPLETED
+                        if appointment.status == Appointment.Status.COMPLETED
+                        else Treatment.Status.PLANNED
+                    ),
                 )
-            except Treatment.DoesNotExist as error:
+            elif Payment.objects.filter(treatment=treatment).exists() and (
+                treatment.procedure_name != procedure_name or treatment.price != price
+            ):
                 raise serializers.ValidationError(
-                    {'treatment_id': 'Xizmat ushbu qabulga tegishli emas.'}
-                ) from error
-        else:
-            treatment = appointment.treatments.select_for_update().first()
+                    {'treatment_id': "To'langan xizmatning nomi yoki narxini o'zgartirib bo'lmaydi."}
+                )
+            else:
+                treatment.procedure_name = procedure_name
+                treatment.price = price
+                treatment.save(update_fields=['procedure_name', 'price'])
 
-        if treatment is None:
-            Treatment.objects.create(
-                appointment=appointment,
-                procedure_name=procedure_name,
-                price=price,
-                status=Treatment.Status.PLANNED
-            )
-            return appointment
-
-        if Payment.objects.filter(treatment=treatment).exists() and (
-            treatment.procedure_name != procedure_name or treatment.price != price
-        ):
-            raise serializers.ValidationError(
-                {'treatment_id': "To'langan xizmatning nomi yoki narxini o'zgartirib bo'lmaydi."}
-            )
-
-        treatment.procedure_name = procedure_name
-        treatment.price = price
-        treatment.save(update_fields=['procedure_name', 'price'])
+        appointment.sync_status_effects(procedure_name=procedure_name, price=price)
         return appointment
 
 
@@ -461,9 +486,42 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
     balance_due = serializers.SerializerMethodField()
     unpaid_services_count = serializers.SerializerMethodField()
     appointments = AppointmentDetailSerializer(many=True, read_only=True)
+    treatments = serializers.SerializerMethodField()
+    completed_treatments = serializers.SerializerMethodField()
     payments = PaymentSerializer(many=True, read_only=True)
     teeth = PatientToothSerializer(many=True, read_only=True)
     telegram_linked = serializers.SerializerMethodField()
+
+    def _active_treatments(self, patient):
+        prefetched = getattr(patient, '_prefetched_objects_cache', {})
+        if 'appointments' in prefetched:
+            items = [
+                treatment
+                for appointment in patient.appointments.all()
+                if appointment.status != Appointment.Status.CANCELLED
+                for treatment in appointment.treatments.all()
+                if treatment.status != Treatment.Status.CANCELLED
+            ]
+            items.sort(key=lambda item: item.performed_at, reverse=True)
+            return items
+        return list(
+            Treatment.objects.filter(appointment__patient=patient)
+            .exclude(status=Treatment.Status.CANCELLED)
+            .exclude(appointment__status=Appointment.Status.CANCELLED)
+            .select_related('payments')
+            .order_by('-performed_at')
+        )
+
+    def get_treatments(self, patient):
+        return TreatmentSerializer(self._active_treatments(patient), many=True).data
+
+    def get_completed_treatments(self, patient):
+        completed = [
+            item
+            for item in self._active_treatments(patient)
+            if item.status == Treatment.Status.COMPLETED
+        ]
+        return TreatmentSerializer(completed, many=True).data
 
     def get_telegram_linked(self, patient):
         return patient.telegram_chat_id is not None
@@ -514,6 +572,8 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
             'balance_due',
             'unpaid_services_count',
             'appointments',
+            'treatments',
+            'completed_treatments',
             'payments',
             'teeth',
             'created_at',

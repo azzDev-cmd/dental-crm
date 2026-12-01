@@ -158,32 +158,64 @@ class Appointment(models.Model):
         total = self.treatments.aggregate(total=Sum('price'))['total']
         return total or 0
 
-    def sync_status_effects(self):
+    def sync_status_effects(self, procedure_name=None, price=None):
         """Qabul holatiga mos ravishda bog'langan muolajalar va to'lovlarni sinxronlaydi."""
+        now = timezone.now()
         if self.status == self.Status.COMPLETED:
             updated_count = self.treatments.exclude(
                 status__in=[Treatment.Status.COMPLETED, Treatment.Status.CANCELLED]
             ).update(
                 status=Treatment.Status.COMPLETED,
-                performed_at=timezone.now(),
+                performed_at=now,
             )
-            if updated_count == 0 and not self.treatments.exists() and self.complaint_or_note:
-                note_lower = self.complaint_or_note.strip().lower()
-                same_day_planned = Treatment.objects.filter(
-                    appointment__patient=self.patient,
-                    appointment__appointment_time__date=timezone.localtime(self.appointment_time).date(),
-                    status=Treatment.Status.PLANNED,
-                )
-                matched_ids = [
-                    item.pk
-                    for item in same_day_planned
-                    if item.procedure_name and item.procedure_name.strip().lower() in note_lower
-                ]
+            if updated_count == 0 and not self.treatments.exists():
+                candidate_name = str(procedure_name or self.complaint_or_note or '').strip()
+                matched_ids = []
+                if candidate_name:
+                    candidate_lower = candidate_name.lower()
+                    planned_for_patient = Treatment.objects.filter(
+                        appointment__patient=self.patient,
+                        status=Treatment.Status.PLANNED,
+                    ).exclude(appointment__status=Appointment.Status.CANCELLED)
+                    exact_matches = [
+                        item.pk
+                        for item in planned_for_patient
+                        if item.procedure_name and item.procedure_name.strip().lower() == candidate_lower
+                    ]
+                    if exact_matches:
+                        matched_ids = exact_matches
+                    else:
+                        local_date = timezone.localtime(self.appointment_time).date()
+                        matched_ids = [
+                            item.pk
+                            for item in planned_for_patient
+                            if timezone.localtime(item.appointment.appointment_time).date() == local_date
+                            and item.procedure_name
+                            and item.procedure_name.strip().lower() in candidate_lower
+                        ]
                 if matched_ids:
                     Treatment.objects.filter(pk__in=matched_ids).update(
                         status=Treatment.Status.COMPLETED,
-                        performed_at=timezone.now(),
+                        performed_at=now,
                     )
+                elif candidate_name:
+                    try:
+                        parsed_price = Decimal(str(price)) if price not in (None, '') else Decimal('0.00')
+                        if parsed_price < 0:
+                            parsed_price = Decimal('0.00')
+                    except Exception:
+                        parsed_price = Decimal('0.00')
+                    if not Treatment.objects.filter(
+                        appointment=self,
+                        procedure_name=candidate_name[:255],
+                    ).exists():
+                        Treatment.objects.create(
+                            appointment=self,
+                            procedure_name=candidate_name[:255],
+                            price=parsed_price,
+                            status=Treatment.Status.COMPLETED,
+                            performed_at=now,
+                        )
         elif self.status == self.Status.CANCELLED:
             self.treatments.exclude(status=Treatment.Status.CANCELLED).update(
                 status=Treatment.Status.CANCELLED

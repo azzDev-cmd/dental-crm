@@ -416,12 +416,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             )
         appointment.status = new_status
         appointment.save(update_fields=['status', 'updated_at'])
-        appointment.sync_status_effects()
-        return Response({
-            'id': appointment.id,
-            'status': appointment.status,
-            'status_display': appointment.get_status_display()
-        })
+        appointment.sync_status_effects(
+            procedure_name=request.data.get('procedure_name') or request.data.get('service_name'),
+            price=request.data.get('price'),
+        )
+        refreshed = Appointment.objects.select_related('patient').prefetch_related(
+            'treatments__payments',
+            'payments',
+        ).get(pk=appointment.pk)
+        return Response(AppointmentDetailSerializer(refreshed).data)
 
 
 class TreatmentViewSet(viewsets.ModelViewSet):

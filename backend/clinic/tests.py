@@ -1053,3 +1053,62 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(topup_res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(topup_res.data['patient_balance_due'], '250000.00')
         self.assertEqual(topup_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)
+
+    def test_completing_appointment_syncs_and_creates_completed_treatments(self):
+        patient = Patient.objects.create(
+            first_name='Completion',
+            last_name='Patient',
+            phone='+998901234000',
+        )
+        appt_with_treatment = Appointment.objects.create(
+            patient=patient,
+            appointment_time=timezone.now() + timedelta(hours=2),
+            status=Appointment.Status.PENDING,
+        )
+        planned_tr = Treatment.objects.create(
+            appointment=appt_with_treatment,
+            procedure_name='Tish tozalash',
+            price=Decimal('300000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+
+        # Completing via /status/ endpoint updates existing treatment and returns full detail
+        status_res = self.client.post(
+            reverse('appointment-change-status', kwargs={'pk': appt_with_treatment.pk}),
+            {'status': Appointment.Status.COMPLETED},
+            format='json',
+        )
+        self.assertEqual(status_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(status_res.data['treatments'][0]['status'], Treatment.Status.COMPLETED)
+        self.assertTrue(status_res.data['treatments'][0]['is_completed'])
+        planned_tr.refresh_from_db()
+        self.assertEqual(planned_tr.status, Treatment.Status.COMPLETED)
+
+        # Appointment created without a Treatment record falls back cleanly without duplicates
+        quick_appt = Appointment.objects.create(
+            patient=patient,
+            appointment_time=timezone.now() + timedelta(hours=4),
+            status=Appointment.Status.PENDING,
+            complaint_or_note='Ultrazvuk tozalash',
+        )
+        patch_res = self.client.patch(
+            reverse('appointment-detail', kwargs={'pk': quick_appt.pk}),
+            {'status': Appointment.Status.COMPLETED, 'price': '150000.00'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(patch_res.data['treatments']), 1)
+        self.assertEqual(patch_res.data['treatments'][0]['procedure_name'], 'Ultrazvuk tozalash')
+        self.assertEqual(patch_res.data['treatments'][0]['status'], Treatment.Status.COMPLETED)
+
+        # Repeating status update does not duplicate treatment
+        self.client.post(
+            reverse('appointment-change-status', kwargs={'pk': quick_appt.pk}),
+            {'status': Appointment.Status.COMPLETED},
+            format='json',
+        )
+        self.assertEqual(quick_appt.treatments.count(), 1)
+
+        detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(detail_res.data['completed_treatments']), 2)

@@ -1169,19 +1169,31 @@ export default function App() {
   const handleStatusChange = async (id, newStatus) => {
     const targetAppointment = (todayData.results || []).find((item) => item.id === id)
       || (patientDetails?.appointments || []).find((item) => item.id === id);
-    const targetPatientId = targetAppointment?.patient?.id ?? selectedPatient?.id;
+    const targetPatientId = targetAppointment?.patient?.id ?? selectedPatient?.id ?? patientDetails?.id;
 
-    const applyStatusToAppointment = (appointment) => {
+    const applyStatusToAppointment = (appointment, serverAppointment = null) => {
       if (appointment.id !== id) return appointment;
+      if (serverAppointment && Array.isArray(serverAppointment.treatments)) {
+        return {
+          ...appointment,
+          ...serverAppointment,
+          patient: appointment.patient || serverAppointment.patient,
+        };
+      }
       return {
         ...appointment,
         status: newStatus,
         treatments: (appointment.treatments || []).map((treatment) => {
           if (newStatus === 'COMPLETED' && treatment.status !== 'CANCELLED') {
-            return { ...treatment, status: 'COMPLETED', performed_at: treatment.performed_at || new Date().toISOString() };
+            return {
+              ...treatment,
+              status: 'COMPLETED',
+              is_completed: true,
+              performed_at: treatment.performed_at || new Date().toISOString(),
+            };
           }
           if (newStatus === 'CANCELLED' && treatment.status !== 'CANCELLED') {
-            return { ...treatment, status: 'CANCELLED', is_paid: false };
+            return { ...treatment, status: 'CANCELLED', is_completed: false, is_paid: false };
           }
           return treatment;
         }),
@@ -1201,16 +1213,19 @@ export default function App() {
         const found = Array.isArray(list) ? list.find((item) => item.id === id) : null;
         return found?.status === newStatus ? { appointment: found } : null;
       },
-      onSuccess: () => {
+      onSuccess: (response, verified) => {
+        const serverAppointment = response?.data?.id === id ? response.data : verified?.appointment || null;
         setTodayData((current) => ({
           ...current,
-          results: (current.results || []).map(applyStatusToAppointment),
+          results: (current.results || []).map((item) => applyStatusToAppointment(item, serverAppointment)),
         }));
         setPatientDetails((current) => {
           if (!current || (targetPatientId && current.id !== targetPatientId)) return current;
           const nextDetails = {
             ...current,
-            appointments: (current.appointments || []).map(applyStatusToAppointment),
+            appointments: (current.appointments || []).map((item) =>
+              applyStatusToAppointment(item, serverAppointment)
+            ),
           };
           saveCachedPatientDetail(nextDetails);
           return nextDetails;
@@ -2494,7 +2509,20 @@ export default function App() {
           </div>
         )}
         {appointment.status !== 'CANCELLED' && (
-          <div className="mt-2.5 flex justify-end gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
+          <div className="mt-2.5 flex flex-wrap justify-end gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
+            {appointment.status !== 'COMPLETED' && (
+              <button
+                type="button"
+                onClick={() => handleStatusChange(appointment.id, 'COMPLETED')}
+                disabled={appointmentActionId !== null}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-95 disabled:opacity-60"
+              >
+                {appointmentActionId === appointment.id
+                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  : <CheckCircle2 className="h-3.5 w-3.5" />}
+                {t('finish')}
+              </button>
+            )}
             {!isReminded && (
               <button
                 type="button"
