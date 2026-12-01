@@ -345,106 +345,77 @@ body {
   }
 }
 
-@keyframes genieOpen {
+@keyframes genieOpenTransform {
   0% {
     opacity: 0;
-    transform: perspective(1100px)
-      translate3d(var(--genie-x, 0px), var(--genie-y, 120px), 0)
-      scale3d(var(--genie-scale-x, 0.25), 0.12, 1)
-      skewX(var(--genie-skew-end, -4deg))
-      rotateX(var(--genie-tilt, -10deg));
-    clip-path: polygon(
-      var(--genie-start-tl, 20%) 0%,
-      var(--genie-start-tr, 80%) 0%,
-      var(--genie-start-br, 76%) 100%,
-      var(--genie-start-bl, 24%) 100%
-    );
-    filter: blur(3px);
-  }
-  42% {
-    opacity: 0.94;
-    transform: perspective(1100px)
-      translate3d(calc(var(--genie-x, 0px) * 0.28), calc(var(--genie-y, 120px) * 0.24), 0)
-      scale3d(calc(0.56 + var(--genie-scale-x, 0.25) * 0.44), 0.72, 1)
-      skewX(var(--genie-skew-mid, -2deg))
-      rotateX(calc(var(--genie-tilt, -10deg) * 0.45));
-    clip-path: polygon(
-      var(--genie-pinch-tl, 0%) 0%,
-      var(--genie-pinch-tr, 100%) 0%,
-      var(--genie-pinch-br, 76%) 100%,
-      var(--genie-pinch-bl, 24%) 100%
-    );
-    filter: blur(0.6px);
-  }
-  76% {
-    opacity: 1;
-    transform: perspective(1100px)
-      translate3d(calc(var(--genie-x, 0px) * 0.04), calc(var(--genie-y, 120px) * 0.03), 0)
-      scale3d(0.985, 0.97, 1)
-      skewX(0deg)
-      rotateX(0deg);
-    clip-path: polygon(1% 0%, 99% 0%, 98% 100%, 2% 100%);
-    filter: blur(0px);
+    transform: translate3d(var(--genie-x, 0px), var(--genie-y, 110px), 0)
+      scale3d(var(--genie-scale-x, 0.28), var(--genie-scale-y, 0.12), 1);
   }
   100% {
     opacity: 1;
-    transform: perspective(1100px) translate3d(0, 0, 0) scale3d(1, 1, 1) skewX(0deg) rotateX(0deg);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    filter: blur(0px);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 
-@keyframes genieClose {
+@keyframes genieOpenMorph {
   0% {
-    opacity: 1;
-    transform: perspective(1100px) translate3d(0, 0, 0) scale3d(1, 1, 1) skewX(0deg) rotateX(0deg);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    filter: blur(0px);
+    clip-path: polygon(18% 0%, 82% 0%, 82% 100%, 18% 100%);
+    animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
-  34% {
-    opacity: 0.96;
-    transform: perspective(1100px)
-      translate3d(calc(var(--genie-x, 0px) * 0.2), calc(var(--genie-y, 120px) * 0.22), 0)
-      scale3d(calc(0.66 + var(--genie-scale-x, 0.22) * 0.34), 0.78, 1)
-      skewX(var(--genie-skew-mid, -2deg))
-      rotateX(calc(var(--genie-tilt, -10deg) * 0.45));
+  44% {
     clip-path: polygon(
       var(--genie-pinch-tl, 2%) 0%,
       var(--genie-pinch-tr, 98%) 0%,
-      var(--genie-pinch-br, 74%) 100%,
-      var(--genie-pinch-bl, 26%) 100%
+      var(--genie-pinch-br, 78%) 100%,
+      var(--genie-pinch-bl, 22%) 100%
     );
-    filter: blur(0px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  68% {
-    opacity: 0.78;
-    transform: perspective(1100px)
-      translate3d(calc(var(--genie-x, 0px) * 0.72), calc(var(--genie-y, 120px) * 0.72), 0)
-      scale3d(calc(0.28 + var(--genie-scale-x, 0.22) * 0.72), 0.32, 1)
-      skewX(var(--genie-skew-end, -4deg))
-      rotateX(calc(var(--genie-tilt, -10deg) * 0.8));
-    clip-path: polygon(
-      var(--genie-neck-tl, 12%) 0%,
-      var(--genie-neck-tr, 88%) 0%,
-      var(--genie-neck-br, 76%) 100%,
-      var(--genie-neck-bl, 24%) 100%
-    );
-    filter: blur(1.2px);
+  100% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+  }
+}
+
+@keyframes genieCloseTransform {
+  0% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    transform: translate3d(var(--genie-x, 0px), var(--genie-y, 110px), 0)
+      scale3d(var(--genie-scale-x, 0.28), var(--genie-scale-y, 0.1), 1);
+  }
+}
+
+@keyframes genieCloseOpacity {
+  0% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  58% {
+    opacity: 0.9;
+    animation-timing-function: ease-in;
   }
   100% {
     opacity: 0;
-    transform: perspective(1100px)
-      translate3d(var(--genie-x, 0px), var(--genie-y, 120px), 0)
-      scale3d(var(--genie-scale-x, 0.22), 0.08, 1)
-      skewX(var(--genie-skew-end, -4deg))
-      rotateX(var(--genie-tilt, -10deg));
+  }
+}
+
+@keyframes genieCloseMorph {
+  0% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6);
+  }
+  44% {
     clip-path: polygon(
-      var(--genie-start-tl, 20%) 0%,
-      var(--genie-start-tr, 80%) 0%,
-      var(--genie-start-br, 76%) 100%,
-      var(--genie-start-bl, 24%) 100%
+      var(--genie-pinch-tl, 2%) 0%,
+      var(--genie-pinch-tr, 98%) 0%,
+      var(--genie-pinch-br, 78%) 100%,
+      var(--genie-pinch-bl, 22%) 100%
     );
-    filter: blur(3px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    clip-path: polygon(18% 0%, 82% 0%, 82% 100%, 18% 100%);
   }
 }
 
@@ -473,24 +444,29 @@ body {
 }
 
 .genie-modal-opening {
-  animation: genieOpen 400ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation:
+    genieOpenTransform 360ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    genieOpenMorph 360ms both;
   transform-origin: center center;
-  will-change: transform, clip-path, opacity, filter;
+  will-change: transform, clip-path, opacity;
 }
 
 .genie-modal-closing {
-  animation: genieClose 340ms cubic-bezier(0.32, 0, 0.65, 0.2) forwards;
+  animation:
+    genieCloseTransform 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    genieCloseOpacity 320ms forwards,
+    genieCloseMorph 320ms forwards;
   transform-origin: center center;
-  will-change: transform, clip-path, opacity, filter;
+  will-change: transform, clip-path, opacity;
 }
 
 .modal-backdrop-fade,
 .genie-backdrop-opening {
-  animation: modalBackdropFadeIn 250ms ease-out both;
+  animation: modalBackdropFadeIn 240ms ease-out both;
 }
 
 .genie-backdrop-closing {
-  animation: modalBackdropFadeOut 320ms ease-in forwards;
+  animation: modalBackdropFadeOut 300ms ease-in forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

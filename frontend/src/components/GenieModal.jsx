@@ -10,8 +10,9 @@ function applyGenieCssVars(dialogEl, dialogRect, originRect) {
   if (!dialogEl || !dialogRect || dialogRect.width === 0 || dialogRect.height === 0) return;
 
   let dx = 0;
-  let dy = 110;
-  let scaleX = 0.25;
+  let dy = 100;
+  let scaleX = 0.28;
+  let scaleY = 0.12;
 
   if (originRect) {
     const cx = originRect.left + originRect.width / 2;
@@ -21,63 +22,32 @@ function applyGenieCssVars(dialogEl, dialogRect, originRect) {
 
     dx = Math.round((cx - dialogCx) * 100) / 100;
     dy = Math.round((cy - dialogCy) * 100) / 100;
-    scaleX = clamp(originRect.width / dialogRect.width, 0.14, 0.58);
+    // Compensate for the 64% centered polygon width (18%..82%) at the collapsed endpoint
+    scaleX = clamp((originRect.width / dialogRect.width) / 0.64, 0.14, 0.85);
+    scaleY = clamp(originRect.height / dialogRect.height, 0.06, 0.55);
   }
 
   const isTriggerAbove = dy < -16;
-  const horizontalBias = clamp(50 + (dx / dialogRect.width) * 26, 32, 68);
-  const narrowHalf = clamp((scaleX * 100) * 0.72, 14, 28);
-  const narrowLeft = clamp(horizontalBias - narrowHalf, 8, 66).toFixed(1);
-  const narrowRight = clamp(horizontalBias + narrowHalf, 34, 92).toFixed(1);
-
-  const midHalf = 34;
-  const midLeft = clamp(horizontalBias - midHalf, 8, 55).toFixed(1);
-  const midRight = clamp(horizontalBias + midHalf, 45, 92).toFixed(1);
-
-  const skewSign = dx > 20 ? -1 : dx < -20 ? 1 : -1;
-  const skewEnd = `${(isTriggerAbove ? -skewSign : skewSign) * 4}deg`;
-  const skewMid = `${(isTriggerAbove ? -skewSign : skewSign) * 2}deg`;
-  const tilt = isTriggerAbove ? '10deg' : '-10deg';
+  const horizontalBias = clamp(50 + (dx / dialogRect.width) * 20, 36, 64);
+  const funnelHalf = 26;
+  const pinchLeft = clamp(horizontalBias - funnelHalf, 12, 54).toFixed(1);
+  const pinchRight = clamp(horizontalBias + funnelHalf, 46, 88).toFixed(1);
 
   dialogEl.style.setProperty('--genie-x', `${dx}px`);
   dialogEl.style.setProperty('--genie-y', `${dy}px`);
   dialogEl.style.setProperty('--genie-scale-x', scaleX.toFixed(3));
-  dialogEl.style.setProperty('--genie-skew-end', skewEnd);
-  dialogEl.style.setProperty('--genie-skew-mid', skewMid);
-  dialogEl.style.setProperty('--genie-tilt', tilt);
+  dialogEl.style.setProperty('--genie-scale-y', scaleY.toFixed(3));
 
   if (isTriggerAbove) {
-    // Trigger is above the dialog: top edge funnels first into the trigger
-    dialogEl.style.setProperty('--genie-pinch-tl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-pinch-tr', `${narrowRight}%`);
+    dialogEl.style.setProperty('--genie-pinch-tl', `${pinchLeft}%`);
+    dialogEl.style.setProperty('--genie-pinch-tr', `${pinchRight}%`);
     dialogEl.style.setProperty('--genie-pinch-bl', '2%');
     dialogEl.style.setProperty('--genie-pinch-br', '98%');
-
-    dialogEl.style.setProperty('--genie-neck-tl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-neck-tr', `${narrowRight}%`);
-    dialogEl.style.setProperty('--genie-neck-bl', `${midLeft}%`);
-    dialogEl.style.setProperty('--genie-neck-br', `${midRight}%`);
-
-    dialogEl.style.setProperty('--genie-start-tl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-start-tr', `${narrowRight}%`);
-    dialogEl.style.setProperty('--genie-start-bl', `${clamp(horizontalBias - narrowHalf * 0.9, 10, 68).toFixed(1)}%`);
-    dialogEl.style.setProperty('--genie-start-br', `${clamp(horizontalBias + narrowHalf * 0.9, 32, 90).toFixed(1)}%`);
   } else {
-    // Trigger is below or aligned with the dialog: bottom edge funnels first toward the trigger
     dialogEl.style.setProperty('--genie-pinch-tl', '2%');
     dialogEl.style.setProperty('--genie-pinch-tr', '98%');
-    dialogEl.style.setProperty('--genie-pinch-bl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-pinch-br', `${narrowRight}%`);
-
-    dialogEl.style.setProperty('--genie-neck-tl', `${midLeft}%`);
-    dialogEl.style.setProperty('--genie-neck-tr', `${midRight}%`);
-    dialogEl.style.setProperty('--genie-neck-bl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-neck-br', `${narrowRight}%`);
-
-    dialogEl.style.setProperty('--genie-start-tl', `${clamp(horizontalBias - narrowHalf * 0.9, 10, 68).toFixed(1)}%`);
-    dialogEl.style.setProperty('--genie-start-tr', `${clamp(horizontalBias + narrowHalf * 0.9, 32, 90).toFixed(1)}%`);
-    dialogEl.style.setProperty('--genie-start-bl', `${narrowLeft}%`);
-    dialogEl.style.setProperty('--genie-start-br', `${narrowRight}%`);
+    dialogEl.style.setProperty('--genie-pinch-bl', `${pinchLeft}%`);
+    dialogEl.style.setProperty('--genie-pinch-br', `${pinchRight}%`);
   }
 }
 
@@ -183,11 +153,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
+      if (event.animationName !== 'genieOpenTransform' && event.animationName !== 'modalBackdropFadeIn') return;
       clearOpeningClasses();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(clearOpeningClasses, 430);
+    const fallbackTimer = window.setTimeout(clearOpeningClasses, 390);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
@@ -228,11 +199,12 @@ export default function GenieModal({
 
     const handleAnimEnd = (event) => {
       if (event.target !== dialogEl) return;
+      if (event.animationName !== 'genieCloseTransform' && event.animationName !== 'modalBackdropFadeOut') return;
       finishClose();
     };
 
     dialogEl.addEventListener('animationend', handleAnimEnd);
-    const fallbackTimer = window.setTimeout(finishClose, 360);
+    const fallbackTimer = window.setTimeout(finishClose, 340);
 
     return () => {
       dialogEl.removeEventListener('animationend', handleAnimEnd);
