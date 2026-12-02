@@ -114,7 +114,7 @@ def ensure_telegram_webhook(default_webhook_url=''):
             {
                 "url": target_url,
                 "secret_token": secret,
-                "allowed_updates": json.dumps(["message"]),
+                "allowed_updates": json.dumps(["message", "callback_query"]),
             },
             timeout=3,
         )
@@ -125,8 +125,20 @@ def ensure_telegram_webhook(default_webhook_url=''):
         return False
 
 
-def send_telegram_message(chat_id, text, timeout=5):
-    return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
+def send_telegram_message(chat_id, text, reply_markup=None, timeout=5):
+    payload = {"chat_id": chat_id, "text": text}
+    if reply_markup is not None:
+        payload["reply_markup"] = json.dumps(reply_markup)
+    return telegram_api_request("sendMessage", payload, timeout=timeout)
+
+
+def answer_callback_query(callback_query_id, text="", timeout=5):
+    if not callback_query_id:
+        return None
+    payload = {"callback_query_id": callback_query_id}
+    if text:
+        payload["text"] = text
+    return telegram_api_request("answerCallbackQuery", payload, timeout=timeout)
 
 
 def parse_verified_web_app_data(init_data):

@@ -177,7 +177,7 @@ export default function PatientPortal({
       setBookingError(t('portalSelectSlotError'));
       return;
     }
-    if (patient?.needs_profile_completion && bookingPhone && !isValidUzbekPhone(bookingPhone)) {
+    if (isProfileIncomplete && bookingPhone && !isValidUzbekPhone(bookingPhone)) {
       setBookingError(t('invalidPhone'));
       return;
     }
@@ -192,10 +192,10 @@ export default function PatientPortal({
           procedure_name: selectedService?.name || 'Ko‘rik',
           duration_minutes: slotDuration,
           complaint_or_note: bookingNote.trim(),
-          ...(patient?.needs_profile_completion && bookingFirstName.trim()
+          ...(isProfileIncomplete && bookingFirstName.trim()
             ? { first_name: bookingFirstName.trim() }
             : {}),
-          ...(patient?.needs_profile_completion && bookingPhone.trim()
+          ...(isProfileIncomplete && bookingPhone.trim()
             ? { phone: bookingPhone.trim() }
             : {}),
         },
@@ -313,6 +313,12 @@ export default function PatientPortal({
     avatar_data: '',
   };
   const patient = portalData?.patient || null;
+  const isProfileIncomplete = Boolean(
+    patient &&
+      (patient.needs_profile_completion
+        || !String(patient.first_name || '').trim()
+        || !String(patient.phone || '').trim())
+  );
   const appointments = portalData?.appointments || [];
   const treatments = portalData?.treatments || [];
   const payments = portalData?.payments || [];
@@ -569,7 +575,7 @@ export default function PatientPortal({
                 )}
               </div>
 
-              {patient?.needs_profile_completion && (
+              {isProfileIncomplete && (
                 <div className="space-y-2.5 rounded-2xl border border-sky-200/70 bg-sky-500/10 p-3 dark:border-sky-400/20 dark:bg-sky-400/10">
                   <p className="text-xs font-semibold text-sky-800 dark:text-sky-200">
                     {t('portalCompleteProfileTitle')}
@@ -676,54 +682,56 @@ export default function PatientPortal({
               )}
             </div>
 
-            {/* Profile completion / update form */}
-            <form onSubmit={handleSaveProfile} className="glass-card space-y-3 rounded-3xl p-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {t('portalCompleteProfileTitle')}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                  {t('portalCompleteProfileSubtitle')}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={profileFirstName}
-                  onChange={(event) => setProfileFirstName(event.target.value)}
-                  placeholder={t('firstName')}
-                  className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                  required
+            {/* Profile completion form (only shown if profile data is incomplete) */}
+            {isProfileIncomplete && (
+              <form onSubmit={handleSaveProfile} className="glass-card space-y-3 rounded-3xl p-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t('portalCompleteProfileTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                    {t('portalCompleteProfileSubtitle')}
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={profileFirstName}
+                    onChange={(event) => setProfileFirstName(event.target.value)}
+                    placeholder={t('firstName')}
+                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    required
+                  />
+                  <input
+                    type="text"
+                    value={profileLastName}
+                    onChange={(event) => setProfileLastName(event.target.value)}
+                    placeholder={t('lastName')}
+                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+                <UzbekPhoneInput
+                  value={profilePhone}
+                  onChange={setProfilePhone}
+                  placeholder={t('phoneExample')}
+                  invalidMessage={t('invalidPhone')}
                 />
-                <input
-                  type="text"
-                  value={profileLastName}
-                  onChange={(event) => setProfileLastName(event.target.value)}
-                  placeholder={t('lastName')}
-                  className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
-              </div>
-              <UzbekPhoneInput
-                value={profilePhone}
-                onChange={setProfilePhone}
-                placeholder={t('phoneExample')}
-                invalidMessage={t('invalidPhone')}
-              />
-              {profileError && (
-                <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>
-              )}
-              {profileSuccess && (
-                <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
-              )}
-              <button
-                type="submit"
-                disabled={isSavingProfile}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-              >
-                {isSavingProfile && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                {isSavingProfile ? t('saving') : t('portalSaveProfile')}
-              </button>
-            </form>
+                {profileError && (
+                  <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>
+                )}
+                {profileSuccess && (
+                  <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+                >
+                  {isSavingProfile && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                  {isSavingProfile ? t('saving') : t('portalSaveProfile')}
+                </button>
+              </form>
+            )}
 
             {/* Upcoming & past appointments */}
             <section className="space-y-2.5">

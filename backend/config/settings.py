@@ -190,6 +190,10 @@ TELEGRAM_BOT_USERNAME = (
 )
 TELEGRAM_WEBHOOK_SECRET = os.getenv('TELEGRAM_WEBHOOK_SECRET', '').strip()
 TELEGRAM_WEBHOOK_URL = os.getenv('TELEGRAM_WEBHOOK_URL', '').strip()
+TELEGRAM_WEBAPP_URL = os.getenv(
+    'TELEGRAM_WEBAPP_URL',
+    'https://dental-crm-delta.vercel.app',
+).strip().rstrip('/')
 
 
 def _parse_telegram_id_list(*env_names):

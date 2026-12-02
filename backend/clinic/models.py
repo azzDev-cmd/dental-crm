@@ -8,6 +8,11 @@ class Patient(models.Model):
     """
     Bemor modeli: Klinika bemorlari haqidagi umumiy va tibbiy ma'lumotlar.
     """
+    class OnboardingStep(models.TextChoices):
+        NONE = '', 'Yakunlangan'
+        AWAITING_FULL_NAME = 'AWAITING_FULL_NAME', 'Ism-familiya kutilmoqda'
+        AWAITING_PHONE = 'AWAITING_PHONE', 'Telefon kutilmoqda'
+
     first_name = models.CharField(max_length=100, verbose_name="Ism")
     last_name = models.CharField(max_length=100, blank=True, verbose_name="Familiya")
     phone = models.CharField(
@@ -40,6 +45,14 @@ class Patient(models.Model):
         null=True,
         editable=False,
         verbose_name="Telegram bog'lash muddati"
+    )
+    telegram_onboarding_step = models.CharField(
+        max_length=32,
+        choices=OnboardingStep.choices,
+        blank=True,
+        default=OnboardingStep.NONE,
+        editable=False,
+        verbose_name="Telegram ro'yxatdan o'tish bosqichi"
     )
     birth_date = models.DateField(null=True, blank=True, verbose_name="Tug‘ilgan sana")
     medical_notes = models.TextField(

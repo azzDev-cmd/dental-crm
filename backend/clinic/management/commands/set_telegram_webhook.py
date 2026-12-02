@@ -22,7 +22,7 @@ class Command(BaseCommand):
             telegram_api_request("setWebhook", {
                 "url": webhook_url,
                 "secret_token": secret,
-                "allowed_updates": json.dumps(["message"]),
+                "allowed_updates": json.dumps(["message", "callback_query"]),
             })
         except TelegramError as error:
             raise CommandError(str(error)) from error

@@ -72,6 +72,27 @@ def is_dentist_telegram_user(user_id):
     return user_id in settings.DENTIST_TELEGRAM_IDS
 
 
+def normalize_uz_phone(raw_phone):
+    """Normalize Uzbekistan phone input to +998XXXXXXXXX or return None if invalid."""
+    digits = ''.join(ch for ch in str(raw_phone or '') if ch.isdigit())
+    if digits.startswith('998') and len(digits) == 12:
+        return f"+{digits}"
+    if len(digits) == 9:
+        return f"+998{digits}"
+    return None
+
+
+def is_patient_profile_complete(patient_obj):
+    """Return True when patient has first_name, last_name, and phone filled."""
+    if patient_obj is None:
+        return False
+    return (
+        bool((patient_obj.first_name or '').strip())
+        and bool((patient_obj.last_name or '').strip())
+        and bool((patient_obj.phone or '').strip())
+    )
+
+
 def resolve_or_create_telegram_patient(
     *,
     chat_id,
@@ -214,7 +235,10 @@ def _build_portal_payload(patient):
             'telegram_linked': patient_obj.telegram_chat_id is not None,
             'birth_date': patient_obj.birth_date.isoformat() if patient_obj.birth_date else None,
             'medical_notes': patient_obj.medical_notes or '',
-            'needs_profile_completion': not bool((patient_obj.phone or '').strip()),
+            'needs_profile_completion': not (
+                bool((patient_obj.first_name or '').strip())
+                and bool((patient_obj.phone or '').strip())
+            ),
             'total_cost': _format_decimal(total_cost),
             'total_paid': _format_decimal(paid_deposits),
             'balance_due': _format_decimal(balance_due),
@@ -392,12 +416,8 @@ def portal_me_view(request):
         if 'phone' in data:
             raw_phone = str(data.get('phone') or '').strip()
             if raw_phone:
-                digits = ''.join(ch for ch in raw_phone if ch.isdigit())
-                if digits.startswith('998') and len(digits) == 12:
-                    normalized_phone = f"+{digits}"
-                elif len(digits) == 9:
-                    normalized_phone = f"+998{digits}"
-                else:
+                normalized_phone = normalize_uz_phone(raw_phone)
+                if normalized_phone is None:
                     return Response(
                         {'phone': ["Telefon raqamini +998 XX XXX XX XX formatida kiriting."]},
                         status=status.HTTP_400_BAD_REQUEST,
@@ -428,6 +448,9 @@ def portal_me_view(request):
                 update_fields.append('birth_date')
 
         if update_fields:
+            if (patient.first_name or '').strip() and (patient.phone or '').strip() and patient.telegram_onboarding_step:
+                patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
+                update_fields.append('telegram_onboarding_step')
             patient.save(update_fields=[*update_fields, 'updated_at'])
 
     return Response(_build_portal_payload(patient), status=status.HTTP_200_OK)
@@ -592,12 +615,8 @@ def portal_book_view(request):
             patient_locked.last_name = str(data.get('last_name')).strip()[:100]
             profile_fields.append('last_name')
         if data.get('phone'):
-            digits = ''.join(ch for ch in str(data.get('phone')) if ch.isdigit())
-            if digits.startswith('998') and len(digits) == 12:
-                normalized_phone = f"+{digits}"
-            elif len(digits) == 9:
-                normalized_phone = f"+998{digits}"
-            else:
+            normalized_phone = normalize_uz_phone(data.get('phone'))
+            if normalized_phone is None:
                 return Response(
                     {'error': "Telefon raqamini +998 XX XXX XX XX formatida kiriting."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -610,6 +629,13 @@ def portal_book_view(request):
             patient_locked.phone = normalized_phone
             profile_fields.append('phone')
         if profile_fields:
+            if (
+                (patient_locked.first_name or '').strip()
+                and (patient_locked.phone or '').strip()
+                and patient_locked.telegram_onboarding_step
+            ):
+                patient_locked.telegram_onboarding_step = Patient.OnboardingStep.NONE
+                profile_fields.append('telegram_onboarding_step')
             patient_locked.save(update_fields=[*profile_fields, 'updated_at'])
 
         same_day_appts = (

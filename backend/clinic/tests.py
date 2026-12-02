@@ -1164,3 +1164,182 @@ class PatientPortalDualModeTests(APITestCase):
         stale_tr.refresh_from_db()
         self.assertEqual(stale_tr.status, Treatment.Status.COMPLETED)
         self.assertEqual(len(resynced_detail.data['completed_treatments']), 5)
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_telegram_start_onboarding_collects_name_and_phone_and_hides_portal_completion(self, send_message):
+        chat_id = 777500
+        # Step 0: /start prompts for full name
+        start_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'first_name': 'TgUser', 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(start_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(start_res.json()['step'], Patient.OnboardingStep.AWAITING_FULL_NAME)
+        self.assertIn('Dentistry ga xush kelibsiz', send_message.call_args[0][1])
+
+        # Step 1: Patient sends full name
+        name_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': 'Azizbek Rustamov',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(name_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(name_res.json()['step'], Patient.OnboardingStep.AWAITING_PHONE)
+        patient = Patient.objects.get(telegram_chat_id=chat_id)
+        self.assertEqual(patient.first_name, 'Azizbek')
+        self.assertEqual(patient.last_name, 'Rustamov')
+        self.assertTrue(send_message.call_args.kwargs['reply_markup']['keyboard'][0][0]['request_contact'])
+
+        # Invalid phone keeps onboarding on AWAITING_PHONE
+        bad_phone_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': 'not-a-phone',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(bad_phone_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(bad_phone_res.json()['step'], Patient.OnboardingStep.AWAITING_PHONE)
+
+        # Step 2: Patient sends phone text
+        phone_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '+998 94 466 86 00',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(phone_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(phone_res.json()['completed'])
+        patient.refresh_from_db()
+        self.assertEqual(patient.phone, '+998944668600')
+        self.assertEqual(patient.telegram_onboarding_step, Patient.OnboardingStep.NONE)
+        self.assertIn('web_app', send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0])
+
+        # Mini App /api/portal/me/ sees complete profile and does not ask to fill profile again
+        me_res = self.client.get(
+            reverse('portal-me'),
+            HTTP_X_TELEGRAM_INIT_DATA=self.make_init_data(user_id=chat_id, first_name='TgUser', username='aziz_tg'),
+        )
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(me_res.data['patient']['needs_profile_completion'])
+        self.assertEqual(me_res.data['patient']['first_name'], 'Azizbek')
+        self.assertEqual(me_res.data['patient']['last_name'], 'Rustamov')
+        self.assertEqual(me_res.data['patient']['phone'], '+998944668600')
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_telegram_onboarding_single_name_contact_and_phone_merge(self, send_message):
+        existing = Patient.objects.create(
+            first_name='Clinica',
+            last_name='Bemor',
+            phone='+998905554433',
+            telegram_chat_id=None,
+        )
+        appt = Appointment.objects.create(
+            patient=existing,
+            appointment_time=timezone.now() + timedelta(days=1),
+            status=Appointment.Status.PENDING,
+        )
+
+        chat_id = 777600
+        self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'single_name_user'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': 'Madina',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'single_name_user'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        stub = Patient.objects.get(telegram_chat_id=chat_id)
+        self.assertEqual(stub.first_name, 'Madina')
+        self.assertEqual(stub.last_name, '')
+
+        # Sharing Telegram contact with matching existing clinic phone merges cleanly without IntegrityError
+        contact_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'contact': {'phone_number': '998905554433', 'user_id': chat_id},
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'single_name_user'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(contact_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(contact_res.json()['completed'])
+        self.assertFalse(Patient.objects.filter(pk=stub.pk).exists())
+        existing.refresh_from_db()
+        self.assertEqual(existing.telegram_chat_id, chat_id)
+        self.assertEqual(existing.telegram_username, 'single_name_user')
+        self.assertEqual(existing.telegram_onboarding_step, Patient.OnboardingStep.NONE)
+        appt.refresh_from_db()
+        self.assertEqual(appt.patient_id, existing.id)
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_telegram_start_for_complete_patient_skips_prompts(self, send_message):
+        Patient.objects.create(
+            first_name='Kamol',
+            last_name='Toshmatov',
+            phone='+998911112233',
+            telegram_chat_id=777700,
+            telegram_username='kamol_t',
+        )
+        res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '/start',
+                    'chat': {'id': 777700, 'type': 'private'},
+                    'from': {'id': 777700, 'username': 'kamol_t'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json()['step'], Patient.OnboardingStep.NONE)
+        self.assertIn('Kamol', send_message.call_args[0][1])
+        self.assertIn('web_app', send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0])
