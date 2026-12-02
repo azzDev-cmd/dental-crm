@@ -5,7 +5,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, TrendingUp,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles
 } from 'lucide-react';
 import {
   dentalApi,
@@ -20,6 +20,7 @@ import {
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import Modal from './components/Modal';
+import DentalOnboarding from './components/DentalOnboarding';
 import PatientPortal from './components/PatientPortal';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -482,7 +483,20 @@ export default function App() {
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
-  const [showSplash, setShowSplash] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    try {
+      return window.localStorage.getItem('dental_onboarding_done') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [showSplash, setShowSplash] = useState(() => {
+    try {
+      return window.localStorage.getItem('dental_onboarding_done') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [splashExiting, setSplashExiting] = useState(false);
   const splashTimersRef = useRef({ exit: null, hide: null });
   const [telegramUser, setTelegramUser] = useState(getTelegramUser);
@@ -738,7 +752,27 @@ export default function App() {
     }, 240);
   }, []);
 
+  const completeOnboarding = useCallback(() => {
+    try {
+      window.localStorage.setItem('dental_onboarding_done', 'true');
+    } catch (error) {
+      console.warn('Could not save onboarding completion state:', error);
+    }
+    setShowOnboarding(false);
+    setShowSplash(false);
+  }, []);
+
+  const reopenOnboarding = useCallback(() => {
+    try {
+      window.localStorage.removeItem('dental_onboarding_done');
+    } catch (error) {
+      console.warn('Could not reset onboarding state:', error);
+    }
+    setShowOnboarding(true);
+  }, []);
+
   useEffect(() => {
+    if (!showSplash) return undefined;
     const timers = splashTimersRef.current;
     timers.exit = window.setTimeout(() => {
       setSplashExiting(true);
@@ -751,7 +785,7 @@ export default function App() {
       window.clearTimeout(timers.exit);
       window.clearTimeout(timers.hide);
     };
-  }, []);
+  }, [showSplash]);
 
   const fetchDashboardData = useCallback(async (date = selectedDate, { background = false } = {}) => {
     const requestId = ++dashboardRequestId.current;
@@ -2803,6 +2837,22 @@ export default function App() {
     );
   }
 
+  if (portalRole === 'dentist' && showOnboarding) {
+    return (
+      <DentalOnboarding
+        clinicName={doctorProfile.clinic || DEFAULT_DOCTOR_PROFILE.clinic}
+        language={language}
+        onChangeLanguage={handleLanguageChange}
+        theme={theme}
+        onChangeTheme={setTheme}
+        t={t}
+        LanguageDropdown={LanguageDropdown}
+        ThemeDropdown={ThemeDropdown}
+        onComplete={completeOnboarding}
+      />
+    );
+  }
+
   return (
     <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
       {showSplash && (
@@ -3434,9 +3484,19 @@ export default function App() {
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                 {t('aboutAppText')}
               </p>
-              <p className="mt-3 border-t border-slate-200/90 pt-2.5 text-xs font-medium text-slate-600 dark:border-slate-700/80 dark:text-slate-300">
-                {t('appVersion', { version: APP_VERSION })}
-              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  {t('appVersion', { version: APP_VERSION })}
+                </p>
+                <button
+                  type="button"
+                  onClick={reopenOnboarding}
+                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {t('onboardingReplay')}
+                </button>
+              </div>
             </div>
           </section>
         )}
