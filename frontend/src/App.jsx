@@ -4650,42 +4650,54 @@ export default function App() {
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around rounded-3xl border border-white/80 bg-white/70 px-4 py-2 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
-          <button 
+        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
+          <button
+            type="button"
             onClick={() => setActiveTab('today')}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+            aria-label={t('today')}
+            title={t('today')}
+            aria-current={activeTab === 'today' ? 'page' : undefined}
+            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
           >
-            <Calendar className="w-5 h-5 mb-0.5" />
-            {t('today')}
+            <Calendar className="h-6 w-6" />
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('add')}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${activeTab === 'add' ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+            aria-label={t('newAppointment')}
+            title={t('newAppointment')}
+            aria-current={activeTab === 'add' ? 'page' : undefined}
+            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'add' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
           >
-            <PlusCircle className="w-5 h-5 mb-0.5" />
-            {t('newAppointment')}
+            <PlusCircle className="h-6 w-6" />
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('patients')}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${activeTab === 'patients' ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+            aria-label={t('patients')}
+            title={t('patients')}
+            aria-current={activeTab === 'patients' ? 'page' : undefined}
+            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'patients' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
           >
-            <Users className="w-5 h-5 mb-0.5" />
-            {t('patients')}
+            <Users className="h-6 w-6" />
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('profile')}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/15 font-semibold text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+            aria-label={t('profile')}
+            title={t('profile')}
+            aria-current={activeTab === 'profile' ? 'page' : undefined}
+            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
           >
             {doctorProfile.avatar ? (
               <DoctorAvatar
                 name={doctorProfile.name}
                 avatar={doctorProfile.avatar}
-                className="mb-0.5 h-5 w-5 ring-1 ring-sky-500/40"
+                className="h-6 w-6 ring-1 ring-sky-500/40"
               />
             ) : (
-              <UserCircle className="mb-0.5 h-5 w-5" />
+              <UserCircle className="h-6 w-6" />
             )}
-            {t('profile')}
           </button>
         </nav>
       </div>
