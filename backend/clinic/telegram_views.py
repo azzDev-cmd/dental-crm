@@ -32,20 +32,31 @@ ONBOARDING_RESTART_CALLBACK = "onboarding:restart"
 
 def _parse_start_command(text):
     raw_text = (text or "").strip()
-    if raw_text.startswith("/start="):
+    if raw_text.lower().startswith("/start="):
         return "/start", raw_text[len("/start="):].strip()
     command, _, payload = raw_text.partition(" ")
-    return command.split("@", 1)[0], payload.strip()
+    return command.split("@", 1)[0].lower(), payload.strip()
 
 
-def _mini_app_inline_keyboard(include_restart=True):
+def _mini_app_inline_keyboard(include_restart=True, button_text="🦷 Mijoz portalini ochish"):
     rows = []
     webapp_url = (getattr(settings, "TELEGRAM_WEBAPP_URL", "") or "").strip()
     if webapp_url.startswith("https://"):
-        rows.append([{"text": "🦷 Mijoz portalini ochish", "web_app": {"url": webapp_url}}])
+        rows.append([{"text": button_text, "web_app": {"url": webapp_url}}])
     if include_restart:
         rows.append([{"text": "✏️ Ma'lumotlarni yangilash", "callback_data": ONBOARDING_RESTART_CALLBACK}])
     return {"inline_keyboard": rows} if rows else None
+
+
+def _phone_lookup_variants(normalized_phone):
+    """Return both +998901234567 and spaced +998 90 123 45 67 forms for matching legacy records."""
+    variants = [normalized_phone]
+    digits = "".join(ch for ch in str(normalized_phone or "") if ch.isdigit())
+    if digits.startswith("998") and len(digits) == 12:
+        spaced = f"+{digits[:3]} {digits[3:5]} {digits[5:8]} {digits[8:10]} {digits[10:12]}"
+        if spaced not in variants:
+            variants.append(spaced)
+    return variants
 
 
 def _phone_request_keyboard():
@@ -278,7 +289,7 @@ def telegram_webhook(request):
                     locked = Patient.objects.select_for_update().get(pk=patient.pk)
                     phone_owner = (
                         Patient.objects.select_for_update()
-                        .filter(phone=normalized_phone)
+                        .filter(phone__in=_phone_lookup_variants(normalized_phone))
                         .exclude(pk=locked.pk)
                         .first()
                     )
@@ -351,13 +362,16 @@ def telegram_webhook(request):
                 send_telegram_message(
                     chat_id,
                     reply,
-                    reply_markup=_mini_app_inline_keyboard(include_restart=False),
+                    reply_markup=_mini_app_inline_keyboard(
+                        include_restart=False,
+                        button_text="🦷 Dental CRM ni ochish",
+                    ),
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram dentist /start response.")
             return JsonResponse({"ok": True, "linked": False, "role": "dentist"})
 
-        reply = None
+        reply = _name_prompt_message(with_greeting=True)
         reply_markup = None
         linked = False
         created = False

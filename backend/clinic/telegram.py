@@ -129,7 +129,13 @@ def send_telegram_message(chat_id, text, reply_markup=None, timeout=5):
     payload = {"chat_id": chat_id, "text": text}
     if reply_markup is not None:
         payload["reply_markup"] = json.dumps(reply_markup)
-    return telegram_api_request("sendMessage", payload, timeout=timeout)
+    try:
+        return telegram_api_request("sendMessage", payload, timeout=timeout)
+    except TelegramError:
+        if reply_markup is None:
+            raise
+        logger.warning("Telegram sendMessage failed with reply_markup; retrying plain text.", exc_info=True)
+        return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
 
 
 def answer_callback_query(callback_query_id, text="", timeout=5):
