@@ -2815,6 +2815,22 @@ export default function App() {
     );
   }
 
+  if (showOnboarding) {
+    return (
+      <DentalOnboarding
+        clinicName={doctorProfile.clinic || DEFAULT_DOCTOR_PROFILE.clinic}
+        language={language}
+        onChangeLanguage={handleLanguageChange}
+        theme={theme}
+        onChangeTheme={setTheme}
+        t={t}
+        LanguageDropdown={LanguageDropdown}
+        ThemeDropdown={ThemeDropdown}
+        onComplete={completeOnboarding}
+      />
+    );
+  }
+
   if (portalRole === 'patient') {
     return (
       <PatientPortal
@@ -2833,22 +2849,6 @@ export default function App() {
         formatDateTime={formatDateTime}
         getLocalDateString={getLocalDateString}
         getAppointmentStatusBadge={getAppointmentStatusBadge}
-      />
-    );
-  }
-
-  if (portalRole === 'dentist' && showOnboarding) {
-    return (
-      <DentalOnboarding
-        clinicName={doctorProfile.clinic || DEFAULT_DOCTOR_PROFILE.clinic}
-        language={language}
-        onChangeLanguage={handleLanguageChange}
-        theme={theme}
-        onChangeTheme={setTheme}
-        t={t}
-        LanguageDropdown={LanguageDropdown}
-        ThemeDropdown={ThemeDropdown}
-        onComplete={completeOnboarding}
       />
     );
   }

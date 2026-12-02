@@ -26,7 +26,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'left-canine',
-    delayMs: 95,
+    delayMs: 100,
     path: 'M62 45 C62 31, 90 31, 90 45 L89 79 C89 89, 81 95, 76 92 C71 95, 63 89, 63 79 Z',
     glossX: 69,
     glossY: 42,
@@ -34,7 +34,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'left-lateral',
-    delayMs: 190,
+    delayMs: 200,
     path: 'M96 42 C96 29, 124 29, 124 42 L123 81 C123 90, 115 95, 110 92 C105 95, 97 90, 97 81 Z',
     glossX: 103,
     glossY: 40,
@@ -42,7 +42,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'left-central',
-    delayMs: 285,
+    delayMs: 300,
     path: 'M129 38 C129 24, 158 24, 158 38 L157 84 C157 93, 149 98, 143 95 C138 98, 130 93, 130 84 Z',
     glossX: 136,
     glossY: 36,
@@ -50,7 +50,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'right-central',
-    delayMs: 380,
+    delayMs: 400,
     path: 'M162 38 C162 24, 191 24, 191 38 L190 84 C190 93, 182 98, 177 95 C171 98, 163 93, 163 84 Z',
     glossX: 169,
     glossY: 36,
@@ -58,7 +58,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'right-lateral',
-    delayMs: 475,
+    delayMs: 500,
     path: 'M196 42 C196 29, 224 29, 224 42 L223 81 C223 90, 215 95, 210 92 C205 95, 197 90, 197 81 Z',
     glossX: 203,
     glossY: 40,
@@ -66,7 +66,7 @@ const SMILE_TEETH = [
   },
   {
     id: 'right-canine',
-    delayMs: 570,
+    delayMs: 600,
     path: 'M230 45 C230 31, 258 31, 258 45 L257 79 C257 89, 249 95, 244 92 C239 95, 231 89, 231 79 Z',
     glossX: 237,
     glossY: 42,
