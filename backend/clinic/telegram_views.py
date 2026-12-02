@@ -28,6 +28,174 @@ from .telegram import (
 logger = logging.getLogger(__name__)
 
 ONBOARDING_RESTART_CALLBACK = "onboarding:restart"
+LANGUAGE_PROMPT_CALLBACK = "onboarding:language"
+LANGUAGE_CALLBACK_PREFIX = "lang:"
+SUPPORTED_LANGUAGES = ("uz", "ru", "en")
+
+BOT_TEXTS = {
+    "uz": {
+        "welcome_and_ask_name": (
+            "Dentistry ga xush kelibsiz! 👋\n\n"
+            "Iltimos, ism va familiyangizni kiriting (masalan: Azizbek Rustamov):"
+        ),
+        "ask_name": "Iltimos, ism va familiyangizni kiriting (masalan: Azizbek Rustamov):",
+        "ask_phone": (
+            "Rahmat, {name}! Endi telefon raqamingizni kiriting "
+            "(masalan: +998 94 466 86 00) yoki pastdagi tugma orqali yuboring:"
+        ),
+        "ask_phone_generic": (
+            "Endi telefon raqamingizni kiriting "
+            "(masalan: +998 94 466 86 00) yoki pastdagi tugma orqali yuboring:"
+        ),
+        "invalid_phone": (
+            "Telefon raqam formati noto'g'ri. "
+            "Iltimos, +998 94 466 86 00 ko'rinishida kiriting yoki pastdagi tugma orqali yuboring:"
+        ),
+        "share_phone_btn": "📱 Telefon raqamni yuborish",
+        "phone_conflict": (
+            "Ushbu telefon raqami boshqa Telegram hisobiga bog'langan. "
+            "Iltimos, boshqa raqam kiriting yoki klinika bilan bog'laning."
+        ),
+        "completed": (
+            "✅ Ma'lumotlaringiz muvaffaqiyatli saqlandi!\n\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "Endi quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
+        ),
+        "ready": (
+            "Dentistry ga xush kelibsiz, {name}! 👋\n\n"
+            "Profilingiz tayyor:\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "Quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
+        ),
+        "open_portal_btn": "🦷 Mijoz portalini ochish",
+        "restart_btn": "✏️ Ma'lumotlarni yangilash",
+        "change_lang_btn": "🌐 Tilni o'zgartirish",
+        "default_hint": "Mijoz portalini ochish uchun quyidagi tugmani bosing:",
+        "start_hint": "Dentistry ga xush kelibsiz! Ro'yxatdan o'tishni boshlash uchun /start buyrug'ini yuboring.",
+        "token_linked_complete": "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi.",
+    },
+    "ru": {
+        "welcome_and_ask_name": (
+            "Добро пожаловать в Dentistry! 👋\n\n"
+            "Пожалуйста, введите ваше имя и фамилию (например: Азизбек Рустамов):"
+        ),
+        "ask_name": "Пожалуйста, введите ваше имя и фамилию (например: Азизбек Рустамов):",
+        "ask_phone": (
+            "Спасибо, {name}! Теперь введите ваш номер телефона "
+            "(например: +998 94 466 86 00) или отправьте через кнопку ниже:"
+        ),
+        "ask_phone_generic": (
+            "Теперь введите ваш номер телефона "
+            "(например: +998 94 466 86 00) или отправьте через кнопку ниже:"
+        ),
+        "invalid_phone": (
+            "Неверный формат номера телефона. "
+            "Пожалуйста, введите в формате +998 94 466 86 00 или отправьте через кнопку ниже:"
+        ),
+        "share_phone_btn": "📱 Отправить номер телефона",
+        "phone_conflict": (
+            "Этот номер телефона уже привязан к другому аккаунту Telegram. "
+            "Пожалуйста, введите другой номер или свяжитесь с клиникой."
+        ),
+        "completed": (
+            "✅ Ваши данные успешно сохранены!\n\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "Теперь вы можете открыть клиентский портал по кнопке ниже:"
+        ),
+        "ready": (
+            "Добро пожаловать в Dentistry, {name}! 👋\n\n"
+            "Ваш профиль готов:\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "Вы можете открыть клиентский портал по кнопке ниже:"
+        ),
+        "open_portal_btn": "🦷 Открыть портал клиента",
+        "restart_btn": "✏️ Обновить данные",
+        "change_lang_btn": "🌐 Сменить язык",
+        "default_hint": "Нажмите кнопку ниже, чтобы открыть портал клиента:",
+        "start_hint": "Добро пожаловать в Dentistry! Нажмите /start для начала регистрации.",
+        "token_linked_complete": "Ваш аккаунт Telegram привязан к карте пациента. Напоминания будут приходить сюда.",
+    },
+    "en": {
+        "welcome_and_ask_name": (
+            "Welcome to Dentistry! 👋\n\n"
+            "Please enter your first and last name (e.g., Azizbek Rustamov):"
+        ),
+        "ask_name": "Please enter your first and last name (e.g., Azizbek Rustamov):",
+        "ask_phone": (
+            "Thank you, {name}! Now please enter your phone number "
+            "(e.g., +998 94 466 86 00) or share it using the button below:"
+        ),
+        "ask_phone_generic": (
+            "Now please enter your phone number "
+            "(e.g., +998 94 466 86 00) or share it using the button below:"
+        ),
+        "invalid_phone": (
+            "Invalid phone number format. "
+            "Please enter it like +998 94 466 86 00 or share using the button below:"
+        ),
+        "share_phone_btn": "📱 Share phone number",
+        "phone_conflict": (
+            "This phone number is already linked to another Telegram account. "
+            "Please enter another number or contact the clinic."
+        ),
+        "completed": (
+            "✅ Your profile has been saved!\n\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "You can now open the Patient Portal using the button below:"
+        ),
+        "ready": (
+            "Welcome to Dentistry, {name}! 👋\n\n"
+            "Your profile is ready:\n"
+            "👤 {full_name}\n"
+            "📞 {phone}\n\n"
+            "You can open the Patient Portal using the button below:"
+        ),
+        "open_portal_btn": "🦷 Open Patient Portal",
+        "restart_btn": "✏️ Update details",
+        "change_lang_btn": "🌐 Change language",
+        "default_hint": "Tap the button below to open the Patient Portal:",
+        "start_hint": "Welcome to Dentistry! Please send /start to begin registration.",
+        "token_linked_complete": "Your Telegram account has been linked to your patient card. Reminders will arrive here.",
+    },
+}
+
+LANGUAGE_PROMPT_TEXT = (
+    "Assalomu alaykum! Tilni tanlang:\n"
+    "Здравствуйте! Выберите язык:\n"
+    "Hello! Please choose your language:"
+)
+
+LANGUAGE_TEXT_ALIASES = {
+    "uz": "uz",
+    "o'zbekcha": "uz",
+    "ozbekcha": "uz",
+    "uzbek": "uz",
+    "🇺🇿 o'zbekcha": "uz",
+    "ru": "ru",
+    "русский": "ru",
+    "russian": "ru",
+    "🇷🇺 русский": "ru",
+    "en": "en",
+    "english": "en",
+    "inglizcha": "en",
+    "🇬🇧 english": "en",
+}
+
+
+def _resolve_lang(lang_code):
+    code = str(lang_code or "").strip().lower()[:2]
+    return code if code in SUPPORTED_LANGUAGES else "uz"
+
+
+def _msg(lang_code, key, **kwargs):
+    bundle = BOT_TEXTS[_resolve_lang(lang_code)]
+    template = bundle[key]
+    return template.format(**kwargs) if kwargs else template
 
 
 def _parse_start_command(text):
@@ -38,14 +206,42 @@ def _parse_start_command(text):
     return command.split("@", 1)[0].lower(), payload.strip()
 
 
-def _mini_app_inline_keyboard(include_restart=True, button_text="🦷 Mijoz portalini ochish"):
+def _language_selection_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🇺🇿 O'zbekcha", "callback_data": f"{LANGUAGE_CALLBACK_PREFIX}uz"},
+                {"text": "🇷🇺 Русский", "callback_data": f"{LANGUAGE_CALLBACK_PREFIX}ru"},
+                {"text": "🇬🇧 English", "callback_data": f"{LANGUAGE_CALLBACK_PREFIX}en"},
+            ]
+        ]
+    }
+
+
+def _mini_app_inline_keyboard(lang_code="uz", include_restart=True, button_text=None):
     rows = []
     webapp_url = (getattr(settings, "TELEGRAM_WEBAPP_URL", "") or "").strip()
     if webapp_url.startswith("https://"):
-        rows.append([{"text": button_text, "web_app": {"url": webapp_url}}])
+        rows.append([
+            {
+                "text": button_text or _msg(lang_code, "open_portal_btn"),
+                "web_app": {"url": webapp_url},
+            }
+        ])
     if include_restart:
-        rows.append([{"text": "✏️ Ma'lumotlarni yangilash", "callback_data": ONBOARDING_RESTART_CALLBACK}])
+        rows.append([
+            {"text": _msg(lang_code, "restart_btn"), "callback_data": ONBOARDING_RESTART_CALLBACK},
+            {"text": _msg(lang_code, "change_lang_btn"), "callback_data": LANGUAGE_PROMPT_CALLBACK},
+        ])
     return {"inline_keyboard": rows} if rows else None
+
+
+def _phone_request_keyboard(lang_code="uz"):
+    return {
+        "keyboard": [[{"text": _msg(lang_code, "share_phone_btn"), "request_contact": True}]],
+        "resize_keyboard": True,
+        "one_time_keyboard": True,
+    }
 
 
 def _phone_lookup_variants(normalized_phone):
@@ -59,34 +255,6 @@ def _phone_lookup_variants(normalized_phone):
     return variants
 
 
-def _phone_request_keyboard():
-    return {
-        "keyboard": [[{"text": "📱 Telefon raqamni yuborish", "request_contact": True}]],
-        "resize_keyboard": True,
-        "one_time_keyboard": True,
-    }
-
-
-def _name_prompt_message(with_greeting=False):
-    prompt = "Iltimos, ism va familiyangizni kiriting (masalan: Azizbek Rustamov):"
-    if with_greeting:
-        return f"Dentistry ga xush kelibsiz! 👋\n\n{prompt}"
-    return prompt
-
-
-def _phone_prompt_message(first_name="", retry=False):
-    if retry:
-        return (
-            "Telefon raqam formati noto'g'ri. "
-            "Iltimos, +998 94 466 86 00 ko'rinishida kiriting yoki pastdagi tugma orqali yuboring:"
-        )
-    prefix = f"Rahmat, {first_name}! " if first_name else "Rahmat! "
-    return (
-        f"{prefix}Endi telefon raqamingizni kiriting "
-        "(masalan: +998 94 466 86 00) yoki pastdagi tugma orqali yuboring:"
-    )
-
-
 def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, username):
     """Merge stub Telegram record into an existing Patient matching the phone number."""
     stub_patient.appointments.update(patient=phone_owner)
@@ -97,6 +265,7 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
 
     entered_first = (stub_patient.first_name or "").strip()
     entered_last = (stub_patient.last_name or "").strip()
+    entered_lang = (stub_patient.preferred_language or "").strip()
     stub_patient.delete()
 
     update_fields = ["telegram_chat_id", "telegram_onboarding_step", "updated_at"]
@@ -106,6 +275,10 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
     if username and phone_owner.telegram_username != username:
         phone_owner.telegram_username = username
         update_fields.append("telegram_username")
+
+    if entered_lang in SUPPORTED_LANGUAGES and phone_owner.preferred_language != entered_lang:
+        phone_owner.preferred_language = entered_lang
+        update_fields.append("preferred_language")
 
     if entered_first and (
         not (phone_owner.first_name or "").strip()
@@ -120,6 +293,47 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
 
     phone_owner.save(update_fields=update_fields)
     return phone_owner
+
+
+def _apply_language_choice(patient, chosen_lang):
+    """Persist chosen language on Patient and advance/return the localized step message."""
+    lang = _resolve_lang(chosen_lang)
+    patient.preferred_language = lang
+    update_fields = ["preferred_language", "updated_at"]
+
+    if is_patient_profile_complete(patient) and patient.telegram_onboarding_step in (
+        Patient.OnboardingStep.NONE,
+        Patient.OnboardingStep.AWAITING_LANGUAGE,
+    ):
+        if patient.telegram_onboarding_step != Patient.OnboardingStep.NONE:
+            patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
+            update_fields.append("telegram_onboarding_step")
+        patient.save(update_fields=update_fields)
+        return (
+            _msg(
+                lang,
+                "ready",
+                name=patient.first_name,
+                full_name=patient.full_name,
+                phone=patient.phone,
+            ),
+            _mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+        )
+
+    if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_PHONE:
+        patient.save(update_fields=update_fields)
+        return (
+            _msg(lang, "ask_phone", name=patient.first_name or ""),
+            _phone_request_keyboard(lang),
+        )
+
+    patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_FULL_NAME
+    update_fields.append("telegram_onboarding_step")
+    patient.save(update_fields=update_fields)
+    return (
+        _msg(lang, "welcome_and_ask_name"),
+        {"remove_keyboard": True},
+    )
 
 
 def _handle_callback_query(callback_query):
@@ -146,19 +360,47 @@ def _handle_callback_query(callback_query):
     if is_dentist_telegram_user(chat_id):
         return JsonResponse({"ok": True, "role": "dentist"})
 
+    patient, _, _ = resolve_or_create_telegram_patient(
+        chat_id=chat_id,
+        username=str(from_user.get("username") or "").strip().lstrip("@"),
+        first_name=str(from_user.get("first_name") or "").strip(),
+        last_name=str(from_user.get("last_name") or "").strip(),
+    )
+
+    if data.startswith(LANGUAGE_CALLBACK_PREFIX):
+        selected = data[len(LANGUAGE_CALLBACK_PREFIX):].strip().lower()
+        if selected not in SUPPORTED_LANGUAGES:
+            return JsonResponse({"ok": True})
+        reply, reply_markup = _apply_language_choice(patient, selected)
+        try:
+            send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+        except TelegramError:
+            logger.exception("Could not send localized Telegram onboarding reply.")
+            return JsonResponse({"ok": True, "language": selected, "warning": "reply_failed"})
+        return JsonResponse({
+            "ok": True,
+            "language": selected,
+            "step": patient.telegram_onboarding_step,
+        })
+
+    if data == LANGUAGE_PROMPT_CALLBACK:
+        patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_LANGUAGE
+        patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
+        try:
+            send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard())
+        except TelegramError:
+            logger.exception("Could not send Telegram language selection prompt.")
+            return JsonResponse({"ok": True, "warning": "reply_failed"})
+        return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step})
+
     if data == ONBOARDING_RESTART_CALLBACK:
-        patient, _, _ = resolve_or_create_telegram_patient(
-            chat_id=chat_id,
-            username=str(from_user.get("username") or "").strip().lstrip("@"),
-            first_name=str(from_user.get("first_name") or "").strip(),
-            last_name=str(from_user.get("last_name") or "").strip(),
-        )
+        lang = _resolve_lang(patient.preferred_language)
         patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_FULL_NAME
         patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
         try:
             send_telegram_message(
                 chat_id,
-                _name_prompt_message(with_greeting=False),
+                _msg(lang, "ask_name"),
                 reply_markup={"remove_keyboard": True},
             )
         except TelegramError:
@@ -219,14 +461,34 @@ def telegram_webhook(request):
         patient = Patient.objects.filter(telegram_chat_id=chat_id).first()
         if patient is None:
             try:
-                send_telegram_message(
-                    chat_id,
-                    "Dentistry ga xush kelibsiz! Ro'yxatdan o'tishni boshlash uchun /start buyrug'ini yuboring.",
-                )
+                send_telegram_message(chat_id, _msg("uz", "start_hint"))
             except TelegramError:
                 logger.exception("Could not send Telegram /start instruction.")
                 return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
             return JsonResponse({"ok": True, "linked": False})
+
+        lang = _resolve_lang(patient.preferred_language)
+
+        if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_LANGUAGE:
+            chosen_lang = LANGUAGE_TEXT_ALIASES.get(text.strip().lower())
+            if chosen_lang:
+                reply, reply_markup = _apply_language_choice(patient, chosen_lang)
+                try:
+                    send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+                except TelegramError:
+                    logger.exception("Could not send Telegram language selection reply.")
+                    return JsonResponse({"ok": True, "warning": "reply_failed"})
+                return JsonResponse({
+                    "ok": True,
+                    "language": chosen_lang,
+                    "step": patient.telegram_onboarding_step,
+                })
+            try:
+                send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard())
+            except TelegramError:
+                logger.exception("Could not re-prompt patient for language.")
+                return JsonResponse({"ok": True, "warning": "reply_failed"})
+            return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step})
 
         if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_FULL_NAME:
             cleaned_name = " ".join(text.strip().split())
@@ -234,7 +496,7 @@ def telegram_webhook(request):
                 try:
                     send_telegram_message(
                         chat_id,
-                        _name_prompt_message(with_greeting=False),
+                        _msg(lang, "ask_name"),
                         reply_markup={"remove_keyboard": True},
                     )
                 except TelegramError:
@@ -255,8 +517,8 @@ def telegram_webhook(request):
             try:
                 send_telegram_message(
                     chat_id,
-                    _phone_prompt_message(patient.first_name, retry=False),
-                    reply_markup=_phone_request_keyboard(),
+                    _msg(lang, "ask_phone", name=patient.first_name),
+                    reply_markup=_phone_request_keyboard(lang),
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram phone request.")
@@ -264,7 +526,6 @@ def telegram_webhook(request):
             return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step})
 
         if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_PHONE:
-            raw_phone = ""
             if isinstance(contact, dict) and contact.get("user_id") in (None, chat_id):
                 raw_phone = str(contact.get("phone_number") or "").strip()
             else:
@@ -275,8 +536,8 @@ def telegram_webhook(request):
                 try:
                     send_telegram_message(
                         chat_id,
-                        _phone_prompt_message(retry=True),
-                        reply_markup=_phone_request_keyboard(),
+                        _msg(lang, "invalid_phone"),
+                        reply_markup=_phone_request_keyboard(lang),
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram invalid-phone retry.")
@@ -319,36 +580,38 @@ def telegram_webhook(request):
                 try:
                     send_telegram_message(
                         chat_id,
-                        "Ushbu telefon raqami boshqa Telegram hisobiga bog'langan. Iltimos, boshqa raqam kiriting yoki klinika bilan bog'laning.",
-                        reply_markup=_phone_request_keyboard(),
+                        _msg(lang, "phone_conflict"),
+                        reply_markup=_phone_request_keyboard(lang),
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram phone conflict message.")
                 return JsonResponse({"ok": True, "linked": False, "step": Patient.OnboardingStep.AWAITING_PHONE})
 
-            reply = (
-                f"✅ Ma'lumotlaringiz muvaffaqiyatli saqlandi!\n\n"
-                f"👤 {patient.full_name}\n"
-                f"📞 {patient.phone}\n\n"
-                "Endi quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
-            )
+            lang = _resolve_lang(patient.preferred_language)
+            reply = _msg(lang, "completed", full_name=patient.full_name, phone=patient.phone)
             try:
                 send_telegram_message(
                     chat_id,
                     reply,
-                    reply_markup=_mini_app_inline_keyboard(include_restart=True),
+                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram onboarding completion message.")
                 return JsonResponse({"ok": True, "linked": True, "completed": True, "warning": "reply_failed"})
-            return JsonResponse({"ok": True, "linked": True, "completed": True, "patient_id": patient.id})
+            return JsonResponse({
+                "ok": True,
+                "linked": True,
+                "completed": True,
+                "patient_id": patient.id,
+                "language": lang,
+            })
 
-        reply = "Mijoz portalini ochish uchun quyidagi tugmani bosing:"
+        reply = _msg(lang, "default_hint")
         try:
             send_telegram_message(
                 chat_id,
                 reply,
-                reply_markup=_mini_app_inline_keyboard(include_restart=True),
+                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
             )
         except TelegramError:
             logger.exception("Could not send Telegram default message.")
@@ -363,6 +626,7 @@ def telegram_webhook(request):
                     chat_id,
                     reply,
                     reply_markup=_mini_app_inline_keyboard(
+                        lang_code="uz",
                         include_restart=False,
                         button_text="🦷 Dental CRM ni ochish",
                     ),
@@ -371,11 +635,11 @@ def telegram_webhook(request):
                 logger.exception("Could not send Telegram dentist /start response.")
             return JsonResponse({"ok": True, "linked": False, "role": "dentist"})
 
-        reply = _name_prompt_message(with_greeting=True)
-        reply_markup = None
+        reply = LANGUAGE_PROMPT_TEXT
+        reply_markup = _language_selection_keyboard()
         linked = False
         created = False
-        step = Patient.OnboardingStep.NONE
+        step = Patient.OnboardingStep.AWAITING_LANGUAGE
         try:
             patient, created, _ = resolve_or_create_telegram_patient(
                 chat_id=chat_id,
@@ -384,26 +648,15 @@ def telegram_webhook(request):
                 last_name=incoming_last_name,
             )
             linked = patient is not None
-            if patient is not None and is_patient_profile_complete(patient) and not created:
-                if patient.telegram_onboarding_step:
-                    patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
-                    patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
-                reply = (
-                    f"Dentistry ga xush kelibsiz, {patient.first_name}! 👋\n\n"
-                    f"Profilingiz tayyor:\n👤 {patient.full_name}\n📞 {patient.phone}\n\n"
-                    "Quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
-                )
-                reply_markup = _mini_app_inline_keyboard(include_restart=True)
-            elif patient is not None:
-                step = Patient.OnboardingStep.AWAITING_FULL_NAME
+            if patient is not None:
                 if patient.telegram_onboarding_step != step:
                     patient.telegram_onboarding_step = step
                     patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
-                reply = _name_prompt_message(with_greeting=True)
-                reply_markup = {"remove_keyboard": True}
         except IntegrityError:
             linked = False
             reply = "Salom! Bemor kartangizni ulash uchun klinika yuborgan maxsus bog'lash havolasi orqali kiring."
+            reply_markup = None
+            step = Patient.OnboardingStep.NONE
 
         try:
             send_telegram_message(chat_id, reply, reply_markup=reply_markup)
@@ -435,22 +688,18 @@ def telegram_webhook(request):
                     patient.telegram_username = incoming_username
                     update_fields.append("telegram_username")
 
+                lang = _resolve_lang(patient.preferred_language)
                 if is_patient_profile_complete(patient):
                     if patient.telegram_onboarding_step:
                         patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
                         update_fields.append("telegram_onboarding_step")
-                    reply = "Telegram hisobingiz bemor kartasiga ulandi. Eslatmalar shu bot orqali yuboriladi."
-                    reply_markup = _mini_app_inline_keyboard(include_restart=True)
+                    reply = _msg(lang, "token_linked_complete")
+                    reply_markup = _mini_app_inline_keyboard(lang_code=lang, include_restart=True)
                 else:
-                    if not (patient.first_name or "").strip():
-                        patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_FULL_NAME
-                        reply = _name_prompt_message(with_greeting=True)
-                        reply_markup = {"remove_keyboard": True}
-                    else:
-                        patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_PHONE
-                        reply = _phone_prompt_message(patient.first_name, retry=False)
-                        reply_markup = _phone_request_keyboard()
+                    patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_LANGUAGE
                     update_fields.append("telegram_onboarding_step")
+                    reply = LANGUAGE_PROMPT_TEXT
+                    reply_markup = _language_selection_keyboard()
                 patient.save(update_fields=update_fields)
     except IntegrityError:
         patient = None

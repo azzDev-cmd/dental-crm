@@ -496,6 +496,7 @@ export default function App() {
   const profileSuccessTimerRef = useRef(null);
   const doctorProfile = getDoctorProfile(sharedProfile);
   const [language, setLanguage] = useState(getInitialLanguage);
+  const hasManualLanguageOverrideRef = useRef(false);
   const [theme, setTheme] = useState(() => {
     try {
       const savedTheme = window.localStorage.getItem('app_theme');
@@ -512,6 +513,23 @@ export default function App() {
       text
     );
   }, [language]);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  const syncLanguageFromBackend = useCallback((rawLanguage) => {
+    if (hasManualLanguageOverrideRef.current) return;
+    const normalized = String(rawLanguage || '').trim().toLowerCase().slice(0, 2);
+    if (supportedLanguages.includes(normalized)) {
+      setLanguage(normalized);
+      try {
+        window.localStorage.setItem('app_lang', normalized);
+      } catch (error) {
+        console.warn('Could not save the language preference:', error);
+      }
+    }
+  }, []);
   const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString(language === 'uz' ? 'uz-UZ' : language)} ${t('currency')}`;
   const locale = language === 'uz' ? 'uz-UZ' : language === 'ru' ? 'ru-RU' : 'en-US';
@@ -898,6 +916,18 @@ export default function App() {
     }
   }, []);
 
+  const handleLanguageChange = useCallback((nextLang) => {
+    if (!supportedLanguages.includes(nextLang)) return;
+    hasManualLanguageOverrideRef.current = true;
+    setLanguage(nextLang);
+    const initData = getTelegramInitData();
+    if (portalRole === 'patient' && initData) {
+      void dentalApi.updatePortalMe({ preferred_language: nextLang }, initData).catch((error) => {
+        console.warn('Could not persist patient language preference:', error);
+      });
+    }
+  }, [portalRole]);
+
   const resolvePortalRole = useCallback(async () => {
     const initData = getTelegramInitData();
     if (!initData) {
@@ -911,6 +941,7 @@ export default function App() {
     setPortalRoleErrorDetail('');
     try {
       const res = await dentalApi.getPortalRole(initData);
+      syncLanguageFromBackend(res?.data?.preferred_language || res?.data?.language);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
       setPortalRole(nextRole);
       return nextRole;
@@ -922,11 +953,11 @@ export default function App() {
         serverError || formatErrorDetail(error) || null,
       ].filter(Boolean).join(' • ');
       setPortalRole('error');
-      setPortalRoleError(t('portalRoleError'));
+      setPortalRoleError(tRef.current('portalRoleError'));
       setPortalRoleErrorDetail(detail);
       return 'error';
     }
-  }, [t]);
+  }, [syncLanguageFromBackend]);
 
   useEffect(() => {
     if (getTelegramInitData()) {
@@ -2755,7 +2786,8 @@ export default function App() {
       <PatientPortal
         initData={getTelegramInitData()}
         language={language}
-        onChangeLanguage={setLanguage}
+        onChangeLanguage={handleLanguageChange}
+        onSyncLanguageFromServer={syncLanguageFromBackend}
         theme={theme}
         onChangeTheme={setTheme}
         t={t}
@@ -2853,7 +2885,7 @@ export default function App() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ThemeDropdown theme={theme} onChange={setTheme} t={t} />
-            <LanguageDropdown language={language} onChange={setLanguage} t={t} />
+            <LanguageDropdown language={language} onChange={handleLanguageChange} t={t} />
             <button 
               onClick={handleRefresh}
               disabled={isRefreshing}

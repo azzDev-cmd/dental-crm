@@ -10,8 +10,14 @@ class Patient(models.Model):
     """
     class OnboardingStep(models.TextChoices):
         NONE = '', 'Yakunlangan'
+        AWAITING_LANGUAGE = 'AWAITING_LANGUAGE', 'Til tanlash kutilmoqda'
         AWAITING_FULL_NAME = 'AWAITING_FULL_NAME', 'Ism-familiya kutilmoqda'
         AWAITING_PHONE = 'AWAITING_PHONE', 'Telefon kutilmoqda'
+
+    class LanguageChoices(models.TextChoices):
+        UZ = 'uz', "O'zbekcha"
+        RU = 'ru', 'Русский'
+        EN = 'en', 'English'
 
     first_name = models.CharField(max_length=100, verbose_name="Ism")
     last_name = models.CharField(max_length=100, blank=True, verbose_name="Familiya")
@@ -53,6 +59,13 @@ class Patient(models.Model):
         default=OnboardingStep.NONE,
         editable=False,
         verbose_name="Telegram ro'yxatdan o'tish bosqichi"
+    )
+    preferred_language = models.CharField(
+        max_length=8,
+        choices=LanguageChoices.choices,
+        blank=True,
+        default='',
+        verbose_name="Tanlangan til"
     )
     birth_date = models.DateField(null=True, blank=True, verbose_name="Tug‘ilgan sana")
     medical_notes = models.TextField(

@@ -235,6 +235,8 @@ def _build_portal_payload(patient):
             'telegram_linked': patient_obj.telegram_chat_id is not None,
             'birth_date': patient_obj.birth_date.isoformat() if patient_obj.birth_date else None,
             'medical_notes': patient_obj.medical_notes or '',
+            'preferred_language': patient_obj.preferred_language or None,
+            'language': patient_obj.preferred_language or None,
             'needs_profile_completion': not (
                 bool((patient_obj.first_name or '').strip())
                 and bool((patient_obj.phone or '').strip())
@@ -366,6 +368,8 @@ def portal_role_view(request):
         'in_telegram': True,
         'telegram_user_id': user_id,
         'patient_id': patient.id,
+        'preferred_language': patient.preferred_language or None,
+        'language': patient.preferred_language or None,
     })
 
 
@@ -446,6 +450,21 @@ def portal_me_view(request):
                     )
                 patient.birth_date = parsed_birth
                 update_fields.append('birth_date')
+
+        raw_lang = data.get('preferred_language') if 'preferred_language' in data else data.get('language')
+        if raw_lang is not None:
+            normalized_lang = str(raw_lang or '').strip().lower()[:2]
+            if normalized_lang in ('uz', 'ru', 'en'):
+                patient.preferred_language = normalized_lang
+                update_fields.append('preferred_language')
+            elif normalized_lang == '':
+                patient.preferred_language = ''
+                update_fields.append('preferred_language')
+            else:
+                return Response(
+                    {'preferred_language': ["Til 'uz', 'ru' yoki 'en' bo'lishi kerak."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         if update_fields:
             if (patient.first_name or '').strip() and (patient.phone or '').strip() and patient.telegram_onboarding_step:

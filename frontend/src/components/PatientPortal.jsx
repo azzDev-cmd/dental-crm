@@ -46,6 +46,7 @@ export default function PatientPortal({
   initData,
   language,
   onChangeLanguage,
+  onSyncLanguageFromServer,
   theme,
   onChangeTheme,
   t,
@@ -109,6 +110,7 @@ export default function PatientPortal({
       if (res?.data) {
         setPortalData(res.data);
         syncProfileDrafts(res.data.patient);
+        onSyncLanguageFromServer?.(res.data.patient?.preferred_language || res.data.patient?.language);
       }
       return true;
     } catch (error) {
@@ -118,7 +120,7 @@ export default function PatientPortal({
     } finally {
       setIsLoading(false);
     }
-  }, [initData, syncProfileDrafts, t]);
+  }, [initData, onSyncLanguageFromServer, syncProfileDrafts, t]);
 
   const services = useMemo(() => portalData?.services || [], [portalData?.services]);
   const selectedService = useMemo(

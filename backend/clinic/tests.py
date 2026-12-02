@@ -1168,7 +1168,7 @@ class PatientPortalDualModeTests(APITestCase):
     @patch('clinic.telegram_views.send_telegram_message')
     def test_telegram_start_onboarding_collects_name_and_phone_and_hides_portal_completion(self, send_message):
         chat_id = 777500
-        # Step 0: /start prompts for full name
+        # Step 0: /start asks user to pick a language first
         start_res = self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1182,10 +1182,30 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
         )
         self.assertEqual(start_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(start_res.json()['step'], Patient.OnboardingStep.AWAITING_FULL_NAME)
-        self.assertIn('Dentistry ga xush kelibsiz', send_message.call_args[0][1])
+        self.assertEqual(start_res.json()['step'], Patient.OnboardingStep.AWAITING_LANGUAGE)
+        lang_buttons = send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0]
+        self.assertEqual([btn['callback_data'] for btn in lang_buttons], ['lang:uz', 'lang:ru', 'lang:en'])
 
-        # Step 1: Patient sends full name
+        # Step 1: Choosing Russian persists preferred_language='ru' and sends Russian welcome + name prompt
+        lang_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'callback_query': {
+                    'id': 'cb-1',
+                    'data': 'lang:ru',
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                    'message': {'chat': {'id': chat_id, 'type': 'private'}},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(lang_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(lang_res.json()['language'], 'ru')
+        self.assertEqual(lang_res.json()['step'], Patient.OnboardingStep.AWAITING_FULL_NAME)
+        self.assertIn('Добро пожаловать в Dentistry', send_message.call_args[0][1])
+
+        # Step 2: Patient sends full name
         name_res = self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1203,6 +1223,8 @@ class PatientPortalDualModeTests(APITestCase):
         patient = Patient.objects.get(telegram_chat_id=chat_id)
         self.assertEqual(patient.first_name, 'Azizbek')
         self.assertEqual(patient.last_name, 'Rustamov')
+        self.assertEqual(patient.preferred_language, 'ru')
+        self.assertIn('Спасибо, Azizbek', send_message.call_args[0][1])
         self.assertTrue(send_message.call_args.kwargs['reply_markup']['keyboard'][0][0]['request_contact'])
 
         # Invalid phone keeps onboarding on AWAITING_PHONE
@@ -1221,7 +1243,7 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(bad_phone_res.status_code, status.HTTP_200_OK)
         self.assertEqual(bad_phone_res.json()['step'], Patient.OnboardingStep.AWAITING_PHONE)
 
-        # Step 2: Patient sends phone text
+        # Step 3: Patient sends phone text
         phone_res = self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1236,21 +1258,35 @@ class PatientPortalDualModeTests(APITestCase):
         )
         self.assertEqual(phone_res.status_code, status.HTTP_200_OK)
         self.assertTrue(phone_res.json()['completed'])
+        self.assertEqual(phone_res.json()['language'], 'ru')
         patient.refresh_from_db()
         self.assertEqual(patient.phone, '+998944668600')
         self.assertEqual(patient.telegram_onboarding_step, Patient.OnboardingStep.NONE)
         self.assertIn('web_app', send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0])
 
-        # Mini App /api/portal/me/ sees complete profile and does not ask to fill profile again
-        me_res = self.client.get(
-            reverse('portal-me'),
-            HTTP_X_TELEGRAM_INIT_DATA=self.make_init_data(user_id=chat_id, first_name='TgUser', username='aziz_tg'),
-        )
+        # Mini App /api/portal/role/ & /api/portal/me/ return preferred_language='ru' and complete profile
+        init_data = self.make_init_data(user_id=chat_id, first_name='TgUser', username='aziz_tg')
+        role_res = self.client.get(reverse('portal-role'), HTTP_X_TELEGRAM_INIT_DATA=init_data)
+        self.assertEqual(role_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(role_res.data['preferred_language'], 'ru')
+
+        me_res = self.client.get(reverse('portal-me'), HTTP_X_TELEGRAM_INIT_DATA=init_data)
         self.assertEqual(me_res.status_code, status.HTTP_200_OK)
         self.assertFalse(me_res.data['patient']['needs_profile_completion'])
+        self.assertEqual(me_res.data['patient']['preferred_language'], 'ru')
         self.assertEqual(me_res.data['patient']['first_name'], 'Azizbek')
         self.assertEqual(me_res.data['patient']['last_name'], 'Rustamov')
         self.assertEqual(me_res.data['patient']['phone'], '+998944668600')
+
+        # Updating language inside Mini App persists back to Patient.preferred_language
+        lang_patch = self.client.patch(
+            reverse('portal-me'),
+            {'preferred_language': 'en'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(lang_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(lang_patch.data['patient']['preferred_language'], 'en')
 
     @patch('clinic.telegram_views.send_telegram_message')
     def test_telegram_onboarding_single_name_contact_and_phone_merge(self, send_message):
@@ -1282,6 +1318,19 @@ class PatientPortalDualModeTests(APITestCase):
         self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
+                'callback_query': {
+                    'id': 'cb-2',
+                    'data': 'lang:en',
+                    'from': {'id': chat_id, 'username': 'single_name_user'},
+                    'message': {'chat': {'id': chat_id, 'type': 'private'}},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
                 'message': {
                     'text': 'Madina',
                     'chat': {'id': chat_id, 'type': 'private'},
@@ -1294,6 +1343,7 @@ class PatientPortalDualModeTests(APITestCase):
         stub = Patient.objects.get(telegram_chat_id=chat_id)
         self.assertEqual(stub.first_name, 'Madina')
         self.assertEqual(stub.last_name, '')
+        self.assertEqual(stub.preferred_language, 'en')
 
         # Sharing Telegram contact with matching existing clinic phone merges cleanly without IntegrityError
         contact_res = self.client.post(
@@ -1314,12 +1364,13 @@ class PatientPortalDualModeTests(APITestCase):
         existing.refresh_from_db()
         self.assertEqual(existing.telegram_chat_id, chat_id)
         self.assertEqual(existing.telegram_username, 'single_name_user')
+        self.assertEqual(existing.preferred_language, 'en')
         self.assertEqual(existing.telegram_onboarding_step, Patient.OnboardingStep.NONE)
         appt.refresh_from_db()
         self.assertEqual(appt.patient_id, existing.id)
 
     @patch('clinic.telegram_views.send_telegram_message')
-    def test_telegram_start_for_complete_patient_skips_prompts(self, send_message):
+    def test_telegram_start_for_complete_patient_asks_language_then_skips_prompts(self, send_message):
         Patient.objects.create(
             first_name='Kamol',
             last_name='Toshmatov',
@@ -1340,7 +1391,23 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertEqual(res.json()['step'], Patient.OnboardingStep.NONE)
+        self.assertEqual(res.json()['step'], Patient.OnboardingStep.AWAITING_LANGUAGE)
+
+        lang_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'callback_query': {
+                    'id': 'cb-3',
+                    'data': 'lang:uz',
+                    'from': {'id': 777700, 'username': 'kamol_t'},
+                    'message': {'chat': {'id': 777700, 'type': 'private'}},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(lang_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(lang_res.json()['step'], Patient.OnboardingStep.NONE)
         self.assertIn('Kamol', send_message.call_args[0][1])
         self.assertIn('web_app', send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0])
 
@@ -1366,8 +1433,20 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
         )
         self.assertEqual(start_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(start_res.json()['step'], Patient.OnboardingStep.AWAITING_FULL_NAME)
+        self.assertEqual(start_res.json()['step'], Patient.OnboardingStep.AWAITING_LANGUAGE)
 
+        self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': 'uz',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'dilshod_k'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
         self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1397,6 +1476,7 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(done_res.json()['patient_id'], spaced_patient.id)
         spaced_patient.refresh_from_db()
         self.assertEqual(spaced_patient.telegram_chat_id, chat_id)
+        self.assertEqual(spaced_patient.preferred_language, 'uz')
 
     @patch('clinic.telegram.telegram_api_request')
     def test_send_telegram_message_falls_back_to_plain_text_when_markup_rejected(self, api_request):
