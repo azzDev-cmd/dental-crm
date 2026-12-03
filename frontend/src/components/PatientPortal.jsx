@@ -352,7 +352,7 @@ export default function PatientPortal({
   };
 
   return (
-    <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+    <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"

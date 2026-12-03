@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
@@ -542,7 +542,7 @@ export default function App() {
     }
   }, [language]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const applyTheme = () => {
       document.documentElement.classList.toggle(
@@ -2739,7 +2739,7 @@ export default function App() {
 
   if (portalRole === 'checking') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
         <div className="glass-modal flex items-center gap-3 rounded-3xl px-6 py-4 text-sm font-semibold shadow-xl">
           <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
           <span>{t('loading')}</span>
@@ -2750,7 +2750,7 @@ export default function App() {
 
   if (portalRole === 'error') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 px-6 text-slate-900 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
         <div className="glass-modal modal-surface-enter w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
@@ -2774,47 +2774,50 @@ export default function App() {
     );
   }
 
-  if (showOnboarding) {
-    const onboardingName = portalRole === 'patient' && telegramUser
-      ? (`${telegramUser.first_name || ''} ${telegramUser.last_name || ''}`.trim() || doctorProfile.name)
-      : (doctorProfile.name || DEFAULT_DOCTOR_PROFILE.name);
-    const onboardingAvatar = portalRole === 'patient'
-      ? (telegramUser?.photo_url || '')
-      : (doctorProfile.avatar || telegramUser?.photo_url || '');
-    return (
-      <DentalOnboarding
-        displayName={onboardingName}
-        displayAvatar={onboardingAvatar}
-        DoctorAvatar={DoctorAvatar}
-        onComplete={completeOnboarding}
-      />
-    );
-  }
+  const onboardingName = portalRole === 'patient' && telegramUser
+    ? (`${telegramUser.first_name || ''} ${telegramUser.last_name || ''}`.trim() || doctorProfile.name)
+    : (doctorProfile.name || DEFAULT_DOCTOR_PROFILE.name);
+  const onboardingAvatar = portalRole === 'patient'
+    ? (telegramUser?.photo_url || '')
+    : (doctorProfile.avatar || telegramUser?.photo_url || '');
+
+  const onboardingOverlay = showOnboarding ? (
+    <DentalOnboarding
+      displayName={onboardingName}
+      displayAvatar={onboardingAvatar}
+      DoctorAvatar={DoctorAvatar}
+      onComplete={completeOnboarding}
+    />
+  ) : null;
 
   if (portalRole === 'patient') {
     return (
-      <PatientPortal
-        initData={getTelegramInitData()}
-        language={language}
-        onChangeLanguage={handleLanguageChange}
-        onSyncLanguageFromServer={syncLanguageFromBackend}
-        theme={theme}
-        onChangeTheme={setTheme}
-        t={t}
-        LanguageDropdown={LanguageDropdown}
-        ThemeDropdown={ThemeDropdown}
-        DoctorAvatar={DoctorAvatar}
-        formatMoney={formatMoney}
-        formatBalance={formatBalance}
-        formatDateTime={formatDateTime}
-        getLocalDateString={getLocalDateString}
-        getAppointmentStatusBadge={getAppointmentStatusBadge}
-      />
+      <>
+        <PatientPortal
+          initData={getTelegramInitData()}
+          language={language}
+          onChangeLanguage={handleLanguageChange}
+          onSyncLanguageFromServer={syncLanguageFromBackend}
+          theme={theme}
+          onChangeTheme={setTheme}
+          t={t}
+          LanguageDropdown={LanguageDropdown}
+          ThemeDropdown={ThemeDropdown}
+          DoctorAvatar={DoctorAvatar}
+          formatMoney={formatMoney}
+          formatBalance={formatBalance}
+          formatDateTime={formatDateTime}
+          getLocalDateString={getLocalDateString}
+          getAppointmentStatusBadge={getAppointmentStatusBadge}
+        />
+        {onboardingOverlay}
+      </>
     );
   }
 
   return (
-    <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
+    <>
+      <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
@@ -4665,6 +4668,8 @@ export default function App() {
           </button>
         </nav>
       </div>
-    </div>
+      </div>
+      {onboardingOverlay}
+    </>
   );
 }

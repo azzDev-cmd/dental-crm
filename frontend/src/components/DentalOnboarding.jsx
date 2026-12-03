@@ -83,9 +83,10 @@ export default function DentalOnboarding({
     window.clearTimeout(timersRef.current.autoExit);
     window.clearTimeout(timersRef.current.complete);
     setExiting(true);
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     timersRef.current.complete = window.setTimeout(() => {
       onCompleteRef.current?.();
-    }, 260);
+    }, prefersReducedMotion ? 16 : 320);
   }, []);
 
   useEffect(() => {
@@ -105,8 +106,8 @@ export default function DentalOnboarding({
       role="status"
       aria-live="polite"
       onClick={handleFinish}
-      className={`app-shell fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/80 px-6 font-sans text-slate-900 transition-all duration-300 ease-out motion-reduce:transition-none dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100 ${
-        exiting ? 'pointer-events-none scale-[1.02] opacity-0' : 'opacity-100'
+      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#0B0F17] dark:text-slate-100 ${
+        exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
       <div
