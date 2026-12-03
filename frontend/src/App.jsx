@@ -2816,16 +2816,17 @@ export default function App() {
   }
 
   if (showOnboarding) {
+    const onboardingName = portalRole === 'patient' && telegramUser
+      ? (`${telegramUser.first_name || ''} ${telegramUser.last_name || ''}`.trim() || doctorProfile.name)
+      : (doctorProfile.name || DEFAULT_DOCTOR_PROFILE.name);
+    const onboardingAvatar = portalRole === 'patient'
+      ? (telegramUser?.photo_url || '')
+      : (doctorProfile.avatar || telegramUser?.photo_url || '');
     return (
       <DentalOnboarding
-        clinicName={doctorProfile.clinic || DEFAULT_DOCTOR_PROFILE.clinic}
-        language={language}
-        onChangeLanguage={handleLanguageChange}
-        theme={theme}
-        onChangeTheme={setTheme}
-        t={t}
-        LanguageDropdown={LanguageDropdown}
-        ThemeDropdown={ThemeDropdown}
+        displayName={onboardingName}
+        displayAvatar={onboardingAvatar}
+        DoctorAvatar={DoctorAvatar}
         onComplete={completeOnboarding}
       />
     );
