@@ -124,7 +124,7 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
   }
 };
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_MUTATION_TIMEOUT_MS = 30000;
 const DEFAULT_MUTATION_MAX_DURATION_MS = 35000;
 const api = axios.create({
@@ -136,9 +136,9 @@ const api = axios.create({
 });
 
 const DEFAULT_RETRY_COUNT = 1;
-const DEFAULT_RETRY_DELAY_MS = 2000;
+const DEFAULT_RETRY_DELAY_MS = 800;
 const DEFAULT_MUTATION_RETRY_DELAY_MS = 1000;
-const DEFAULT_MAX_DURATION_MS = 95000;
+const DEFAULT_MAX_DURATION_MS = 42000;
 
 const isCanceledError = (error, signal) =>
   Boolean(signal?.aborted) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError';
@@ -655,9 +655,9 @@ export const dentalApi = {
           },
         }),
       {
-        retries: config.retries ?? 2,
-        delayMs: config.retryDelayMs ?? 1500,
-        maxDurationMs: config.maxDurationMs ?? 60000,
+        retries: config.retries ?? 1,
+        delayMs: config.retryDelayMs ?? 800,
+        maxDurationMs: config.maxDurationMs ?? 30000,
         signal: config.signal,
       }
     ),

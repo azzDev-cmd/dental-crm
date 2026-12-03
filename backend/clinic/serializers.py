@@ -208,6 +208,9 @@ class PatientListSerializer(_PatientFinancialsMixin):
         return patient.telegram_chat_id is not None
 
     def get_appointments_count(self, patient):
+        annotated_count = getattr(patient, 'appointments_count_annotated', None)
+        if annotated_count is not None:
+            return annotated_count
         prefetched = getattr(patient, '_prefetched_objects_cache', {})
         if 'appointments' in prefetched:
             return len(patient.appointments.all())

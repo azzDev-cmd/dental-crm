@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Sum, Q, Count
+from django.db.models import Sum, Q, Count, Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import viewsets, filters, status
@@ -64,10 +64,29 @@ class PatientViewSet(viewsets.ModelViewSet):
                         & ~Q(appointments__status=Appointment.Status.CANCELLED)
                     ),
                     distinct=True
-                )
+                ),
+                appointments_count_annotated=Count('appointments', distinct=True),
             ).prefetch_related(
-                'appointments__treatments',
-                'payments__treatment__appointment',
+                Prefetch(
+                    'appointments',
+                    queryset=Appointment.objects.only('id', 'patient_id', 'status').prefetch_related(
+                        Prefetch(
+                            'treatments',
+                            queryset=Treatment.objects.only('id', 'appointment_id', 'price', 'status'),
+                        )
+                    ),
+                ),
+                Prefetch(
+                    'payments',
+                    queryset=Payment.objects.select_related('treatment__appointment').only(
+                        'id',
+                        'patient_id',
+                        'treatment_id',
+                        'amount_paid',
+                        'treatment__status',
+                        'treatment__appointment__status',
+                    ),
+                ),
             )
         if self.action == 'retrieve':
             return queryset.prefetch_related(
@@ -185,7 +204,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     - Klinika statistikasi (/api/appointments/stats/)
     - Holatni o'zgartirish (/api/appointments/{id}/status/)
     """
-    queryset = Appointment.objects.select_related('patient').prefetch_related('treatments__payments', 'payments').order_by('appointment_time')
+    queryset = Appointment.objects.select_related('patient').order_by('appointment_time')
     filter_backends = [filters.SearchFilter]
     search_fields = ['patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note']
 
@@ -196,6 +215,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if self.action in ['retrieve', 'update', 'partial_update']:
+            queryset = queryset.prefetch_related('treatments__payments', 'payments')
+        else:
+            queryset = queryset.prefetch_related('treatments__payments')
         
         # Qo'shimcha filter parametrlar: ?date=YYYY-MM-DD yoki ?status=PENDING
         date_param = self.request.query_params.get('date')
@@ -360,11 +383,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         """Bugungi kundagi barcha qabullar ro'yxati"""
         today_date = timezone.localdate()
         today_appointments = self.get_queryset().filter(appointment_time__date=today_date)
-        serializer = self.get_serializer(today_appointments, many=True)
+        data = self.get_serializer(today_appointments, many=True).data
         return Response({
             'date': today_date,
-            'count': today_appointments.count(),
-            'results': serializer.data
+            'count': len(data),
+            'results': data,
         })
 
     @action(detail=False, methods=['get'])
@@ -377,12 +400,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         week_appointments = self.get_queryset().filter(
             appointment_time__date__range=[start_of_week, end_of_week]
         )
-        serializer = self.get_serializer(week_appointments, many=True)
+        data = self.get_serializer(week_appointments, many=True).data
         return Response({
             'start_date': start_of_week,
             'end_date': end_of_week,
-            'count': week_appointments.count(),
-            'results': serializer.data
+            'count': len(data),
+            'results': data,
         })
 
     @action(detail=False, methods=['get'])
@@ -397,25 +420,33 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        local_now = timezone.localtime(now)
+        tz = timezone.get_current_timezone()
+        local_now = timezone.localtime(now, tz)
         month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        
-        selected_appointments = Appointment.objects.filter(
+        selected_day_start = _aware_day_start(selected_date, tz)
+        selected_day_end = _aware_day_start(selected_date + timedelta(days=1), tz)
+
+        appt_counts = Appointment.objects.filter(
             appointment_time__date=selected_date
-        ).exclude(status=Appointment.Status.CANCELLED)
-        selected_count = selected_appointments.count()
-        selected_pending = selected_appointments.filter(status=Appointment.Status.PENDING).count()
-        selected_completed = selected_appointments.filter(status=Appointment.Status.COMPLETED).count()
+        ).exclude(
+            status=Appointment.Status.CANCELLED
+        ).aggregate(
+            total=Count('id'),
+            pending=Count('id', filter=Q(status=Appointment.Status.PENDING)),
+            completed=Count('id', filter=Q(status=Appointment.Status.COMPLETED)),
+        )
 
         # Tanlangan kundagi tushum (faqat kassaga kirgan depozitlar; xizmat balansidan yechishlar ikki marta qo'shilmaydi)
-        active_payments = _active_revenue_payments()
-        selected_income = active_payments.filter(
-            payment_date__date=selected_date
-        ).aggregate(total=Sum('amount_paid'))['total'] or 0
-        monthly_revenue = active_payments.filter(
-            payment_date__gte=month_start,
-            payment_date__lte=now
-        ).aggregate(total=Sum('amount_paid'))['total'] or 0
+        revenue_agg = _active_revenue_payments().aggregate(
+            selected_income=Sum(
+                'amount_paid',
+                filter=Q(payment_date__gte=selected_day_start, payment_date__lt=selected_day_end),
+            ),
+            monthly_revenue=Sum(
+                'amount_paid',
+                filter=Q(payment_date__gte=month_start, payment_date__lte=now),
+            ),
+        )
 
         # Umumiy ko'rsatkichlar
         total_patients = Patient.objects.count()
@@ -426,12 +457,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         return Response({
             'today': {
                 'date': selected_date,
-                'total_appointments': selected_count,
-                'pending': selected_pending,
-                'completed': selected_completed,
-                'income': selected_income,
+                'total_appointments': appt_counts['total'] or 0,
+                'pending': appt_counts['pending'] or 0,
+                'completed': appt_counts['completed'] or 0,
+                'income': revenue_agg['selected_income'] or 0,
             },
-            'monthly_revenue': monthly_revenue,
+            'monthly_revenue': revenue_agg['monthly_revenue'] or 0,
             'all_time': {
                 'total_patients': total_patients,
                 'total_appointments': total_appointments,
@@ -470,7 +501,7 @@ class TreatmentViewSet(viewsets.ModelViewSet):
     Muolajalar (bajarilgan ishlar) boshqaruvi:
     Qabul ichida amalga oshirilgan xizmatlar va narxlari.
     """
-    queryset = Treatment.objects.select_related('appointment', 'appointment__patient').order_by('-performed_at')
+    queryset = Treatment.objects.select_related('appointment', 'appointment__patient', 'payments').order_by('-performed_at')
     serializer_class = TreatmentSerializer
 
     def get_queryset(self):
@@ -579,7 +610,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
     To‘lovlar boshqaruvi:
     Bemor to‘lagan summalar tarixi va yangi to‘lov kiritish.
     """
-    queryset = Payment.objects.select_related('patient', 'appointment').order_by('-payment_date')
+    queryset = Payment.objects.select_related('patient', 'appointment', 'treatment').order_by('-payment_date')
     serializer_class = PaymentSerializer
 
     def get_queryset(self):

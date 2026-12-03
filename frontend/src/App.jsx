@@ -749,51 +749,82 @@ export default function App() {
     setShowOnboarding(true);
   }, []);
 
-  const fetchDashboardData = useCallback(async (date = selectedDate, { background = false } = {}) => {
+  const fetchDashboardData = useCallback(async (
+    date = selectedDate,
+    { background = false, retries, timeout } = {}
+  ) => {
     const requestId = ++dashboardRequestId.current;
     if (!background) {
       activeDashboardRequestsRef.current += 1;
       setLoading(true);
     }
     try {
-      const [appointmentsRes, statsRes] = await Promise.all([
-        dentalApi.getAppointmentsForDate(date),
-        dentalApi.getStats(date)
+      const requestConfig = {
+        ...(retries !== undefined ? { retries } : background ? { retries: 0 } : {}),
+        ...(timeout !== undefined ? { timeout } : {}),
+      };
+      const [appointmentsResult, statsResult] = await Promise.allSettled([
+        dentalApi.getAppointmentsForDate(date, requestConfig),
+        dentalApi.getStats(date, requestConfig),
       ]);
+
       if (requestId === dashboardRequestId.current) {
-        const appointments = appointmentsRes.data.results || appointmentsRes.data;
-        const nextTodayData = {
-          date,
-          count: appointmentsRes.data.count ?? appointments.length,
-          results: appointments
-        };
-        setDashboardLoadError('');
-        setDashboardLoadErrorDetail('');
-        setTodayData(nextTodayData);
-        setStats(statsRes.data);
-        setRevenueRefreshTick((prev) => prev + 1);
-        saveCachedDashboard(date, { todayData: nextTodayData, stats: statsRes.data });
-      }
-      return true;
-    } catch (err) {
-      console.error('Dashboard request failed:', err);
-      if (requestId === dashboardRequestId.current) {
-        const status = err.response?.status;
-        setDashboardLoadError(t('dashboardLoadFailed', {
-          status: status ? ` (${status})` : '',
-        }));
-        setDashboardLoadErrorDetail(formatErrorDetail(err));
         const cachedDashboard = getCachedDashboard(date);
-        if (cachedDashboard?.todayData) {
-          setTodayData((current) =>
-            current.date === date && current.results?.length > 0 ? current : cachedDashboard.todayData
-          );
+        let nextTodayData = null;
+        let nextStatsData = null;
+        let firstError = null;
+
+        if (appointmentsResult.status === 'fulfilled') {
+          const appointmentsRes = appointmentsResult.value;
+          const appointments = appointmentsRes.data.results || appointmentsRes.data;
+          nextTodayData = {
+            date,
+            count: appointmentsRes.data.count ?? appointments.length,
+            results: appointments,
+          };
+          setTodayData(nextTodayData);
+        } else {
+          firstError = appointmentsResult.reason;
+          console.error('Appointments request failed:', appointmentsResult.reason);
+          if (cachedDashboard?.todayData) {
+            setTodayData((current) =>
+              current.date === date && current.results?.length > 0 ? current : cachedDashboard.todayData
+            );
+          }
         }
-        if (cachedDashboard?.stats) {
-          setStats((current) => current || cachedDashboard.stats);
+
+        if (statsResult.status === 'fulfilled') {
+          nextStatsData = statsResult.value.data;
+          setStats(nextStatsData);
+          setRevenueRefreshTick((prev) => prev + 1);
+        } else {
+          firstError = firstError || statsResult.reason;
+          console.error('Stats request failed:', statsResult.reason);
+          if (cachedDashboard?.stats) {
+            setStats((current) => current || cachedDashboard.stats);
+          }
+        }
+
+        if (nextTodayData || nextStatsData) {
+          saveCachedDashboard(date, {
+            todayData: nextTodayData,
+            stats: nextStatsData,
+          });
+        }
+
+        if (appointmentsResult.status === 'rejected' && (!background || !cachedDashboard?.todayData)) {
+          const status = firstError?.response?.status;
+          setDashboardLoadError(t('dashboardLoadFailed', {
+            status: status ? ` (${status})` : '',
+          }));
+          setDashboardLoadErrorDetail(formatErrorDetail(firstError));
+        } else if (appointmentsResult.status === 'fulfilled') {
+          setDashboardLoadError('');
+          setDashboardLoadErrorDetail('');
         }
       }
-      return false;
+
+      return appointmentsResult.status === 'fulfilled' && statsResult.status === 'fulfilled';
     } finally {
       if (!background) {
         activeDashboardRequestsRef.current = Math.max(0, activeDashboardRequestsRef.current - 1);
@@ -806,7 +837,7 @@ export default function App() {
 
   const fetchPatients = useCallback(async (
     query = '',
-    { silent = false, background = false, signal, retries } = {}
+    { silent = false, background = false, signal, retries, timeout } = {}
   ) => {
     const requestId = silent
       ? ++patientSearchRequestId.current
@@ -822,7 +853,8 @@ export default function App() {
     try {
       const requestConfig = {
         ...(signal ? { signal } : {}),
-        ...(retries !== undefined ? { retries } : {}),
+        ...(retries !== undefined ? { retries } : background ? { retries: 0 } : {}),
+        ...(timeout !== undefined ? { timeout } : {}),
       };
       const res = await dentalApi.getPatients(query, requestConfig);
       const data = Array.isArray(res.data) ? res.data : res.data?.results;
@@ -896,9 +928,9 @@ export default function App() {
     patientDetails?.id,
   ]);
 
-  const fetchClinicProfile = useCallback(async () => {
+  const fetchClinicProfile = useCallback(async (config = {}) => {
     try {
-      const response = await dentalApi.getProfile();
+      const response = await dentalApi.getProfile(config);
       if (response?.data && typeof response.data === 'object') {
         setSharedProfile(response.data);
         saveCachedProfile(response.data);
@@ -962,18 +994,49 @@ export default function App() {
     }
   }, [resolvePortalRole]);
 
-  // Dastlabki yuklanish (faqat Dentist CRM uchun)
+  // Dastlabki yuklanish (faqat Dentist CRM uchun — keshdan darhol ko'rsatib, parallel fon yangilash)
   useEffect(() => {
     if (portalRole !== 'dentist' || hasLoadedDentistDataRef.current) return;
     hasLoadedDentistDataRef.current = true;
     const initialDate = initialDateRef.current;
     const cachedDashboard = getCachedDashboard(initialDate);
-    const hasDashboardCache = Boolean(cachedDashboard?.todayData || cachedDashboard?.stats);
-    const hasPatientsCache = getCachedPatients().length > 0;
+    const hasTodayCache = Boolean(cachedDashboard?.todayData);
+    const hasStatsCache = Boolean(cachedDashboard?.stats);
+    const hasDashboardCache = hasTodayCache || hasStatsCache;
+    const cachedPatientsList = getCachedPatients();
+    const hasPatientsCache = cachedPatientsList.length > 0;
+    const cachedProfile = getCachedProfile();
+    const hasProfileCache = Boolean(cachedProfile);
 
-    fetchDashboardData(initialDate, { background: hasDashboardCache });
-    fetchPatients('', { background: hasPatientsCache });
-    fetchClinicProfile();
+    if (cachedDashboard?.todayData) {
+      setTodayData(cachedDashboard.todayData);
+    }
+    if (cachedDashboard?.stats) {
+      setStats(cachedDashboard.stats);
+    }
+    if (hasPatientsCache) {
+      setPatients((current) => (current.length > 0 ? current : cachedPatientsList));
+    }
+    if (cachedProfile) {
+      setSharedProfile((current) => current || cachedProfile);
+    }
+
+    void Promise.allSettled([
+      fetchDashboardData(initialDate, {
+        background: hasDashboardCache,
+        retries: hasDashboardCache ? 0 : 1,
+        ...(hasDashboardCache ? { timeout: 12000 } : {}),
+      }),
+      fetchPatients('', {
+        background: hasPatientsCache,
+        retries: hasPatientsCache ? 0 : 1,
+        ...(hasPatientsCache ? { timeout: 12000 } : {}),
+      }),
+      fetchClinicProfile({
+        retries: hasProfileCache ? 0 : 1,
+        ...(hasProfileCache ? { timeout: 12000 } : {}),
+      }),
+    ]);
   }, [portalRole, fetchDashboardData, fetchPatients, fetchClinicProfile]);
 
   useEffect(() => {
