@@ -17,7 +17,7 @@ import {
   UserCircle,
   Wallet,
 } from 'lucide-react';
-import { dentalApi } from '../api';
+import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import { UzbekPhoneInput } from './SmartInputs';
 import {
@@ -45,6 +45,7 @@ const TOPUP_PROVIDERS = [
 
 export default function PatientPortal({
   initData,
+  telegramUserId,
   language,
   onChangeLanguage,
   onSyncLanguageFromServer,
@@ -60,9 +61,10 @@ export default function PatientPortal({
   getLocalDateString,
   getAppointmentStatusBadge,
 }) {
+  const initialCachedPortal = getCachedPortalMe(telegramUserId);
   const [activeTab, setActiveTab] = useState('book');
-  const [portalData, setPortalData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [portalData, setPortalData] = useState(() => initialCachedPortal);
+  const [isLoading, setIsLoading] = useState(() => !initialCachedPortal);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
 
@@ -103,25 +105,34 @@ export default function PatientPortal({
     setBookingPhone((current) => current || patient.phone || '');
   }, []);
 
-  const fetchPortalMe = useCallback(async ({ background = false } = {}) => {
+  const fetchPortalMe = useCallback(async ({ background = false, retries, timeout } = {}) => {
     if (!background) setIsLoading(true);
     setLoadError('');
     try {
-      const res = await dentalApi.getPortalMe(initData);
+      const requestConfig = {
+        ...(retries !== undefined ? { retries } : background ? { retries: 0 } : {}),
+        ...(timeout !== undefined ? { timeout } : {}),
+      };
+      const res = await dentalApi.getPortalMe(initData, requestConfig);
       if (res?.data) {
         setPortalData(res.data);
+        saveCachedPortalMe(telegramUserId, res.data);
         syncProfileDrafts(res.data.patient);
         onSyncLanguageFromServer?.(res.data.patient?.preferred_language || res.data.patient?.language);
       }
       return true;
     } catch (error) {
+      const cached = getCachedPortalMe(telegramUserId);
+      if (cached) {
+        setPortalData((current) => current || cached);
+      }
       const detail = error?.response?.data?.error || error?.message || t('portalRoleError');
       setLoadError(detail);
       return false;
     } finally {
       setIsLoading(false);
     }
-  }, [initData, onSyncLanguageFromServer, syncProfileDrafts, t]);
+  }, [initData, telegramUserId, onSyncLanguageFromServer, syncProfileDrafts, t]);
 
   const services = useMemo(() => portalData?.services || [], [portalData?.services]);
   const selectedService = useMemo(
@@ -151,12 +162,16 @@ export default function PatientPortal({
   }, [initData, selectedDate, slotDuration]);
 
   useEffect(() => {
-    void fetchPortalMe();
-  }, [fetchPortalMe]);
-
-  useEffect(() => {
-    void fetchAvailableSlots(selectedDate, slotDuration);
-  }, [selectedDate, slotDuration, fetchAvailableSlots]);
+    const hasCached = Boolean(getCachedPortalMe(telegramUserId));
+    void Promise.allSettled([
+      fetchPortalMe({
+        background: hasCached,
+        retries: hasCached ? 0 : 1,
+        ...(hasCached ? { timeout: 12000 } : {}),
+      }),
+      fetchAvailableSlots(selectedDate, slotDuration),
+    ]);
+  }, [fetchPortalMe, fetchAvailableSlots, selectedDate, slotDuration, telegramUserId]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);

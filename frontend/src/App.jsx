@@ -12,10 +12,12 @@ import {
   getCachedDashboard,
   getCachedPatientDetail,
   getCachedPatients,
+  getCachedPortalRole,
   getCachedProfile,
   saveCachedDashboard,
   saveCachedPatientDetail,
   saveCachedPatients,
+  saveCachedPortalRole,
   saveCachedProfile,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
@@ -480,7 +482,10 @@ function AppointmentActionsMenu({
 }
 
 export default function App() {
-  const [portalRole, setPortalRole] = useState(() => (getTelegramInitData() ? 'checking' : 'dentist'));
+  const [portalRole, setPortalRole] = useState(() => {
+    if (!getTelegramInitData()) return 'dentist';
+    return getCachedPortalRole(getTelegramUser()?.id) || 'checking';
+  });
   const [portalRoleError, setPortalRoleError] = useState('');
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
@@ -812,13 +817,15 @@ export default function App() {
           });
         }
 
-        if (appointmentsResult.status === 'rejected' && (!background || !cachedDashboard?.todayData)) {
+        if (appointmentsResult.status === 'rejected') {
           const status = firstError?.response?.status;
           setDashboardLoadError(t('dashboardLoadFailed', {
             status: status ? ` (${status})` : '',
           }));
-          setDashboardLoadErrorDetail(formatErrorDetail(firstError));
-        } else if (appointmentsResult.status === 'fulfilled') {
+          setDashboardLoadErrorDetail(
+            background && cachedDashboard?.todayData ? '' : formatErrorDetail(firstError)
+          );
+        } else {
           setDashboardLoadError('');
           setDashboardLoadErrorDetail('');
         }
@@ -880,11 +887,6 @@ export default function App() {
       }
       console.error('Patients request failed:', err);
       if (!silent && requestId === patientRequestId.current) {
-        const status = err.response?.status;
-        setPatientsLoadError(t('patientsLoadFailed', {
-          status: status ? ` (${status})` : '',
-        }));
-        setPatientsLoadErrorDetail(formatErrorDetail(err));
         const fallbackPatients = Array.isArray(err?.cachedPatients)
           ? err.cachedPatients
           : getCachedPatients();
@@ -892,6 +894,13 @@ export default function App() {
           setCachedPatients(fallbackPatients);
           setPatients((current) => (current.length > 0 ? current : fallbackPatients));
         }
+        const status = err.response?.status;
+        setPatientsLoadError(t('patientsLoadFailed', {
+          status: status ? ` (${status})` : '',
+        }));
+        setPatientsLoadErrorDetail(
+          background && fallbackPatients.length > 0 ? '' : formatErrorDetail(err)
+        );
       }
       return false;
     } finally {
@@ -957,7 +966,7 @@ export default function App() {
     }
   }, [portalRole]);
 
-  const resolvePortalRole = useCallback(async () => {
+  const resolvePortalRole = useCallback(async ({ background = false } = {}) => {
     const initData = getTelegramInitData();
     if (!initData) {
       setPortalRole('dentist');
@@ -965,17 +974,27 @@ export default function App() {
       setPortalRoleErrorDetail('');
       return 'dentist';
     }
-    setPortalRole('checking');
+    const tgUserId = getTelegramUser()?.id;
+    const cachedRole = getCachedPortalRole(tgUserId);
+    if (!background && !cachedRole) {
+      setPortalRole('checking');
+    }
     setPortalRoleError('');
     setPortalRoleErrorDetail('');
     try {
-      const res = await dentalApi.getPortalRole(initData);
+      const res = await dentalApi.getPortalRole(initData, {
+        ...(cachedRole ? { retries: 0, timeout: 12000 } : {}),
+      });
       syncLanguageFromBackend(res?.data?.preferred_language || res?.data?.language);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
+      saveCachedPortalRole(tgUserId, nextRole);
       setPortalRole(nextRole);
       return nextRole;
     } catch (error) {
       console.error('Telegram rolini aniqlashda xatolik:', error);
+      if (cachedRole) {
+        return cachedRole;
+      }
       const serverError = error?.response?.data?.error;
       const detail = [
         error?.response?.status ? `HTTP ${error.response.status}` : null,
@@ -990,7 +1009,8 @@ export default function App() {
 
   useEffect(() => {
     if (getTelegramInitData()) {
-      void resolvePortalRole();
+      const hasCachedRole = Boolean(getCachedPortalRole(getTelegramUser()?.id));
+      void resolvePortalRole({ background: hasCachedRole });
     }
   }, [resolvePortalRole]);
 
@@ -2862,6 +2882,7 @@ export default function App() {
       <>
         <PatientPortal
           initData={getTelegramInitData()}
+          telegramUserId={telegramUser?.id}
           language={language}
           onChangeLanguage={handleLanguageChange}
           onSyncLanguageFromServer={syncLanguageFromBackend}

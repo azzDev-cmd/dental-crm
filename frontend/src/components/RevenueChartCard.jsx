@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw, TrendingUp } from 'lucide-react';
-import { dentalApi } from '../api';
+import { dentalApi, getCachedRevenueStats } from '../api';
 
 const WEEKDAY_KEYS = [
   'weekdayMon',
@@ -43,7 +43,9 @@ export default function RevenueChartCard({
   const [period, setPeriod] = useState('monthly');
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthValue);
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
-  const [chartData, setChartData] = useState(null);
+  const [chartData, setChartData] = useState(() =>
+    getCachedRevenueStats(`monthly:${getCurrentMonthValue()}:`)
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [activeBarKey, setActiveBarKey] = useState(null);
@@ -54,16 +56,22 @@ export default function RevenueChartCard({
     let active = true;
 
     const loadRevenue = async () => {
-      try {
-        const params =
-          period === 'weekly'
-            ? { period: 'weekly' }
-            : period === 'monthly'
-              ? { period: 'monthly', month: selectedMonth }
-              : { period: 'yearly', year: String(selectedYear) };
+      const params =
+        period === 'weekly'
+          ? { period: 'weekly' }
+          : period === 'monthly'
+            ? { period: 'monthly', month: selectedMonth }
+            : { period: 'yearly', year: String(selectedYear) };
+      const cacheKey = `${params.period}:${params.month || ''}:${params.year || ''}`;
+      const cached = getCachedRevenueStats(cacheKey);
+      if (cached) {
+        setChartData((current) => current || cached);
+      }
 
+      try {
         const response = await dentalApi.getRevenueStats(params, {
           signal: controller.signal,
+          ...(cached ? { retries: 0, timeout: 12000 } : {}),
         });
         if (!active) return;
 
@@ -73,6 +81,9 @@ export default function RevenueChartCard({
       } catch (error) {
         if (!active || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
           return;
+        }
+        if (error?.cachedRevenueStats) {
+          setChartData((current) => current || error.cachedRevenueStats);
         }
         setLoadError(t('revenueLoadFailed'));
       } finally {

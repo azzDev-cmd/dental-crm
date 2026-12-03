@@ -17,6 +17,95 @@ export const PATIENTS_CACHE_STORAGE_KEY = 'cached_patients';
 export const PATIENT_DETAILS_CACHE_STORAGE_KEY = 'cached_patient_details';
 export const DASHBOARD_CACHE_STORAGE_KEY = 'cached_dashboard';
 export const CLINIC_PROFILE_CACHE_STORAGE_KEY = 'clinic_profile_cache';
+export const PORTAL_ROLE_CACHE_STORAGE_KEY = 'cached_portal_role';
+export const PORTAL_ME_CACHE_STORAGE_KEY = 'cached_portal_me';
+export const REVENUE_STATS_CACHE_STORAGE_KEY = 'cached_revenue_stats';
+
+export const getCachedPortalRole = (telegramUserId) => {
+  if (!telegramUserId) return null;
+  try {
+    const raw = window.localStorage.getItem(PORTAL_ROLE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const role = parsed?.[String(telegramUserId)];
+    return role === 'patient' || role === 'dentist' ? role : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveCachedPortalRole = (telegramUserId, role) => {
+  if (!telegramUserId || (role !== 'patient' && role !== 'dentist')) return;
+  try {
+    const raw = window.localStorage.getItem(PORTAL_ROLE_CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing = parsed && typeof parsed === 'object' ? parsed : {};
+    window.localStorage.setItem(
+      PORTAL_ROLE_CACHE_STORAGE_KEY,
+      JSON.stringify({ ...existing, [String(telegramUserId)]: role })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const getCachedPortalMe = (telegramUserId) => {
+  if (!telegramUserId) return null;
+  try {
+    const raw = window.localStorage.getItem(PORTAL_ME_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const data = parsed?.[String(telegramUserId)];
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveCachedPortalMe = (telegramUserId, data) => {
+  if (!telegramUserId || !data || typeof data !== 'object') return;
+  try {
+    const raw = window.localStorage.getItem(PORTAL_ME_CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing = parsed && typeof parsed === 'object' ? parsed : {};
+    window.localStorage.setItem(
+      PORTAL_ME_CACHE_STORAGE_KEY,
+      JSON.stringify({ ...existing, [String(telegramUserId)]: data })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const getCachedRevenueStats = (cacheKey) => {
+  if (!cacheKey) return null;
+  try {
+    const raw = window.localStorage.getItem(REVENUE_STATS_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const entry = parsed?.[cacheKey];
+    return entry && typeof entry === 'object' ? entry : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveCachedRevenueStats = (cacheKey, data) => {
+  if (!cacheKey || !data || typeof data !== 'object') return;
+  try {
+    const raw = window.localStorage.getItem(REVENUE_STATS_CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing = parsed && typeof parsed === 'object' ? parsed : {};
+    const next = { ...existing, [cacheKey]: data };
+    const keys = Object.keys(next);
+    if (keys.length > 18) {
+      delete next[keys[0]];
+    }
+    window.localStorage.setItem(REVENUE_STATS_CACHE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+};
 
 export const getCachedProfile = () => {
   try {
@@ -288,17 +377,33 @@ export const dentalApi = {
       throw error;
     }
   },
-  getRevenueStats: (params = {}, config = {}) =>
-    withRetry(
-      (attemptSignal) =>
-        api.get('/stats/revenue/', noCacheParams(params, config, attemptSignal)),
-      {
-        retries: config.retries ?? 1,
-        delayMs: config.retryDelayMs,
-        maxDurationMs: config.maxDurationMs,
-        signal: config.signal,
+  getRevenueStats: async (params = {}, config = {}) => {
+    const cacheKey = `${params.period || 'monthly'}:${params.month || ''}:${params.year || ''}`;
+    try {
+      const response = await withRetry(
+        (attemptSignal) =>
+          api.get('/stats/revenue/', noCacheParams(params, config, attemptSignal)),
+        {
+          retries: config.retries ?? 1,
+          delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+          maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+          signal: config.signal,
+        }
+      );
+      if (response?.data && typeof response.data === 'object') {
+        saveCachedRevenueStats(cacheKey, response.data);
       }
-    ),
+      return response;
+    } catch (error) {
+      if (!isCanceledError(error, config.signal)) {
+        const cached = getCachedRevenueStats(cacheKey);
+        if (cached && error && typeof error === 'object') {
+          error.cachedRevenueStats = cached;
+        }
+      }
+      throw error;
+    }
+  },
 
   // Bugungi va haftalik qabullar
   getTodayAppointments: (config = {}) =>

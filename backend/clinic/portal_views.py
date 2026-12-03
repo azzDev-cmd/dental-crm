@@ -168,15 +168,23 @@ def resolve_or_create_telegram_patient(
 def _build_portal_payload(patient):
     patient_obj = (
         Patient.objects.prefetch_related(
+            'appointments__patient',
             'appointments__treatments__payments',
             'appointments__payments',
             'payments__treatment__appointment',
-            'teeth',
         )
         .get(pk=patient.pk)
     )
-    appointments = list(patient_obj.appointments.order_by('-appointment_time'))
-    payments = list(patient_obj.payments.order_by('-payment_date'))
+    appointments = sorted(
+        patient_obj.appointments.all(),
+        key=lambda item: item.appointment_time,
+        reverse=True,
+    )
+    payments = sorted(
+        patient_obj.payments.all(),
+        key=lambda item: item.payment_date,
+        reverse=True,
+    )
     treatments = [
         treatment
         for appointment in appointments
