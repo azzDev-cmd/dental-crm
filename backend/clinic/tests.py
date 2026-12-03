@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -1487,3 +1487,114 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(result['message_id'], 1)
         self.assertEqual(api_request.call_count, 2)
         self.assertNotIn('reply_markup', api_request.call_args_list[1][0][1])
+
+
+class RevenueStatsApiTests(APITestCase):
+    def setUp(self):
+        self.patient = Patient.objects.create(
+            first_name='Sardor',
+            last_name='Aliyev',
+            phone='+998901112233',
+        )
+
+    def test_weekly_monthly_and_yearly_revenue_stats(self):
+        tz = timezone.get_current_timezone()
+        local_today = timezone.localdate()
+        week_start = local_today - timedelta(days=local_today.weekday())
+        week_day_one = timezone.make_aware(datetime.combine(week_start, datetime.min.time()) + timedelta(hours=10), tz)
+
+        # Current week deposit (counts toward weekly, monthly, yearly)
+        Payment.objects.create(
+            patient=self.patient,
+            amount_paid=Decimal('150000.00'),
+            payment_method=Payment.PaymentMethod.CASH,
+            payment_date=week_day_one,
+        )
+
+        # Specific historical month & year (2025-08: week 1 + week 4)
+        aug_day_2 = timezone.make_aware(datetime(2025, 8, 2, 11, 0), tz)
+        aug_day_28 = timezone.make_aware(datetime(2025, 8, 28, 15, 0), tz)
+        Payment.objects.create(
+            patient=self.patient,
+            amount_paid=Decimal('200000.00'),
+            payment_method=Payment.PaymentMethod.CARD,
+            payment_date=aug_day_2,
+        )
+        Payment.objects.create(
+            patient=self.patient,
+            amount_paid=Decimal('350000.00'),
+            payment_method=Payment.PaymentMethod.ONLINE,
+            payment_date=aug_day_28,
+        )
+
+        # Balance deduction linked to treatment must NOT be double-counted
+        appt = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=aug_day_2,
+            status=Appointment.Status.COMPLETED,
+        )
+        treatment = Treatment.objects.create(
+            appointment=appt,
+            procedure_name='Plomba',
+            price=Decimal('200000.00'),
+            status=Treatment.Status.COMPLETED,
+        )
+        Payment.objects.create(
+            patient=self.patient,
+            appointment=appt,
+            treatment=treatment,
+            amount_paid=Decimal('200000.00'),
+            payment_method=Payment.PaymentMethod.CASH,
+            payment_date=aug_day_2,
+        )
+
+        # 1) Weekly stats
+        weekly_res = self.client.get(reverse('revenue-stats'), {'period': 'weekly'})
+        self.assertEqual(weekly_res.status_code, status.HTTP_200_OK)
+        weekly_data = weekly_res.json()
+        self.assertEqual(weekly_data['period'], 'weekly')
+        self.assertEqual(len(weekly_data['items']), 7)
+        self.assertEqual(weekly_data['items'][0]['label'], 'Dush')
+        self.assertEqual(weekly_data['items'][0]['amount'], 150000.0)
+
+        # 2) Monthly stats for 2025-08
+        monthly_res = self.client.get(
+            reverse('revenue-stats'),
+            {'period': 'monthly', 'month': '2025-08'},
+        )
+        self.assertEqual(monthly_res.status_code, status.HTTP_200_OK)
+        monthly_data = monthly_res.json()
+        self.assertEqual(monthly_data['period'], 'monthly')
+        self.assertEqual(monthly_data['month'], '2025-08')
+        self.assertEqual(monthly_data['total_revenue'], 550000.0)
+        self.assertEqual(len(monthly_data['items']), 4)
+        self.assertEqual(monthly_data['items'][0]['amount'], 200000.0)
+        self.assertEqual(monthly_data['items'][3]['amount'], 350000.0)
+
+        # 3) Yearly stats for 2025
+        yearly_res = self.client.get(
+            reverse('revenue-stats'),
+            {'period': 'yearly', 'year': '2025'},
+        )
+        self.assertEqual(yearly_res.status_code, status.HTTP_200_OK)
+        yearly_data = yearly_res.json()
+        self.assertEqual(yearly_data['period'], 'yearly')
+        self.assertEqual(yearly_data['year'], 2025)
+        self.assertEqual(yearly_data['total_revenue'], 550000.0)
+        self.assertEqual(len(yearly_data['items']), 12)
+        self.assertEqual(yearly_data['items'][7]['label'], 'Avg')
+        self.assertEqual(yearly_data['items'][7]['amount'], 550000.0)
+
+    def test_revenue_stats_rejects_invalid_params(self):
+        self.assertEqual(
+            self.client.get(reverse('revenue-stats'), {'period': 'daily'}).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.get(reverse('revenue-stats'), {'period': 'monthly', 'month': '2026/12'}).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.get(reverse('revenue-stats'), {'period': 'yearly', 'year': 'abc'}).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )

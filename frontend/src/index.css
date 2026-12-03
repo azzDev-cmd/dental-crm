@@ -475,6 +475,23 @@ body {
   animation: modalBackdropFadeOut 200ms ease-out forwards;
 }
 
+@keyframes chartBarRise {
+  0% {
+    opacity: 0.25;
+    transform: scaleY(0);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.revenue-bar-rise {
+  transform-origin: bottom;
+  animation: chartBarRise 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .splash-card-enter,
   .splash-progress-bar,
@@ -521,7 +538,9 @@ body {
     transition: transform 100ms ease;
   }
 
-  .liquid-droplet-flowing {
+  .liquid-droplet-flowing,
+  .revenue-bar-rise {
     animation: none;
+    transform: none;
   }
 }

@@ -1,5 +1,6 @@
+import calendar
 import secrets
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from django.utils import timezone
 from django.db import transaction
@@ -407,11 +408,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         selected_completed = selected_appointments.filter(status=Appointment.Status.COMPLETED).count()
 
         # Tanlangan kundagi tushum (faqat kassaga kirgan depozitlar; xizmat balansidan yechishlar ikki marta qo'shilmaydi)
-        active_payments = Payment.objects.filter(
-            treatment__isnull=True
-        ).exclude(
-            appointment__status=Appointment.Status.CANCELLED
-        )
+        active_payments = _active_revenue_payments()
         selected_income = active_payments.filter(
             payment_date__date=selected_date
         ).aggregate(total=Sum('amount_paid'))['total'] or 0
@@ -651,12 +648,196 @@ class PaymentViewSet(viewsets.ModelViewSet):
         return Response(_payment_response_data(payment), status=status.HTTP_201_CREATED)
 
 
+def _active_revenue_payments():
+    """Kassaga kirgan faol to'lovlar (bekor qilingan qabul va balansdan yechishlarsiz)."""
+    return Payment.objects.filter(
+        treatment__isnull=True
+    ).exclude(
+        appointment__status=Appointment.Status.CANCELLED
+    )
+
+
+def _aware_day_start(day_value, tz):
+    return timezone.make_aware(datetime.combine(day_value, time.min), tz)
+
+
+WEEKDAY_LABELS_UZ = ('Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan', 'Yak')
+MONTH_LABELS_UZ = (
+    'Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun',
+    'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek',
+)
+
+
 @api_view(['GET', 'HEAD'])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def health_check(request):
     """UptimeRobot monitoringi uchun DB so'rovisiz yengil health-check endpointi."""
     return Response({'status': 'ok'}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def revenue_stats_view(request):
+    """Haftalik, oylik va yillik tushum statistikasi (ustunli diagramma uchun)."""
+    period = (request.query_params.get('period') or 'monthly').strip().lower()
+    if period not in {'weekly', 'monthly', 'yearly'}:
+        return Response(
+            {'period': ["period 'weekly', 'monthly' yoki 'yearly' bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    tz = timezone.get_current_timezone()
+    local_today = timezone.localdate()
+    payments_qs = _active_revenue_payments()
+
+    if period == 'weekly':
+        week_start = local_today - timedelta(days=local_today.weekday())
+        week_end = week_start + timedelta(days=6)
+        start_dt = _aware_day_start(week_start, tz)
+        end_dt = _aware_day_start(week_end + timedelta(days=1), tz)
+
+        buckets = [Decimal('0.00')] * 7
+        rows = payments_qs.filter(
+            payment_date__gte=start_dt,
+            payment_date__lt=end_dt,
+        ).values_list('payment_date', 'amount_paid')
+
+        for payment_dt, amount_paid in rows:
+            local_day = timezone.localtime(payment_dt, tz).date()
+            day_idx = (local_day - week_start).days
+            if 0 <= day_idx < 7:
+                buckets[day_idx] += amount_paid or Decimal('0.00')
+
+        items = []
+        for idx in range(7):
+            current_day = week_start + timedelta(days=idx)
+            amount = buckets[idx]
+            items.append({
+                'key': current_day.isoformat(),
+                'day_index': idx,
+                'label': WEEKDAY_LABELS_UZ[idx],
+                'date': current_day.isoformat(),
+                'amount': float(amount),
+            })
+
+        total_revenue = sum(buckets, Decimal('0.00'))
+        return Response({
+            'period': 'weekly',
+            'start_date': week_start.isoformat(),
+            'end_date': week_end.isoformat(),
+            'total_revenue': float(total_revenue),
+            'items': items,
+        })
+
+    if period == 'monthly':
+        month_param = (request.query_params.get('month') or '').strip()
+        if month_param:
+            try:
+                parsed_month = datetime.strptime(month_param, '%Y-%m')
+                year_val, month_val = parsed_month.year, parsed_month.month
+            except ValueError:
+                return Response(
+                    {'month': ["month YYYY-MM formatida bo'lishi kerak."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            year_val, month_val = local_today.year, local_today.month
+
+        days_in_month = calendar.monthrange(year_val, month_val)[1]
+        month_start = datetime(year_val, month_val, 1).date()
+        next_month_start = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        start_dt = _aware_day_start(month_start, tz)
+        end_dt = _aware_day_start(next_month_start, tz)
+
+        week_ranges = (
+            (1, 7),
+            (8, 14),
+            (15, 21),
+            (22, days_in_month),
+        )
+        buckets = [Decimal('0.00')] * 4
+        rows = payments_qs.filter(
+            payment_date__gte=start_dt,
+            payment_date__lt=end_dt,
+        ).values_list('payment_date', 'amount_paid')
+
+        for payment_dt, amount_paid in rows:
+            day_num = timezone.localtime(payment_dt, tz).day
+            week_idx = min(3, (day_num - 1) // 7)
+            buckets[week_idx] += amount_paid or Decimal('0.00')
+
+        items = []
+        month_key = f"{year_val:04d}-{month_val:02d}"
+        for idx, (start_day, end_day) in enumerate(week_ranges):
+            week_number = idx + 1
+            items.append({
+                'key': f"{month_key}-w{week_number}",
+                'week_number': week_number,
+                'label': f"{week_number}-hafta",
+                'start_day': start_day,
+                'end_day': end_day,
+                'date_range': f"{start_day}–{end_day}",
+                'amount': float(buckets[idx]),
+            })
+
+        total_revenue = sum(buckets, Decimal('0.00'))
+        return Response({
+            'period': 'monthly',
+            'month': month_key,
+            'year': year_val,
+            'month_number': month_val,
+            'total_revenue': float(total_revenue),
+            'items': items,
+        })
+
+    year_param = (request.query_params.get('year') or '').strip()
+    if year_param:
+        try:
+            year_val = int(year_param)
+            if not (1900 <= year_val <= 2100):
+                raise ValueError('year out of range')
+        except ValueError:
+            return Response(
+                {'year': ["year YYYY formatida bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    else:
+        year_val = local_today.year
+
+    year_start = datetime(year_val, 1, 1).date()
+    next_year_start = datetime(year_val + 1, 1, 1).date()
+    start_dt = _aware_day_start(year_start, tz)
+    end_dt = _aware_day_start(next_year_start, tz)
+
+    buckets = [Decimal('0.00')] * 12
+    rows = payments_qs.filter(
+        payment_date__gte=start_dt,
+        payment_date__lt=end_dt,
+    ).values_list('payment_date', 'amount_paid')
+
+    for payment_dt, amount_paid in rows:
+        month_idx = timezone.localtime(payment_dt, tz).month - 1
+        if 0 <= month_idx < 12:
+            buckets[month_idx] += amount_paid or Decimal('0.00')
+
+    items = []
+    for idx in range(12):
+        month_number = idx + 1
+        items.append({
+            'key': f"{year_val:04d}-{month_number:02d}",
+            'month_number': month_number,
+            'label': MONTH_LABELS_UZ[idx],
+            'amount': float(buckets[idx]),
+        })
+
+    total_revenue = sum(buckets, Decimal('0.00'))
+    return Response({
+        'period': 'yearly',
+        'year': year_val,
+        'total_revenue': float(total_revenue),
+        'items': items,
+    })
 
 
 @api_view(['GET', 'PUT', 'PATCH'])

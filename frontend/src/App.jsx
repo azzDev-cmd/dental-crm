@@ -3,7 +3,7 @@ import WebApp from '@twa-dev/sdk';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
-  User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2, TrendingUp,
+  User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
   Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles
 } from 'lucide-react';
@@ -23,6 +23,7 @@ import Modal from './components/Modal';
 import DentalOnboarding from './components/DentalOnboarding';
 import FloatingTabBar from './components/FloatingTabBar';
 import PatientPortal from './components/PatientPortal';
+import RevenueChartCard from './components/RevenueChartCard';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -571,6 +572,7 @@ export default function App() {
     const cached = getCachedDashboard(getLocalDateString());
     return cached?.stats || null;
   });
+  const [revenueRefreshTick, setRevenueRefreshTick] = useState(0);
   const [dashboardLoadError, setDashboardLoadError] = useState('');
   const [dashboardLoadErrorDetail, setDashboardLoadErrorDetail] = useState('');
   const [cachedPatients, setCachedPatients] = useState(getCachedPatients);
@@ -769,6 +771,7 @@ export default function App() {
         setDashboardLoadErrorDetail('');
         setTodayData(nextTodayData);
         setStats(statsRes.data);
+        setRevenueRefreshTick((prev) => prev + 1);
         saveCachedDashboard(date, { todayData: nextTodayData, stats: statsRes.data });
       }
       return true;
@@ -3374,18 +3377,12 @@ export default function App() {
               </div>
             </div>
 
-            <div className="glass-card mb-3 flex items-center justify-between gap-4 rounded-3xl p-4">
-              <div>
-                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">{t('monthlyRevenue')}</p>
-                <p className="mt-1 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-                  {formatMoney(stats?.monthly_revenue)}
-                </p>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t('currentCalendarMonth')}</p>
-              </div>
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
-                <TrendingUp className="h-6 w-6" />
-              </span>
-            </div>
+            <RevenueChartCard
+              t={t}
+              formatMoney={formatMoney}
+              fallbackMonthlyRevenue={stats?.monthly_revenue}
+              refreshTrigger={revenueRefreshTick}
+            />
 
             <div className="glass-card rounded-3xl p-4">
               <h3 className="font-semibold text-slate-900 dark:text-white">{t('aboutApp')}</h3>

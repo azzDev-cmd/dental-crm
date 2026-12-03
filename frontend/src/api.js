@@ -288,6 +288,17 @@ export const dentalApi = {
       throw error;
     }
   },
+  getRevenueStats: (params = {}, config = {}) =>
+    withRetry(
+      (attemptSignal) =>
+        api.get('/stats/revenue/', noCacheParams(params, config, attemptSignal)),
+      {
+        retries: config.retries ?? 1,
+        delayMs: config.retryDelayMs,
+        maxDurationMs: config.maxDurationMs,
+        signal: config.signal,
+      }
+    ),
 
   // Bugungi va haftalik qabullar
   getTodayAppointments: (config = {}) =>
