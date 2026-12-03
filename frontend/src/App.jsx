@@ -483,22 +483,7 @@ export default function App() {
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
-  const [showOnboarding, setShowOnboarding] = useState(() => {
-    try {
-      return window.localStorage.getItem('dental_onboarding_done') !== 'true';
-    } catch {
-      return true;
-    }
-  });
-  const [showSplash, setShowSplash] = useState(() => {
-    try {
-      return window.localStorage.getItem('dental_onboarding_done') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [splashExiting, setSplashExiting] = useState(false);
-  const splashTimersRef = useRef({ exit: null, hide: null });
+  const [showOnboarding, setShowOnboarding] = useState(true);
   const [telegramUser, setTelegramUser] = useState(getTelegramUser);
   const [sharedProfile, setSharedProfile] = useState(getCachedProfile);
   const [profileEdit, setProfileEdit] = useState(null);
@@ -743,15 +728,6 @@ export default function App() {
     };
   }, []);
 
-  const dismissSplash = useCallback(() => {
-    window.clearTimeout(splashTimersRef.current.exit);
-    window.clearTimeout(splashTimersRef.current.hide);
-    setSplashExiting(true);
-    splashTimersRef.current.hide = window.setTimeout(() => {
-      setShowSplash(false);
-    }, 240);
-  }, []);
-
   const completeOnboarding = useCallback(() => {
     try {
       window.localStorage.setItem('dental_onboarding_done', 'true');
@@ -759,7 +735,6 @@ export default function App() {
       console.warn('Could not save onboarding completion state:', error);
     }
     setShowOnboarding(false);
-    setShowSplash(false);
   }, []);
 
   const reopenOnboarding = useCallback(() => {
@@ -770,22 +745,6 @@ export default function App() {
     }
     setShowOnboarding(true);
   }, []);
-
-  useEffect(() => {
-    if (!showSplash) return undefined;
-    const timers = splashTimersRef.current;
-    timers.exit = window.setTimeout(() => {
-      setSplashExiting(true);
-    }, 2000);
-    timers.hide = window.setTimeout(() => {
-      setShowSplash(false);
-    }, 2300);
-
-    return () => {
-      window.clearTimeout(timers.exit);
-      window.clearTimeout(timers.hide);
-    };
-  }, [showSplash]);
 
   const fetchDashboardData = useCallback(async (date = selectedDate, { background = false } = {}) => {
     const requestId = ++dashboardRequestId.current;
@@ -2856,62 +2815,6 @@ export default function App() {
 
   return (
     <div className="app-shell flex min-h-dvh w-full flex-col bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/70 font-sans text-slate-900 transition-colors duration-200 dark:from-slate-950 dark:via-[#0b1220] dark:to-slate-950 dark:text-slate-100">
-      {showSplash && (
-        <div
-          role="status"
-          aria-live="polite"
-          onClick={dismissSplash}
-          className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-gradient-to-br from-sky-50/90 via-slate-100/90 to-indigo-50/85 px-6 backdrop-blur-3xl transition-all duration-300 ease-out motion-reduce:transition-none dark:from-slate-950/95 dark:via-[#0b1220]/95 dark:to-slate-950/95 ${
-            splashExiting ? 'pointer-events-none scale-[1.02] opacity-0' : 'opacity-100'
-          }`}
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-sky-400/20 blur-3xl dark:bg-sky-500/15"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-indigo-400/15 blur-3xl dark:bg-blue-600/15"
-          />
-
-          <div className="splash-card-enter glass-modal relative flex w-full max-w-xs flex-col items-center rounded-[2rem] border border-white/80 px-6 py-8 text-center shadow-2xl dark:border-white/15">
-            <div className="relative mb-4">
-              <div
-                aria-hidden="true"
-                className="absolute -inset-2 animate-pulse rounded-full bg-sky-400/25 blur-md dark:bg-sky-400/20"
-              />
-              <DoctorAvatar
-                name={doctorProfile.name}
-                avatar={doctorProfile.avatar}
-                className="relative h-20 w-20 border-2 border-white/70 bg-linear-to-br from-sky-500 to-blue-600 text-2xl text-white shadow-lg dark:border-white/20"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute -right-1 -bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white shadow-md dark:border-slate-900"
-              >
-                <Stethoscope className="h-3.5 w-3.5" />
-              </span>
-            </div>
-
-            <h1 className="text-xl font-bold tracking-tight text-sky-600 dark:text-sky-400">
-              {doctorProfile.clinic || DEFAULT_DOCTOR_PROFILE.clinic}
-            </h1>
-            <p className="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
-              {t('welcomeDoctor', { name: doctorProfile.name })}
-            </p>
-
-            <div className="mt-5 h-1 w-32 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
-              <div className="splash-progress-bar h-full w-full rounded-full bg-linear-to-r from-sky-500 to-blue-600 dark:from-sky-400 dark:to-blue-500" />
-            </div>
-
-            <div className="mt-3 flex items-center gap-1.5" aria-hidden="true">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500/70" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500/50 [animation-delay:150ms]" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500/35 [animation-delay:300ms]" />
-            </div>
-          </div>
-        </div>
-      )}
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"

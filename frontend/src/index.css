@@ -303,23 +303,8 @@ body {
   }
 }
 
-@keyframes splash-progress {
-  0% {
-    transform: scaleX(0);
-  }
-
-  100% {
-    transform: scaleX(1);
-  }
-}
-
 .splash-card-enter {
   animation: splash-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.splash-progress-bar {
-  transform-origin: left center;
-  animation: splash-progress 2000ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes toothSettleIn {
@@ -493,7 +478,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
 
   .splash-card-enter,
-  .splash-progress-bar,
   .onboarding-tooth,
   .onboarding-gleam,
   .onboarding-sparkle,
