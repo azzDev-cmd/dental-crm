@@ -199,7 +199,7 @@ const formatDateTime = (dateString) => {
 };
 
 const DROPDOWN_MENU_CLASS =
-  'absolute right-0 z-50 mt-1.5 w-40 space-y-1 rounded-2xl border border-white/80 bg-white/80 p-1.5 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-slate-900/80';
+  'absolute right-0 z-50 mt-1.5 w-40 space-y-1 rounded-2xl border border-white/80 bg-white/80 p-1.5 shadow-2xl backdrop-blur-2xl dark:border-white/18 dark:bg-[#182235]/94';
 const DROPDOWN_ITEM_BASE_CLASS =
   'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors';
 const DROPDOWN_ITEM_ACTIVE_CLASS =
@@ -236,7 +236,7 @@ function LanguageDropdown({ language, onChange, t }) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={t('chooseLanguage')}
-        className="flex items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+        className="flex items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/15 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:bg-slate-700/80"
       >
         <span aria-hidden="true">🌐</span>
         {languageCodes[language]}
@@ -308,7 +308,7 @@ function ThemeDropdown({ theme, onChange, t }) {
         aria-expanded={isOpen}
         aria-label={t('theme')}
         title={t(activeOption.label)}
-        className="cursor-pointer rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+        className="cursor-pointer rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/15 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:bg-slate-700/80"
       >
         <ActiveIcon className="h-4 w-4" />
       </button>
@@ -2452,7 +2452,7 @@ export default function App() {
       <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
         {t('paymentMethod')}
       </p>
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82">
         {PAYMENT_METHOD_OPTIONS.map((option) => {
           const MethodIcon = option.Icon;
           const isSelected = paymentMethod === option.value;
@@ -2577,7 +2577,7 @@ export default function App() {
             ))}
           </div>
         ) : item.complaint_or_note ? (
-          <p className="rounded-2xl border border-white/70 bg-white/45 p-2.5 text-xs text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+          <p className="rounded-2xl border border-white/70 bg-white/45 p-2.5 text-xs text-slate-600 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300">
             {item.complaint_or_note}
           </p>
         ) : null}
@@ -2739,7 +2739,7 @@ export default function App() {
 
   if (portalRole === 'checking') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
         <div className="glass-modal flex items-center gap-3 rounded-3xl px-6 py-4 text-sm font-semibold shadow-xl">
           <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
           <span>{t('loading')}</span>
@@ -2750,7 +2750,7 @@ export default function App() {
 
   if (portalRole === 'error') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
         <div className="glass-modal modal-surface-enter w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
@@ -2817,11 +2817,11 @@ export default function App() {
 
   return (
     <>
-      <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
+      <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/60"
+          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
         />
         <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -2847,7 +2847,7 @@ export default function App() {
               onClick={handleRefresh}
               disabled={isRefreshing}
               aria-label={t('refreshData')}
-              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:bg-slate-700/80"
             >
               <RefreshCw className={`h-5 w-5 ${isRefreshing || loading || patientsLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''}`} />
             </button>
@@ -2891,7 +2891,7 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchPatients')}
-                className="patients-search box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-sm shadow-sky-950/5 backdrop-blur-md placeholder:text-slate-500 focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400"
+                className="patients-search box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-sm shadow-sky-950/5 backdrop-blur-md placeholder:text-slate-500 focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-500/30 dark:border-white/16 dark:bg-[#111827]/86 dark:text-white dark:placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
@@ -2918,7 +2918,7 @@ export default function App() {
           <div
             role="tablist"
             aria-label={t('patients')}
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-white/55 p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/5"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-white/55 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82"
           >
             <button
               type="button"
@@ -3065,7 +3065,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCancelledToday((prev) => !prev)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3.5 py-2.5 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3.5 py-2.5 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/16 dark:bg-[#111827]/82 dark:text-slate-300 dark:hover:bg-[#182235]"
                 >
                   <span>{t('cancelledAppointmentsCount', { count: cancelledTodayAppointments.length })}</span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledToday ? 'rotate-180' : ''}`} />
@@ -3133,7 +3133,7 @@ export default function App() {
         {activeTab === 'add' && (
           <form
             onSubmit={handleCreateAppointment}
-            className="glass-card appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/10 dark:bg-slate-900/80"
+            className="glass-card appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/16 dark:bg-[#111827]/88"
           >
             <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
@@ -3150,7 +3150,7 @@ export default function App() {
                   id="appointment-patient"
                   value={newAppt.patient_id}
                   onChange={(e) => setNewAppt({ ...newAppt, patient_id: e.target.value })}
-                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 >
                   <option value="">{t('selectPatientOption')}</option>
@@ -3173,13 +3173,13 @@ export default function App() {
                   type="datetime-local" 
                   value={newAppt.appointment_time}
                   onChange={(e) => setNewAppt({ ...newAppt, appointment_time: e.target.value })}
-                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
             </div>
 
-            <div className="box-border grid w-full min-w-0 max-w-full grid-cols-1 items-end gap-2.5 overflow-x-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md sm:grid-cols-2 dark:border-white/10 dark:bg-white/5">
+            <div className="box-border grid w-full min-w-0 max-w-full grid-cols-1 items-end gap-2.5 overflow-x-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md sm:grid-cols-2 dark:border-white/14 dark:bg-slate-950/60">
               <div className={`box-border w-full min-w-0 max-w-full ${newAppt.customService ? 'sm:col-span-2' : ''}`}>
                 <label htmlFor="appointment-service" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {t('service')}
@@ -3197,7 +3197,7 @@ export default function App() {
                         procedure_name: customService ? '' : e.target.value
                       });
                     }}
-                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                     required
                   >
                     <option value="">{t('selectService')}</option>
@@ -3222,7 +3222,7 @@ export default function App() {
                     value={newAppt.procedure_name}
                     onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
                     placeholder={t('exampleTreatment')}
-                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                     required={newAppt.customService}
                     disabled={!newAppt.customService}
                   />
@@ -3240,7 +3240,7 @@ export default function App() {
                   value={newAppt.price}
                   onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
                   placeholder={t('examplePrice')}
-                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
@@ -3259,7 +3259,7 @@ export default function App() {
                   value={newAppt.complaint_or_note}
                   onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
                   onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
-                  className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-white/10"
+                  className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                 />
               </div>
             </div>
@@ -3289,7 +3289,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={openProfileEdit}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:bg-white/80 active:scale-95 dark:border-white/10 dark:bg-white/5 dark:text-sky-300 dark:hover:bg-white/10"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:bg-white/80 active:scale-95 dark:border-white/15 dark:bg-slate-800/75 dark:text-sky-300 dark:hover:bg-slate-700/80"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 {t('edit')}
@@ -3479,7 +3479,7 @@ export default function App() {
                         </a>
                       </div>
                     )}
-                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                           patientDetails.telegram_linked
@@ -3630,7 +3630,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => openPatientDetails(selectedPatient)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-white/70 bg-white/55 px-2.5 py-1 text-xs font-semibold text-sky-700 backdrop-blur-md transition hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-sky-300 dark:hover:bg-white/10"
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/70 bg-white/55 px-2.5 py-1 text-xs font-semibold text-sky-700 backdrop-blur-md transition hover:bg-white/80 dark:border-white/14 dark:bg-slate-950/60 dark:text-sky-300 dark:hover:bg-white/10"
                         >
                           <RefreshCw className="h-3 w-3" />
                           {t('refreshData')}
@@ -3669,7 +3669,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowCancelledPatient((prev) => !prev)}
-                        className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3 py-2 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                        className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3 py-2 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10"
                       >
                         <span>{t('cancelledAppointmentsCount', { count: cancelledPatientAppointments.length })}</span>
                         <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledPatient ? 'rotate-180' : ''}`} />
@@ -3684,7 +3684,7 @@ export default function App() {
                 </section>
 
                 <h3 className="font-semibold text-slate-900 dark:text-white">{t('services')}</h3>
-                <div className="grid grid-cols-2 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                <div className="grid grid-cols-2 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                   <button
                     type="button"
                     onClick={() => setPatientServiceTab('planned')}
@@ -3921,7 +3921,7 @@ export default function App() {
                     ...appointmentEdit,
                     appointment_time: event.target.value
                   })}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
@@ -3947,7 +3947,7 @@ export default function App() {
                         hasTreatment: true
                       });
                     }}
-                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   >
                     {appointmentEdit.appointment.treatments.map((treatment) => (
                       <option key={treatment.id} value={treatment.id}>
@@ -3977,7 +3977,7 @@ export default function App() {
                       hasTreatment: true
                     });
                   }}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 >
                   <option value="">{t('selectService')}</option>
                   {clinicServices.map((service, index) => (
@@ -4000,7 +4000,7 @@ export default function App() {
                     disabled={Boolean(appointmentEdit.appointment.treatments?.find(
                       (item) => item.id === Number(appointmentEdit.treatment_id)
                     )?.is_paid)}
-                    className="box-border mt-2 w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                    className="box-border mt-2 w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                     required
                   />
                 )}
@@ -4024,7 +4024,7 @@ export default function App() {
                   disabled={Boolean(appointmentEdit.appointment.treatments?.find(
                     (item) => item.id === Number(appointmentEdit.treatment_id)
                   )?.is_paid)}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 />
                 {appointmentEdit.appointment.treatments?.find(
@@ -4046,7 +4046,7 @@ export default function App() {
                     ...appointmentEdit,
                     complaint_or_note: event.target.value
                   })}
-                  className="box-border w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 />
               </div>
 
@@ -4103,7 +4103,7 @@ export default function App() {
 
             <form onSubmit={handleSavePayment} className="space-y-4">
               {paymentTarget.type === 'appointment' ? (
-                <div className="space-y-2 rounded-2xl border border-white/70 bg-white/50 p-3 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                <div className="space-y-2 rounded-2xl border border-white/70 bg-white/50 p-3 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                   <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('appointmentServices')}</p>
                   {paymentTarget.appointment.treatments?.length > 0 ? (
                     paymentTarget.appointment.treatments.map((treatment) => (
@@ -4171,7 +4171,7 @@ export default function App() {
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
                       disabled={isSavingPayment}
-                      className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                      className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                       required
                       autoFocus
                     />
@@ -4206,13 +4206,13 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <div className="rounded-2xl border border-white/70 bg-white/55 p-3 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                  <div className="rounded-2xl border border-white/70 bg-white/55 p-3 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                     <p className="font-semibold text-slate-900 dark:text-white">{paymentTarget.treatment.procedure_name}</p>
                     <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">
                       {formatMoney(paymentTarget.treatment.price)}
                     </p>
                   </div>
-                  <div className="space-y-2 rounded-2xl border border-white/70 bg-white/55 p-3 text-sm backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+                  <div className="space-y-2 rounded-2xl border border-white/70 bg-white/55 p-3 text-sm backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-600 dark:text-slate-300">{t('currentBalance')}</span>
                       <span className="font-semibold text-slate-900 dark:text-white">
@@ -4263,7 +4263,7 @@ export default function App() {
                   type="button"
                   onClick={closePaymentModal}
                   disabled={isSavingPayment}
-                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-3 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-3 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
                 >
                   {t('cancel')}
                 </button>
@@ -4329,7 +4329,7 @@ export default function App() {
                   type="text"
                   value={newPatient.first_name}
                   onChange={(e) => setNewPatient({ ...newPatient, first_name: e.target.value })}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   autoComplete="given-name"
                   required
                 />
@@ -4344,7 +4344,7 @@ export default function App() {
                   type="text"
                   value={newPatient.last_name}
                   onChange={(e) => setNewPatient({ ...newPatient, last_name: e.target.value })}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   autoComplete="family-name"
                   required
                 />
@@ -4360,7 +4360,7 @@ export default function App() {
                   value={newPatient.phone}
                   onChange={(phone) => setNewPatient({ ...newPatient, phone })}
                   invalidMessage={t('invalidPhone')}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                   required
                 />
               </div>
@@ -4376,7 +4376,7 @@ export default function App() {
                     placeholder={t('telegramUsernamePlaceholder')}
                     value={newPatient.telegram_username}
                     onChange={(telegram_username) => setNewPatient({ ...newPatient, telegram_username })}
-                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                     autoComplete="off"
                   />
                 </div>
@@ -4393,7 +4393,7 @@ export default function App() {
                   value={newPatient.birth_date}
                   onChange={(birth_date) => setNewPatient({ ...newPatient, birth_date })}
                   onValidityChange={setIsBirthDateValid}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                 />
               </div>
 
@@ -4406,7 +4406,7 @@ export default function App() {
                   rows="3"
                   value={newPatient.medical_notes}
                   onChange={(e) => setNewPatient({ ...newPatient, medical_notes: e.target.value })}
-                  className="box-border w-full min-w-0 max-w-full resize-y rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full resize-y rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 />
               </div>
 
@@ -4421,7 +4421,7 @@ export default function App() {
                   type="button"
                   onClick={closePatientModal}
                   disabled={isCreatingPatient}
-                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
                 >
                   {t('cancel')}
                 </button>
@@ -4469,7 +4469,7 @@ export default function App() {
             </header>
 
             <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                 <input
                   ref={modalAvatarInputRef}
                   type="file"
@@ -4522,7 +4522,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, doctor_name: event.target.value })}
                   placeholder={t('doctorNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
@@ -4538,7 +4538,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, specialty: event.target.value })}
                   placeholder={t('specialtyPlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 />
               </div>
 
@@ -4553,7 +4553,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, clinic_name: event.target.value })}
                   placeholder={t('clinicNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
@@ -4569,7 +4569,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, phone: event.target.value })}
                   placeholder={t('phoneExample')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 />
               </div>
 
@@ -4583,7 +4583,7 @@ export default function App() {
                   onChange={(nextValue) => setProfileEdit({ ...profileEdit, telegram_username: nextValue })}
                   placeholder={t('telegramUsernamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 />
               </div>
 
@@ -4598,7 +4598,7 @@ export default function App() {
                   type="button"
                   onClick={closeProfileEdit}
                   disabled={isSavingProfile}
-                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
                 >
                   {t('cancel')}
                 </button>
@@ -4617,7 +4617,7 @@ export default function App() {
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
+        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
           <button
             type="button"
             onClick={() => setActiveTab('today')}

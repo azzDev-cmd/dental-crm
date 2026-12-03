@@ -352,11 +352,11 @@ export default function PatientPortal({
   };
 
   return (
-    <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:from-[#0B0F17] dark:via-[#0B0F17] dark:to-slate-900/90 dark:text-slate-100">
+    <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/10 dark:bg-slate-900/60"
+          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
         />
         <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -383,7 +383,7 @@ export default function PatientPortal({
               onClick={handleRefresh}
               disabled={isRefreshing || isLoading}
               aria-label={t('refreshData')}
-              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
             >
               <RefreshCw className={`h-5 w-5 ${isRefreshing || isLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''}`} />
             </button>
@@ -418,7 +418,7 @@ export default function PatientPortal({
         {/* TAB 1: BOOK APPOINTMENT */}
         {activeTab === 'book' && (
           <div className="space-y-3">
-            <div className="glass-card rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:from-sky-500/20 dark:via-slate-900/75 dark:to-indigo-500/15">
+            <div className="glass-card rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
@@ -448,7 +448,7 @@ export default function PatientPortal({
 
             <form
               onSubmit={handleBookAppointment}
-              className="glass-card box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/10 dark:bg-slate-900/80"
+              className="glass-card box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/15 dark:bg-[#111827]/88"
             >
               {/* Service selector */}
               {services.length > 0 && (
@@ -470,7 +470,7 @@ export default function PatientPortal({
                           className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition ${
                             active
                               ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
-                              : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                              : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
                           }`}
                         >
                           <div className="min-w-0">
@@ -506,7 +506,7 @@ export default function PatientPortal({
                       className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
                         selectedDate === item.value
                           ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
-                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300'
                       }`}
                     >
                       {item.label}
@@ -526,7 +526,7 @@ export default function PatientPortal({
                         setBookingSuccess('');
                       }
                     }}
-                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                   />
                 </div>
               </div>
@@ -562,7 +562,7 @@ export default function PatientPortal({
                               ? 'cursor-not-allowed border-slate-200/50 bg-slate-100/60 text-slate-400 line-through opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-slate-500'
                               : isSelected
                                 ? 'border-sky-600 bg-sky-600 text-white shadow-sm shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                                : 'border-slate-200/80 bg-white/75 text-slate-800 hover:border-sky-300 hover:bg-sky-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10'
+                                : 'border-slate-200/80 bg-white/75 text-slate-800 hover:border-sky-300 hover:bg-sky-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-100 dark:hover:bg-white/10'
                           }`}
                         >
                           {slot.time}
@@ -613,7 +613,7 @@ export default function PatientPortal({
                     onChange={(event) => setBookingNote(event.target.value)}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                     placeholder={t('exampleNote')}
-                    className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                   />
                 </div>
               </div>
@@ -701,7 +701,7 @@ export default function PatientPortal({
                     value={profileFirstName}
                     onChange={(event) => setProfileFirstName(event.target.value)}
                     placeholder={t('firstName')}
-                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                     required
                   />
                   <input
@@ -709,7 +709,7 @@ export default function PatientPortal({
                     value={profileLastName}
                     onChange={(event) => setProfileLastName(event.target.value)}
                     placeholder={t('lastName')}
-                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                   />
                 </div>
                 <UzbekPhoneInput
@@ -807,7 +807,7 @@ export default function PatientPortal({
                           {appt.treatments.map((tr) => (
                             <span
                               key={tr.id}
-                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2 py-0.5 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2 py-0.5 text-[11px] text-slate-700 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200"
                             >
                               <span>{tr.procedure_name}</span>
                               <span>•</span>
@@ -919,7 +919,7 @@ export default function PatientPortal({
                     className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                       Number(topUpAmount) === preset
                         ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
+                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
                     }`}
                   >
                     {formatMoney(preset)}
@@ -938,7 +938,7 @@ export default function PatientPortal({
                   step="1000"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
-                  className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
                   required
                 />
               </div>
@@ -959,7 +959,7 @@ export default function PatientPortal({
                         className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                           active
                             ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
-                            : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                            : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300'
                         }`}
                       >
                         <ProviderIcon className="h-3.5 w-3.5 shrink-0" />
@@ -1026,7 +1026,7 @@ export default function PatientPortal({
       </main>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-slate-900/65 dark:shadow-[0_12px_36px_rgb(0,0,0,0.45)]">
+        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
           <button
             type="button"
             onClick={() => setActiveTab('book')}

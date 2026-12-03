@@ -216,7 +216,7 @@ export default function ToothChart({
       </div>
 
       <div className="space-y-2.5">
-        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
           <p className="mb-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
             {t('upperJaw')}
           </p>
@@ -226,7 +226,7 @@ export default function ToothChart({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
           <p className="mb-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
             {t('lowerJaw')}
           </p>
@@ -302,7 +302,7 @@ export default function ToothChart({
             }}
             placeholder={t('toothNotePlaceholder')}
             disabled={savingToothNumber === selectedTooth}
-            className="box-border mt-2 w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="box-border mt-2 w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/65 dark:text-white"
           />
 
           <div className="mt-2.5 flex gap-2">

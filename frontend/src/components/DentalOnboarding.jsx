@@ -106,7 +106,7 @@ export default function DentalOnboarding({
       role="status"
       aria-live="polite"
       onClick={handleFinish}
-      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#0B0F17] dark:text-slate-100 ${
+      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#070B12] dark:text-slate-100 ${
         exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
