@@ -21,6 +21,7 @@ import {
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import Modal from './components/Modal';
 import DentalOnboarding from './components/DentalOnboarding';
+import FloatingTabBar from './components/FloatingTabBar';
 import PatientPortal from './components/PatientPortal';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -4616,47 +4617,17 @@ export default function App() {
       )}
 
       {/* Pastki navigatsiya paneli (Bottom Navigation) */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('today')}
-            aria-label={t('today')}
-            title={t('today')}
-            aria-current={activeTab === 'today' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'today' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
-          >
-            <Calendar className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('add')}
-            aria-label={t('newAppointment')}
-            title={t('newAppointment')}
-            aria-current={activeTab === 'add' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'add' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
-          >
-            <PlusCircle className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('patients')}
-            aria-label={t('patients')}
-            title={t('patients')}
-            aria-current={activeTab === 'patients' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'patients' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
-          >
-            <Users className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            aria-label={t('profile')}
-            title={t('profile')}
-            aria-current={activeTab === 'profile' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${activeTab === 'profile' ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
-          >
-            {doctorProfile.avatar ? (
+      <FloatingTabBar
+        activeId={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { id: 'today', label: t('today'), icon: <Calendar className="h-6 w-6" /> },
+          { id: 'add', label: t('newAppointment'), icon: <PlusCircle className="h-6 w-6" /> },
+          { id: 'patients', label: t('patients'), icon: <Users className="h-6 w-6" /> },
+          {
+            id: 'profile',
+            label: t('profile'),
+            icon: doctorProfile.avatar ? (
               <DoctorAvatar
                 name={doctorProfile.name}
                 avatar={doctorProfile.avatar}
@@ -4664,10 +4635,10 @@ export default function App() {
               />
             ) : (
               <UserCircle className="h-6 w-6" />
-            )}
-          </button>
-        </nav>
-      </div>
+            ),
+          },
+        ]}
+      />
       </div>
       {onboardingOverlay}
     </>

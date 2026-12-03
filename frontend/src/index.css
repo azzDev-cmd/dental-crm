@@ -2,7 +2,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --tg-header-pad: calc(max(12px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --tg-header-pad: calc(
+    max(12px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) +
+    var(--tg-content-safe-area-inset-top, 0px)
+  );
 }
 
 :root.dark {
@@ -20,12 +23,6 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  background-color: #F2F4F7;
-}
-
-html.dark,
-html.dark body {
-  background-color: #070B12;
 }
 
 /* Custom subtle scrollbar */
@@ -61,8 +58,8 @@ html.dark body {
 .app-shell,
 .app-header,
 .app-bottom-nav,
-.app-shell main>div,
-.app-shell main>section,
+.app-shell main > div,
+.app-shell main > section,
 .app-shell main article,
 .app-shell main form {
   transition:
@@ -72,7 +69,6 @@ html.dark body {
 }
 
 @layer base {
-
   input,
   select,
   textarea {
@@ -104,12 +100,11 @@ html.dark body {
   }
 
   .dark .glass-card {
-    border-color: rgb(255 255 255 / 16%);
-    background-color: rgb(17 24 39 / 86%);
+    border-color: rgb(255 255 255 / 10%);
+    background-color: rgb(15 23 42 / 55%);
     box-shadow:
-      0 12px 32px rgb(0 0 0 / 55%),
-      0 2px 8px rgb(0 0 0 / 35%),
-      inset 0 1px 0 0 rgb(255 255 255 / 12%);
+      0 8px 30px rgb(0 0 0 / 35%),
+      inset 0 1px 0 0 rgb(255 255 255 / 8%);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
   }
@@ -125,11 +120,11 @@ html.dark body {
   }
 
   .dark .glass-modal {
-    border-color: rgb(255 255 255 / 18%);
-    background-color: rgb(17 24 39 / 92%);
+    border-color: rgb(255 255 255 / 10%);
+    background-color: rgb(15 23 42 / 80%);
     box-shadow:
-      0 25px 50px -12px rgb(0 0 0 / 72%),
-      inset 0 1px 0 0 rgb(255 255 255 / 14%);
+      0 25px 50px -12px rgb(0 0 0 / 60%),
+      inset 0 1px 0 0 rgb(255 255 255 / 10%);
   }
 
   .glass-popover {
@@ -144,11 +139,11 @@ html.dark body {
   }
 
   .dark .glass-popover {
-    border-color: rgb(255 255 255 / 18%);
-    background-color: rgb(24 34 53 / 94%);
+    border-color: rgb(255 255 255 / 14%);
+    background-color: rgb(15 23 42 / 88%);
     box-shadow:
-      0 20px 44px -10px rgb(0 0 0 / 72%),
-      inset 0 1px 0 0 rgb(255 255 255 / 14%);
+      0 20px 44px -10px rgb(0 0 0 / 65%),
+      inset 0 1px 0 0 rgb(255 255 255 / 12%);
   }
 
   .patients-search {
@@ -158,8 +153,7 @@ html.dark body {
   }
 
   .dark .patients-search {
-    background-color: rgb(17 24 39 / 86%);
-    border-color: rgb(255 255 255 / 16%);
+    background-color: rgb(255 255 255 / 5%);
   }
 
   .dark .bg-white {
@@ -204,7 +198,7 @@ html.dark body {
   .dark .border-slate-100,
   .dark .border-slate-200,
   .dark .border-slate-300 {
-    border-color: rgb(255 255 255 / 15%);
+    border-color: rgb(255 255 255 / 12%);
   }
 
   .dark .text-slate-800 {
@@ -248,7 +242,7 @@ html.dark body {
     color: var(--color-indigo-300);
   }
 
-  .dark .divide-slate-100> :not(:last-child) {
+  .dark .divide-slate-100 > :not(:last-child) {
     border-color: rgb(255 255 255 / 10%);
   }
 
@@ -271,7 +265,6 @@ html.dark body {
 }
 
 @supports not ((backdrop-filter: blur(1px))) {
-
   .glass-card,
   .glass-modal,
   .glass-popover,
@@ -287,7 +280,7 @@ html.dark body {
   .dark .app-header,
   .dark .app-bottom-nav,
   .dark .patients-search {
-    background-color: rgb(17 24 39 / 95%);
+    background-color: rgb(15 23 42 / 95%);
   }
 }
 
@@ -304,10 +297,18 @@ html.dark body {
     opacity: 0;
     transform: scale(0.94) translateY(8px);
   }
-
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splash-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
   }
 }
 
@@ -315,17 +316,20 @@ html.dark body {
   animation: splash-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.splash-progress-bar {
+  transform-origin: left center;
+  animation: splash-progress 2000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes toothSettleIn {
   0% {
     opacity: 0;
     transform: translate3d(0, 26px, 0) scale(0.76);
   }
-
   70% {
     opacity: 1;
     transform: translate3d(0, -3px, 0) scale(1.03);
   }
-
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -337,15 +341,12 @@ html.dark body {
     opacity: 0;
     transform: translate3d(-240px, 0, 0);
   }
-
   15% {
     opacity: 0.95;
   }
-
   85% {
     opacity: 0.95;
   }
-
   100% {
     opacity: 0;
     transform: translate3d(340px, 0, 0);
@@ -357,17 +358,14 @@ html.dark body {
     opacity: 0;
     transform: scale(0) rotate(-35deg);
   }
-
   42% {
     opacity: 1;
     transform: scale(1.26) rotate(14deg);
   }
-
   72% {
     opacity: 0.96;
     transform: scale(0.92) rotate(36deg);
   }
-
   100% {
     opacity: 0.9;
     transform: scale(1) rotate(45deg);
@@ -379,12 +377,10 @@ html.dark body {
     opacity: 0;
     transform: scale(0.35);
   }
-
   35% {
     opacity: 0.7;
     transform: scale(0.9);
   }
-
   100% {
     opacity: 0;
     transform: scale(1.75);
@@ -400,7 +396,7 @@ html.dark body {
 
 .onboarding-gleam {
   opacity: 0;
-  animation: teethGleamSweep 760ms cubic-bezier(0.22, 1, 0.36, 1) 820ms forwards;
+  animation: teethGleamSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) 920ms forwards;
 }
 
 .onboarding-sparkle {
@@ -428,7 +424,6 @@ html.dark body {
     opacity: 0;
     transform: translate3d(0, 8px, 0) scale(0.95);
   }
-
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -440,7 +435,6 @@ html.dark body {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
-
   100% {
     opacity: 0;
     transform: translate3d(0, 8px, 0) scale(0.95);
@@ -451,7 +445,6 @@ html.dark body {
   0% {
     opacity: 0;
   }
-
   100% {
     opacity: 1;
   }
@@ -461,7 +454,6 @@ html.dark body {
   0% {
     opacity: 1;
   }
-
   100% {
     opacity: 0;
   }
@@ -484,8 +476,8 @@ html.dark body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .splash-card-enter,
+  .splash-progress-bar,
   .onboarding-tooth,
   .onboarding-gleam,
   .onboarding-sparkle,
@@ -523,5 +515,13 @@ html.dark body {
   .payment-history-collapse,
   .glass-popover {
     transition: none;
+  }
+
+  .liquid-tab-indicator {
+    transition: transform 100ms ease;
+  }
+
+  .liquid-droplet-flowing {
+    animation: none;
   }
 }

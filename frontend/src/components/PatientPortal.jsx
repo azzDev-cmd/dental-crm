@@ -18,6 +18,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { dentalApi } from '../api';
+import FloatingTabBar from './FloatingTabBar';
 import { UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -1025,52 +1026,15 @@ export default function PatientPortal({
         )}
       </main>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <nav className="app-bottom-nav pointer-events-auto mx-auto flex max-w-md items-center justify-around gap-1 rounded-3xl border border-white/80 bg-white/70 px-3 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('book')}
-            aria-label={t('portalTabBook')}
-            title={t('portalTabBook')}
-            aria-current={activeTab === 'book' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${
-              activeTab === 'book'
-                ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <Calendar className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('card')}
-            aria-label={t('portalTabCard')}
-            title={t('portalTabCard')}
-            aria-current={activeTab === 'card' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${
-              activeTab === 'card'
-                ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <UserCircle className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('balance')}
-            aria-label={t('portalTabBalance')}
-            title={t('portalTabBalance')}
-            aria-current={activeTab === 'balance' ? 'page' : undefined}
-            className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-all duration-200 ${
-              activeTab === 'balance'
-                ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <Wallet className="h-6 w-6" />
-          </button>
-        </nav>
-      </div>
+      <FloatingTabBar
+        activeId={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { id: 'book', label: t('portalTabBook'), icon: <Calendar className="h-6 w-6" /> },
+          { id: 'card', label: t('portalTabCard'), icon: <UserCircle className="h-6 w-6" /> },
+          { id: 'balance', label: t('portalTabBalance'), icon: <Wallet className="h-6 w-6" /> },
+        ]}
+      />
     </div>
   );
 }
