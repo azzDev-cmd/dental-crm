@@ -55,6 +55,8 @@ export default function PatientPortal({
   LanguageDropdown,
   ThemeDropdown,
   DoctorAvatar,
+  defaultDoctorName = 'Dr. Azizbek',
+  defaultDoctorAvatar = '',
   formatMoney,
   formatBalance,
   formatDateTime,
@@ -333,12 +335,14 @@ export default function PatientPortal({
 
   const clinic = portalData?.clinic || {
     clinic_name: 'Dental CRM',
-    doctor_name: 'Dr. Azizbek',
+    doctor_name: defaultDoctorName || 'Dr. Azizbek',
     specialty: 'Stomatolog-terapevt',
     phone: '',
     telegram_username: '',
-    avatar_data: '',
+    avatar_data: defaultDoctorAvatar || '',
   };
+  const dentistDisplayName = (clinic.doctor_name || defaultDoctorName || 'Dr. Azizbek').trim();
+  const dentistAvatar = clinic.avatar_data || defaultDoctorAvatar || '';
   const patient = portalData?.patient || null;
   const isProfileIncomplete = Boolean(
     patient &&
@@ -386,13 +390,18 @@ export default function PatientPortal({
         <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <DoctorAvatar
-              name={clinic.doctor_name || t('portalHeaderTitle')}
-              avatar={clinic.avatar_data}
+              name={dentistDisplayName || t('portalHeaderTitle')}
+              avatar={dentistAvatar}
               className="h-9 w-9 border border-white/80 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
             />
-            <h1 className="min-w-0 flex-1 truncate text-base leading-tight font-bold text-sky-600 dark:text-sky-400">
-              {t('portalHeaderTitle')}
-            </h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base leading-tight font-bold text-sky-600 dark:text-sky-400">
+                {t('portalHeaderTitle')}
+              </h1>
+              <p className="mt-0.5 truncate text-[11px] leading-tight font-medium text-slate-600 dark:text-slate-300">
+                {dentistDisplayName}
+              </p>
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ThemeDropdown theme={theme} onChange={onChangeTheme} t={t} />

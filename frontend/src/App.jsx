@@ -2892,6 +2892,8 @@ export default function App() {
           LanguageDropdown={LanguageDropdown}
           ThemeDropdown={ThemeDropdown}
           DoctorAvatar={DoctorAvatar}
+          defaultDoctorName={doctorProfile.name}
+          defaultDoctorAvatar={doctorProfile.avatar}
           formatMoney={formatMoney}
           formatBalance={formatBalance}
           formatDateTime={formatDateTime}
