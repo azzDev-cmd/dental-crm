@@ -449,14 +449,14 @@ export default function PatientPortal({
             <div className="glass-card rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
+                  <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
                     <Sparkles className="h-3 w-3" />
                     {clinic.doctor_name}
                   </p>
                   <h2 className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
                     {t('portalHeroTitle')}
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
                     {t('portalHeroSubtitle')}
                   </p>
                 </div>
@@ -502,12 +502,12 @@ export default function PatientPortal({
                           }`}
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold">{serviceDisplayName(service)}</p>
-                            <p className="text-[11px] opacity-75">
+                            <p className="truncate text-sm leading-snug font-semibold">{serviceDisplayName(service)}</p>
+                            <p className="mt-0.5 text-xs leading-snug opacity-80">
                               {t('portalDurationMinutes', { minutes: service.duration_minutes })}
                             </p>
                           </div>
-                          <span className="shrink-0 text-xs font-bold text-sky-700 dark:text-sky-300">
+                          <span className="shrink-0 text-sm font-bold text-sky-700 dark:text-sky-300">
                             {formatMoney(service.price)}
                           </span>
                         </button>
@@ -567,7 +567,7 @@ export default function PatientPortal({
                   </p>
                   {slotsLoading && <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" />}
                 </div>
-                <p className="mb-2 text-[11px] text-slate-600 dark:text-slate-300">
+                <p className="mb-2 text-xs leading-normal text-slate-600 dark:text-slate-300">
                   {t('portalWorkBreakHint')}
                 </p>
 
@@ -585,7 +585,7 @@ export default function PatientPortal({
                             setBookingError('');
                             setBookingSuccess('');
                           }}
-                          className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                          className={`rounded-xl border px-2 py-2 text-sm font-semibold transition ${
                             !slot.available
                               ? 'cursor-not-allowed border-slate-200/50 bg-slate-100/60 text-slate-400 line-through opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-slate-500'
                               : isSelected
@@ -681,12 +681,12 @@ export default function PatientPortal({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white">{patient.full_name}</h2>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <p className="mt-1 flex items-center gap-1.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
                     <Phone className="h-3.5 w-3.5 shrink-0" />
                     <span>{patient.phone ? formatUzbekPhoneDisplay(patient.phone) : t('notEntered')}</span>
                   </p>
                   {patient.birth_date && (
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                    <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
                       {t('birthDate')}: {isoToDisplayDate(patient.birth_date)}
                     </p>
                   )}
@@ -786,17 +786,17 @@ export default function PatientPortal({
                     <article key={appt.id} className="glass-card space-y-2 rounded-3xl p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-                            <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                          <p className="flex items-center gap-1.5 text-[15px] leading-snug font-bold text-slate-900 dark:text-white">
+                            <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                             <span>{formatDateTime(appt.appointment_time)}</span>
                           </p>
                           {appt.complaint_or_note && (
-                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                            <p className="mt-1 text-sm leading-normal text-slate-600 dark:text-slate-300">
                               {appt.complaint_or_note}
                             </p>
                           )}
                         </div>
-                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                        <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
                           {badge.label}
                         </span>
                       </div>
@@ -830,10 +830,10 @@ export default function PatientPortal({
                   return (
                     <article key={appt.id} className={`glass-card space-y-2 rounded-3xl p-4 ${appt.status === 'CANCELLED' ? 'opacity-65' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        <p className="text-sm leading-snug font-semibold text-slate-800 dark:text-slate-100">
                           {formatDateTime(appt.appointment_time)}
                         </p>
-                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                        <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
                           {badge.label}
                         </span>
                       </div>
@@ -842,7 +842,7 @@ export default function PatientPortal({
                           {appt.treatments.map((tr) => (
                             <span
                               key={tr.id}
-                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2 py-0.5 text-[11px] text-slate-700 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200"
                             >
                               <span>{tr.procedure_name}</span>
                               <span>•</span>
@@ -861,29 +861,29 @@ export default function PatientPortal({
             <section className="glass-card space-y-2.5 rounded-3xl p-4">
               <div className="flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-white">
                   {t('portalProvidedServices')}
                 </h3>
               </div>
               {treatments.length === 0 ? (
-                <p className="text-xs text-slate-600 dark:text-slate-300">{t('portalNoServices')}</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{t('portalNoServices')}</p>
               ) : (
                 <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
                   {treatments.map((tr) => (
-                    <div key={tr.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                    <div key={tr.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        <p className="truncate text-sm leading-snug font-semibold text-slate-900 dark:text-white">
                           {tr.procedure_name}
                         </p>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        <p className="mt-0.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
                           {formatDateTime(tr.performed_at)}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">
                           {formatMoney(tr.price)}
                         </p>
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        <span className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                           tr.is_paid
                             ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
                             : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
@@ -918,11 +918,11 @@ export default function PatientPortal({
               <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200/90 pt-3 text-xs dark:border-slate-700/80">
                 <div>
                   <p className="text-slate-600 dark:text-slate-300">{t('totalPaid')}</p>
-                  <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_paid)}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_paid)}</p>
                 </div>
                 <div>
                   <p className="text-slate-600 dark:text-slate-300">{t('totalServices')}</p>
-                  <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_cost)}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{formatMoney(patient.total_cost)}</p>
                 </div>
               </div>
               {Number(patient.unpaid_services_count || 0) > 0 && (
@@ -951,7 +951,7 @@ export default function PatientPortal({
                       setTopUpError('');
                       setTopUpSuccess('');
                     }}
-                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
                       Number(topUpAmount) === preset
                         ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
                         : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
@@ -1028,24 +1028,24 @@ export default function PatientPortal({
             </form>
 
             <section className="glass-card space-y-2.5 rounded-3xl p-4">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t('paymentHistory')}</h3>
+              <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-white">{t('paymentHistory')}</h3>
               {payments.length === 0 ? (
-                <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
               ) : (
                 <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
                   {payments.map((payment) => {
                     const isDeposit = !payment.treatment;
                     return (
-                      <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <div key={payment.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                          <p className="truncate text-sm leading-snug font-medium text-slate-800 dark:text-slate-100">
                             {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
                           </p>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="mt-0.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
                             {formatDateTime(payment.payment_date)}
                           </p>
                         </div>
-                        <span className={`shrink-0 text-xs font-bold ${
+                        <span className={`shrink-0 text-sm font-bold ${
                           isDeposit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'
                         }`}>
                           {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}

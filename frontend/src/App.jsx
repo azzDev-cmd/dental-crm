@@ -2638,13 +2638,13 @@ export default function App() {
       >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
-            <div className="mt-0.5 flex items-center text-xs text-slate-600 dark:text-slate-300">
-              <Phone className="mr-1 h-3.5 w-3.5" />
+            <h3 className="text-base leading-snug font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
+            <div className="mt-0.5 flex items-center text-sm leading-snug text-slate-600 dark:text-slate-300">
+              <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
               {formatUzbekPhoneDisplay(item.patient?.phone)}
             </div>
           </div>
-          <span className="rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
+          <span className="rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-sm font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
             {new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
@@ -2654,7 +2654,7 @@ export default function App() {
             {item.treatments.map((treatment) => (
               <span
                 key={treatment.id}
-                className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-sky-200/60 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-300"
+                className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-sky-200/60 bg-sky-500/10 px-2.5 py-1 text-sm leading-snug font-medium text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-300"
               >
                 <span aria-hidden="true">🦷</span>
                 <span>{treatment.procedure_name}</span>
@@ -2664,7 +2664,7 @@ export default function App() {
             ))}
           </div>
         ) : item.complaint_or_note ? (
-          <p className="rounded-2xl border border-white/70 bg-white/45 p-2.5 text-xs text-slate-600 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300">
+          <p className="rounded-2xl border border-white/70 bg-white/45 p-2.5 text-sm leading-normal text-slate-600 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300">
             {item.complaint_or_note}
           </p>
         ) : null}
@@ -2675,13 +2675,13 @@ export default function App() {
               {statusBadge.label}
             </span>
             {(item.reminder_sent_at || item.is_reminded) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                 <CheckCircle2 className="h-3 w-3 shrink-0" />
                 {t('reminded')}
               </span>
             )}
             {allTreatmentsPaid && item.status !== 'CANCELLED' && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
                 <CheckCircle2 className="h-3 w-3 shrink-0" />
                 {t('paid')}
               </span>
@@ -2720,7 +2720,7 @@ export default function App() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            <p className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
               {formatDateTime(appointment.appointment_time)}
             </p>
             {appointment.treatments?.length > 0 && (
@@ -2728,7 +2728,7 @@ export default function App() {
                 {appointment.treatments.map((treatment) => (
                   <span
                     key={treatment.id}
-                    className="inline-flex items-center gap-1 rounded-xl border border-sky-200/60 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-300"
+                    className="inline-flex items-center gap-1 rounded-xl border border-sky-200/60 bg-sky-500/10 px-2.5 py-1 text-xs leading-snug font-medium text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-300"
                   >
                     <span aria-hidden="true">🦷</span>
                     <span>{treatment.procedure_name}</span>
@@ -2739,18 +2739,18 @@ export default function App() {
               </div>
             )}
             {appointment.complaint_or_note && (
-              <p className="mt-1.5 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">
+              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-normal text-slate-600 dark:text-slate-300">
                 {appointment.complaint_or_note}
               </p>
             )}
           </div>
-          <span className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${statusBadge.className}`}>
+          <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold ${statusBadge.className}`}>
             {statusBadge.label}
           </span>
         </div>
         {isReminded && (
           <div className="mt-2 flex justify-end">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
               <CheckCircle2 className="h-3 w-3" />
               {t('reminded')}
             </span>
@@ -2843,7 +2843,7 @@ export default function App() {
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{portalRoleError}</p>
             {portalRoleErrorDetail && (
-              <p className="break-words font-mono text-[11px] text-slate-500 dark:text-slate-300">
+              <p className="break-words font-mono text-xs text-slate-500 dark:text-slate-300">
                 {portalRoleErrorDetail}
               </p>
             )}
@@ -2956,7 +2956,7 @@ export default function App() {
             <div className="min-w-0 flex-1">
               <p>{activeTab === 'today' ? dashboardLoadError : patientsLoadError}</p>
               {(activeTab === 'today' ? dashboardLoadErrorDetail : patientsLoadErrorDetail) && (
-                <p className="mt-1 break-words font-mono text-[11px] opacity-80">
+                <p className="mt-1 break-words font-mono text-xs opacity-80">
                   {activeTab === 'today' ? dashboardLoadErrorDetail : patientsLoadErrorDetail}
                 </p>
               )}
@@ -3022,7 +3022,7 @@ export default function App() {
               }`}
             >
               <span>{t('filterAll')}</span>
-              <span className="rounded-full bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+              <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
                 {searchedPatients.length}
               </span>
             </button>
@@ -3039,7 +3039,7 @@ export default function App() {
             >
               <span>{t('filterDebtors')}</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                   debtorsCount > 0
                     ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-300'
                     : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
@@ -3071,7 +3071,7 @@ export default function App() {
                   <CalendarDays className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                   <span className="text-sm font-bold text-slate-900 dark:text-white">{formatDate(selectedDate)}</span>
                   {selectedDate === getLocalDateString() && (
-                    <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
+                    <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
                       {t('todayBadge')}
                     </span>
                   )}
@@ -3193,12 +3193,12 @@ export default function App() {
                   className="glass-card flex w-full items-center justify-between rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{p.full_name}</p>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{formatUzbekPhoneDisplay(p.phone)}</p>
+                    <p className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{p.full_name}</p>
+                    <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">{formatUzbekPhoneDisplay(p.phone)}</p>
                   </div>
                   <div className="text-right">
                     <span className="mb-1 block text-xs text-slate-600 dark:text-slate-300">{t('balance')}</span>
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ${
                       Number(p.balance_due || 0) < 0
                         ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
                         : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
@@ -3227,11 +3227,11 @@ export default function App() {
           >
             <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
+              <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
             </header>
             
             <div className="box-border w-full min-w-0 max-w-full">
-              <label htmlFor="appointment-patient" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <label htmlFor="appointment-patient" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {t('selectPatient')}
               </label>
               <div className="relative box-border w-full min-w-0 max-w-full">
@@ -3253,7 +3253,7 @@ export default function App() {
             </div>
 
             <div className="box-border w-full min-w-0 max-w-full">
-              <label htmlFor="appointment-time" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <label htmlFor="appointment-time" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {t('appointmentTime')}
               </label>
               <div className="relative box-border w-full min-w-0 max-w-full overflow-hidden rounded-2xl">
@@ -3271,7 +3271,7 @@ export default function App() {
 
             <div className="box-border grid w-full min-w-0 max-w-full grid-cols-1 items-end gap-2.5 overflow-x-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-2.5 backdrop-blur-md sm:grid-cols-2 dark:border-white/14 dark:bg-slate-950/60">
               <div className={`box-border w-full min-w-0 max-w-full ${newAppt.customService ? 'sm:col-span-2' : ''}`}>
-                <label htmlFor="appointment-service" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <label htmlFor="appointment-service" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {t('service')}
                 </label>
                 <div className="relative box-border w-full min-w-0 max-w-full">
@@ -3303,7 +3303,7 @@ export default function App() {
               </div>
 
               <div className={`box-border w-full min-w-0 max-w-full ${newAppt.customService ? '' : 'hidden'}`}>
-                  <label htmlFor="appointment-service-name" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <label htmlFor="appointment-service-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {t('serviceName')}
                   </label>
                   <input
@@ -3319,7 +3319,7 @@ export default function App() {
               </div>
 
               <div className="box-border w-full min-w-0 max-w-full">
-                <label htmlFor="appointment-service-price" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <label htmlFor="appointment-service-price" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {t('servicePrice')}
                 </label>
                 <input
@@ -3337,7 +3337,7 @@ export default function App() {
             </div>
 
             <div className="box-border w-full min-w-0 max-w-full">
-              <label htmlFor="appointment-note" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <label htmlFor="appointment-note" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {t('noteComplaint')}
               </label>
               <div className="relative box-border w-full min-w-0 max-w-full">
@@ -3418,7 +3418,7 @@ export default function App() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-slate-600 dark:text-slate-300">{t('specialist')}</p>
-                    <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
+                    <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
                       {!doctorProfile.specialty || doctorProfile.specialty === DEFAULT_DOCTOR_PROFILE.specialty
                         ? t('defaultSpecialty')
                         : doctorProfile.specialty}
@@ -3431,7 +3431,7 @@ export default function App() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-slate-600 dark:text-slate-300">{t('clinic')}</p>
-                    <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">{doctorProfile.clinic}</p>
+                    <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{doctorProfile.clinic}</p>
                   </div>
                 </div>
                 {doctorProfile.phone && (
@@ -3441,7 +3441,7 @@ export default function App() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-600 dark:text-slate-300">{t('phone')}</p>
-                      <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
+                      <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
                         {formatUzbekPhoneDisplay(doctorProfile.phone)}
                       </p>
                     </div>
@@ -3454,7 +3454,7 @@ export default function App() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramUserId')}</p>
-                      <p className="mt-0.5 truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">
+                      <p className="mt-0.5 truncate font-mono text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
                         {telegramUser.id ?? t('notEntered')}
                       </p>
                     </div>
@@ -3622,7 +3622,7 @@ export default function App() {
                               href={telegramLinkData.link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-w-0 flex-1 truncate font-mono text-[11px] text-sky-700 underline dark:text-sky-300"
+                              className="min-w-0 flex-1 truncate font-mono text-xs text-sky-700 underline dark:text-sky-300"
                             >
                               {telegramLinkData.link}
                             </a>
@@ -3635,7 +3635,7 @@ export default function App() {
                                 }
                               }}
                               aria-label={t('createTelegramLink')}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600/90 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-sky-600"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600/90 px-2 py-1 text-xs font-semibold text-white transition hover:bg-sky-600"
                             >
                               <Copy className="h-3 w-3" />
                             </button>
@@ -3727,7 +3727,7 @@ export default function App() {
                       <div className="min-w-0">
                         <p className="font-medium text-slate-700 dark:text-slate-200">{patientDetailsError}</p>
                         {patientDetailsErrorDetail && (
-                          <p className="mt-0.5 break-words font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 break-words font-mono text-xs text-slate-500 dark:text-slate-400">
                             {patientDetailsErrorDetail}
                           </p>
                         )}
@@ -3805,7 +3805,7 @@ export default function App() {
                       <article key={treatment.id} className="glass-card rounded-3xl p-3.5 transition-all duration-200 active:scale-[0.99]">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <h4 className="font-semibold text-slate-900 dark:text-white">{treatment.procedure_name}</h4>
+                            <h4 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{treatment.procedure_name}</h4>
                             <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
                               <CalendarDays className="h-3.5 w-3.5" />
                               {formatDateTime(
@@ -3814,7 +3814,7 @@ export default function App() {
                                   : treatment.performed_at
                               )}
                             </p>
-                            <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">
+                            <p className="mt-1 text-[15px] font-bold text-slate-800 dark:text-slate-100">
                               {formatMoney(treatment.price)}
                             </p>
                           </div>
@@ -3882,12 +3882,12 @@ export default function App() {
                     aria-expanded={showPaymentHistory}
                     className="flex w-full items-center justify-between gap-2 p-4 text-left transition hover:bg-white/40 dark:hover:bg-white/5"
                   >
-                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                    <h3 className="flex items-center gap-1.5 text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
                       <Receipt className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                       {t('paymentHistory')}
                     </h3>
                     <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                      <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
                         {patientPayments.length}
                       </span>
                       <ChevronDown
@@ -3911,12 +3911,12 @@ export default function App() {
                             {visiblePayments.map((payment) => {
                               const isDeposit = !payment.treatment;
                               return (
-                                <div key={payment.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                                <div key={payment.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                                   <div className="min-w-0">
-                                    <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                                    <p className="truncate text-sm leading-snug font-medium text-slate-800 dark:text-slate-100">
                                       {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
                                     </p>
-                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
                                       <span>{formatDateTime(payment.payment_date)}</span>
                                       <span aria-hidden="true">•</span>
                                       <span className="rounded-md bg-white/65 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">
@@ -3924,7 +3924,7 @@ export default function App() {
                                       </span>
                                     </div>
                                   </div>
-                                  <span className={`shrink-0 text-xs font-bold ${
+                                  <span className={`shrink-0 text-sm font-bold ${
                                     isDeposit
                                       ? 'text-emerald-600 dark:text-emerald-400'
                                       : 'text-slate-800 dark:text-slate-100'

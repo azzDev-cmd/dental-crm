@@ -76,7 +76,7 @@ function ToothButton({ number, record, isSelected, isSaving, onSelect, t }) {
       onClick={() => onSelect(number)}
       aria-pressed={isSelected}
       aria-label={`${t('selectedToothLabel', { number })}: ${t(meta.labelKey)}`}
-      className={`relative box-border flex h-9 w-full min-w-0 flex-col items-center justify-center rounded-xl border text-[11px] font-bold transition-all active:scale-95 ${
+      className={`relative box-border flex h-9 w-full min-w-0 flex-col items-center justify-center rounded-xl border text-xs font-bold transition-all active:scale-95 ${
         meta.badgeClass
       } ${
         isSelected
@@ -180,7 +180,7 @@ export default function ToothChart({
 
   const renderQuadrant = (numbers, sideLabel) => (
     <div className="min-w-0 max-w-full">
-      <p className="mb-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+      <p className="mb-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
         {sideLabel}
       </p>
       <div className="grid grid-cols-8 gap-1">
@@ -203,21 +203,21 @@ export default function ToothChart({
     <section className="glass-card rounded-3xl p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+          <h3 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
             {t('toothChart')}
           </h3>
-          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+          <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">
             {t('toothChartSubtitle')}
           </p>
         </div>
-        <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+        <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
           {markedCount}/32
         </span>
       </div>
 
       <div className="space-y-2.5">
         <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
-          <p className="mb-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
             {t('upperJaw')}
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -227,7 +227,7 @@ export default function ToothChart({
         </div>
 
         <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
-          <p className="mb-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
             {t('lowerJaw')}
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -241,7 +241,7 @@ export default function ToothChart({
         {TOOTH_STATUS_OPTIONS.map((option) => (
           <span
             key={option.value}
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/60 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/60 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
           >
             <span className={`h-1.5 w-1.5 rounded-full ${option.dotClass}`} aria-hidden="true" />
             {t(option.labelKey)}
@@ -279,7 +279,7 @@ export default function ToothChart({
                   disabled={savingToothNumber === selectedTooth}
                   aria-pressed={isActive}
                   onClick={() => handleStatusSelect(option.value)}
-                  className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition disabled:opacity-60 ${
+                  className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
                     isActive
                       ? `${option.optionClass} ring-2 ring-sky-500/70 dark:ring-sky-400/70`
                       : 'border-slate-200/70 bg-white/55 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
@@ -334,7 +334,7 @@ export default function ToothChart({
           </div>
         </form>
       ) : (
-        <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">
+        <p className="mt-2 text-xs leading-normal text-slate-600 dark:text-slate-300">
           {t('selectToothHint')}
         </p>
       )}

@@ -304,7 +304,7 @@ export default function RevenueChartCard({
               </span>
             </>
           ) : (
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {t('tapBarHint')}
             </span>
           )}
@@ -324,7 +324,7 @@ export default function RevenueChartCard({
 
           <div
             key={`${period}-${selectedMonth}-${selectedYear}-${animCycle}`}
-            className={`relative z-10 flex items-end ${isDense ? 'gap-1' : 'gap-2'}`}
+            className={`relative z-10 flex items-end ${isDense ? 'gap-0.5' : 'gap-2'}`}
           >
             {normalizedItems.map((item, index) => {
               const isSelected = selectedItem?.key === item.key;
@@ -364,9 +364,7 @@ export default function RevenueChartCard({
                   </div>
 
                   <span
-                    className={`mt-1.5 max-w-full truncate font-semibold transition-colors ${
-                      isDense ? 'text-[9px]' : 'text-[11px]'
-                    } ${
+                    className={`mt-1.5 max-w-full truncate text-xs leading-snug font-semibold transition-colors ${
                       isSelected
                         ? 'text-sky-700 dark:text-sky-300'
                         : 'text-slate-600 dark:text-slate-300'
