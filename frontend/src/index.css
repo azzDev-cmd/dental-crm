@@ -321,14 +321,25 @@ body {
   animation: splash-progress 2000ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes gumsSettleIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @keyframes toothSettleIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 26px, 0) scale(0.76);
+    transform: translate3d(0, -30px, 0) scale(0.84);
   }
-  70% {
+  72% {
     opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.03);
+    transform: translate3d(0, 2px, 0) scale(1.02);
   }
   100% {
     opacity: 1;
@@ -339,7 +350,7 @@ body {
 @keyframes teethGleamSweep {
   0% {
     opacity: 0;
-    transform: translate3d(-240px, 0, 0);
+    transform: translate3d(-220px, 0, 0);
   }
   15% {
     opacity: 0.95;
@@ -349,7 +360,7 @@ body {
   }
   100% {
     opacity: 0;
-    transform: translate3d(340px, 0, 0);
+    transform: translate3d(380px, 0, 0);
   }
 }
 
@@ -360,14 +371,14 @@ body {
   }
   42% {
     opacity: 1;
-    transform: scale(1.26) rotate(14deg);
+    transform: scale(1.28) rotate(14deg);
   }
   72% {
     opacity: 0.96;
     transform: scale(0.92) rotate(36deg);
   }
   100% {
-    opacity: 0.9;
+    opacity: 0.92;
     transform: scale(1) rotate(45deg);
   }
 }
@@ -378,39 +389,46 @@ body {
     transform: scale(0.35);
   }
   35% {
-    opacity: 0.7;
-    transform: scale(0.9);
+    opacity: 0.78;
+    transform: scale(0.92);
   }
   100% {
     opacity: 0;
-    transform: scale(1.75);
+    transform: scale(1.85);
   }
+}
+
+.onboarding-gums {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: gumsSettleIn 440ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
 }
 
 .onboarding-tooth {
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: toothSettleIn 520ms cubic-bezier(0.22, 1, 0.36, 1) var(--tooth-delay, 0ms) forwards;
+  animation: toothSettleIn 440ms cubic-bezier(0.22, 1, 0.36, 1) var(--tooth-delay, 120ms) forwards;
 }
 
 .onboarding-gleam {
   opacity: 0;
-  animation: teethGleamSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) 920ms forwards;
+  animation: teethGleamSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) 1420ms forwards;
 }
 
 .onboarding-sparkle {
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center center;
-  animation: sparkleTing 720ms cubic-bezier(0.22, 1, 0.36, 1) var(--sparkle-delay, 1220ms) forwards;
+  animation: sparkleTing 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--sparkle-delay, 1620ms) forwards;
 }
 
 .onboarding-sparkle-ring {
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center center;
-  animation: sparkleHaloRing 680ms ease-out var(--sparkle-delay, 1220ms) forwards;
+  animation: sparkleHaloRing 680ms ease-out var(--sparkle-delay, 1620ms) forwards;
 }
 
 .payment-history-collapse {
@@ -495,6 +513,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .splash-card-enter,
   .splash-progress-bar,
+  .onboarding-gums,
   .onboarding-tooth,
   .onboarding-gleam,
   .onboarding-sparkle,
@@ -502,6 +521,7 @@ body {
     animation: none;
   }
 
+  .onboarding-gums,
   .onboarding-tooth {
     opacity: 1;
     transform: none;
