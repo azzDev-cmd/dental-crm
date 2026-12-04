@@ -125,7 +125,7 @@ export default function DentalOnboarding({
       role="status"
       aria-live="polite"
       onClick={handleFinish}
-      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] bg-gradient-to-b from-[#F8FAFC] via-[#F2F4F7] to-rose-50/45 px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#0B1220] dark:to-[#130D16] dark:text-slate-100 ${
+      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] bg-gradient-to-b from-[#F8FAFC] via-[#F2F4F7] to-rose-50/25 px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#0B1220] dark:to-[#10141E] dark:text-slate-100 ${
         exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
@@ -135,7 +135,7 @@ export default function DentalOnboarding({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-rose-400/16 blur-3xl dark:bg-rose-500/12"
+        className="pointer-events-none absolute -bottom-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-rose-300/14 blur-3xl dark:bg-rose-300/8"
       />
 
       <div className="splash-card-enter relative flex w-full max-w-sm flex-col items-center text-center">
@@ -179,21 +179,21 @@ export default function DentalOnboarding({
               </linearGradient>
 
               <linearGradient id={gumBackGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#c83c57" />
-                <stop offset="100%" stopColor="#9f253d" />
+                <stop offset="0%" stopColor="#e5aab4" />
+                <stop offset="100%" stopColor="#cf8e99" />
               </linearGradient>
 
               <linearGradient id={gumFrontGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#fb8b9b" />
-                <stop offset="32%" stopColor="#f1667b" />
-                <stop offset="76%" stopColor="#dc445e" />
-                <stop offset="100%" stopColor="#b82b45" />
+                <stop offset="0%" stopColor="#fad3da" />
+                <stop offset="32%" stopColor="#f3bac4" />
+                <stop offset="76%" stopColor="#e6a2ae" />
+                <stop offset="100%" stopColor="#d68c99" />
               </linearGradient>
 
               <linearGradient id={gumRimGradId} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="rgba(255, 228, 232, 0.25)" />
-                <stop offset="50%" stopColor="rgba(255, 228, 232, 0.72)" />
-                <stop offset="100%" stopColor="rgba(255, 228, 232, 0.25)" />
+                <stop offset="0%" stopColor="rgba(255, 244, 246, 0.4)" />
+                <stop offset="50%" stopColor="rgba(255, 246, 248, 0.85)" />
+                <stop offset="100%" stopColor="rgba(255, 244, 246, 0.4)" />
               </linearGradient>
 
               <linearGradient id={gleamGradId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -258,7 +258,7 @@ export default function DentalOnboarding({
               <path
                 d={FRONT_GUM_PATH}
                 fill={`url(#${gumFrontGradId})`}
-                stroke="rgba(159, 37, 61, 0.4)"
+                stroke="rgba(190, 120, 134, 0.34)"
                 strokeWidth="0.9"
                 strokeLinejoin="round"
               />
@@ -269,7 +269,7 @@ export default function DentalOnboarding({
                   cy="96"
                   rx="7.5"
                   ry="13"
-                  fill="rgba(255, 222, 228, 0.19)"
+                  fill="rgba(255, 242, 245, 0.24)"
                 />
               ))}
               <path
