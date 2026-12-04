@@ -179,21 +179,21 @@ export default function DentalOnboarding({
               </linearGradient>
 
               <linearGradient id={gumBackGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#e5aab4" />
-                <stop offset="100%" stopColor="#cf8e99" />
+                <stop offset="0%" stopColor="#d87a8a" />
+                <stop offset="100%" stopColor="#ba5e6f" />
               </linearGradient>
 
               <linearGradient id={gumFrontGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#fad3da" />
-                <stop offset="32%" stopColor="#f3bac4" />
-                <stop offset="76%" stopColor="#e6a2ae" />
-                <stop offset="100%" stopColor="#d68c99" />
+                <stop offset="0%" stopColor="#fbb4bf" />
+                <stop offset="32%" stopColor="#f292a1" />
+                <stop offset="76%" stopColor="#e17688" />
+                <stop offset="100%" stopColor="#c75f72" />
               </linearGradient>
 
               <linearGradient id={gumRimGradId} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="rgba(255, 244, 246, 0.4)" />
-                <stop offset="50%" stopColor="rgba(255, 246, 248, 0.85)" />
-                <stop offset="100%" stopColor="rgba(255, 244, 246, 0.4)" />
+                <stop offset="0%" stopColor="rgba(255, 236, 239, 0.34)" />
+                <stop offset="50%" stopColor="rgba(255, 239, 242, 0.78)" />
+                <stop offset="100%" stopColor="rgba(255, 236, 239, 0.34)" />
               </linearGradient>
 
               <linearGradient id={gleamGradId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -258,7 +258,7 @@ export default function DentalOnboarding({
               <path
                 d={FRONT_GUM_PATH}
                 fill={`url(#${gumFrontGradId})`}
-                stroke="rgba(190, 120, 134, 0.34)"
+                stroke="rgba(176, 82, 100, 0.38)"
                 strokeWidth="0.9"
                 strokeLinejoin="round"
               />
@@ -269,7 +269,7 @@ export default function DentalOnboarding({
                   cy="96"
                   rx="7.5"
                   ry="13"
-                  fill="rgba(255, 242, 245, 0.24)"
+                  fill="rgba(255, 234, 238, 0.22)"
                 />
               ))}
               <path
