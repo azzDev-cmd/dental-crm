@@ -258,7 +258,7 @@ const translations = {
     toothStatusExtracted: 'Olingan',
     toothStatusImplant: 'Implant',
     toothStatusCrown: 'Koronka',
-    portalHeaderTitle: 'Sizning stomatologingiz',
+    portalHeaderTitle: 'Stomatologingiz',
     portalBadge: 'Mijoz portali',
     portalTabBook: 'Yozilish',
     portalTabCard: 'Kartam',
