@@ -994,22 +994,23 @@ export default function PatientPortal({
                         type="button"
                         onClick={() => setTopUpProvider(provider.id)}
                         aria-pressed={active}
-                        className={`flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center transition-all duration-200 sm:min-h-[84px] ${
+                        aria-label={title}
+                        className={`flex min-h-[80px] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all duration-200 sm:min-h-[86px] ${
                           active
                             ? 'scale-[1.01] border-sky-500 bg-sky-500/12 text-sky-800 shadow-md shadow-sky-500/15 dark:border-sky-400 dark:bg-sky-400/18 dark:text-white'
                             : 'border-slate-200/80 bg-white/65 text-slate-700 hover:border-slate-300 hover:bg-white/90 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-white/10'
                         }`}
                       >
                         {ProviderLogo ? (
-                          <ProviderLogo className="h-6 w-auto max-w-full" />
+                          <ProviderLogo className="mx-auto max-h-6 max-w-[84px] object-contain" />
                         ) : (
-                          <span className="inline-flex h-8 w-12 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 ring-1 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25">
-                            <ProviderIcon className="h-5 w-5 shrink-0" />
-                          </span>
+                          <>
+                            <ProviderIcon className="h-6 w-6 shrink-0 text-sky-600 dark:text-sky-400" />
+                            <span className="max-w-full truncate text-xs leading-tight font-semibold">
+                              {title}
+                            </span>
+                          </>
                         )}
-                        <span className="max-w-full truncate text-xs font-semibold leading-tight">
-                          {title}
-                        </span>
                       </button>
                     );
                   })}
