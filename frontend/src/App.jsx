@@ -2921,10 +2921,10 @@ export default function App() {
               className="h-9 w-9 border border-white/80 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
             />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-lg leading-tight font-bold text-sky-600 dark:text-sky-400">
+              <h1 className="text-[15px] leading-tight font-bold text-sky-600 sm:text-base dark:text-sky-400">
                 {doctorProfile.clinic}
               </h1>
-              <p className="flex items-center gap-1.5 truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+              <p className="mt-0.5 flex items-center gap-1.5 text-[13px] leading-tight font-medium text-slate-600 dark:text-slate-300">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span className="truncate">{doctorProfile.name}</span>
               </p>

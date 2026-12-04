@@ -398,7 +398,7 @@ export default function PatientPortal({
               <h1 className="text-[15px] leading-tight font-bold text-sky-600 sm:text-base dark:text-sky-400">
                 {t('portalHeaderTitle')}
               </h1>
-              <p className="mt-0.5 truncate text-xs leading-tight font-medium text-slate-600 dark:text-slate-300">
+              <p className="mt-0.5 truncate text-[13px] leading-tight font-medium text-slate-600 dark:text-slate-300">
                 {dentistDisplayName}
               </p>
             </div>
