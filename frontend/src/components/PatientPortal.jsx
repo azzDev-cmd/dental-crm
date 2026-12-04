@@ -26,6 +26,7 @@ import {
   isValidUzbekPhone,
   stripTelegramPrefix,
 } from '../utils/inputFormatters';
+import { getPaymentHistoryItemContent } from '../utils/paymentFormatters';
 
 const SERVICE_LABEL_KEYS = {
   checkup: 'serviceCheckup',
@@ -1039,28 +1040,41 @@ export default function PatientPortal({
               </button>
             </form>
 
-            <section className="glass-card space-y-2.5 rounded-3xl p-4">
-              <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-white">{t('paymentHistory')}</h3>
+            <section className="glass-card space-y-3 rounded-3xl p-4">
+              <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-slate-100">{t('paymentHistory')}</h3>
               {payments.length === 0 ? (
                 <p className="text-sm text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
               ) : (
-                <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
+                <div className="space-y-2.5">
                   {payments.map((payment) => {
-                    const isDeposit = !payment.treatment;
+                    const item = getPaymentHistoryItemContent(payment, t);
                     return (
-                      <div key={payment.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm leading-snug font-medium text-slate-800 dark:text-slate-100">
-                            {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
+                      <div
+                        key={payment.id}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs dark:border-white/15 dark:bg-slate-900/70"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100">
+                            {item.title}
                           </p>
-                          <p className="mt-0.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
-                            {formatDateTime(payment.payment_date)}
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
+                            <span>{formatDateTime(payment.payment_date)}</span>
+                            {item.customNote && (
+                              <>
+                                <span aria-hidden="true">•</span>
+                                <span>{item.customNote}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                        <span className={`shrink-0 text-sm font-bold ${
-                          isDeposit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'
-                        }`}>
-                          {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                        <span
+                          className={`shrink-0 whitespace-nowrap text-sm font-bold ${
+                            item.isDeposit
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
                         </span>
                       </div>
                     );

@@ -734,18 +734,40 @@ def portal_topup_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    payment_method = str(data.get('payment_method') or Payment.PaymentMethod.ONLINE).strip().upper()
-    if payment_method not in (
-        Payment.PaymentMethod.ONLINE,
-        Payment.PaymentMethod.CARD,
-        Payment.PaymentMethod.TRANSFER,
-    ):
-        payment_method = Payment.PaymentMethod.ONLINE
+    raw_method = str(
+        data.get('payment_method') or data.get('method') or Payment.PaymentMethod.ONLINE
+    ).strip().upper()
+    raw_provider = str(data.get('provider') or '').strip()[:32]
+    provider_upper = raw_provider.upper()
 
-    provider = str(data.get('provider') or '').strip()[:32]
+    if raw_method == 'PAYME' or provider_upper == 'PAYME':
+        payment_method = Payment.PaymentMethod.ONLINE
+        resolved_provider = 'PAYME'
+    elif raw_method == 'CLICK' or provider_upper == 'CLICK':
+        payment_method = Payment.PaymentMethod.ONLINE
+        resolved_provider = 'CLICK'
+    elif raw_method == Payment.PaymentMethod.CARD or provider_upper in ('CARD', 'KARTA', 'КАРТА'):
+        payment_method = Payment.PaymentMethod.CARD
+        resolved_provider = 'CARD'
+    elif raw_method == Payment.PaymentMethod.CASH or provider_upper in ('CASH', 'NAQD', 'НАЛИЧНЫЕ'):
+        payment_method = Payment.PaymentMethod.CASH
+        resolved_provider = 'CASH'
+    elif raw_method in (Payment.PaymentMethod.ONLINE, Payment.PaymentMethod.TRANSFER):
+        payment_method = raw_method
+        resolved_provider = 'ONLINE'
+    else:
+        payment_method = Payment.PaymentMethod.ONLINE
+        resolved_provider = 'ONLINE'
+
     custom_note = str(data.get('note') or '').strip()[:200]
-    provider_label = provider or ('Karta' if payment_method == Payment.PaymentMethod.CARD else 'Click / Payme')
-    note = custom_note or f"Mijoz portali orqali balans to'ldirish ({provider_label})"
+    default_notes = {
+        'PAYME': "Payme orqali balans to'ldirish",
+        'CLICK': "Click orqali balans to'ldirish",
+        'CARD': "Karta orqali balans to'ldirish",
+        'CASH': "Naqd orqali balans to'ldirish",
+        'ONLINE': "Click / Payme orqali balans to'ldirish",
+    }
+    note = custom_note or default_notes[resolved_provider]
 
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(

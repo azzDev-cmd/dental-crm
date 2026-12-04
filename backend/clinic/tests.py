@@ -1043,7 +1043,7 @@ class PatientPortalDualModeTests(APITestCase):
         after_map = {s['time']: s for s in slots_after.data['slots']}
         self.assertFalse(after_map['10:00']['available'])
 
-        # Top up patient balance
+        # Top up patient balance via Payme
         topup_res = self.client.post(
             reverse('portal-topup'),
             {'amount': '250000', 'payment_method': 'ONLINE', 'provider': 'Payme'},
@@ -1053,6 +1053,21 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(topup_res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(topup_res.data['patient_balance_due'], '250000.00')
         self.assertEqual(topup_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)
+        self.assertEqual(topup_res.data['payment']['provider'], 'PAYME')
+        self.assertEqual(topup_res.data['payment']['note'], "Payme orqali balans to'ldirish")
+
+        # Top up patient balance via Click (passed directly as payment_method='CLICK')
+        click_res = self.client.post(
+            reverse('portal-topup'),
+            {'amount': '100000', 'payment_method': 'CLICK'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(click_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(click_res.data['patient_balance_due'], '350000.00')
+        self.assertEqual(click_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)
+        self.assertEqual(click_res.data['payment']['provider'], 'CLICK')
+        self.assertEqual(click_res.data['payment']['note'], "Click orqali balans to'ldirish")
 
     def test_completing_appointment_syncs_and_creates_completed_treatments(self):
         patient = Patient.objects.create(

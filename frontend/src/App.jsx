@@ -39,6 +39,10 @@ import {
   normalizeUzbekPhoneForApi,
   stripTelegramPrefix,
 } from './utils/inputFormatters';
+import {
+  getDepositHistoryTitle,
+  getPaymentHistoryItemContent,
+} from './utils/paymentFormatters';
 
 const APP_VERSION = '1.0.0';
 const clinicServices = ['Tish tozalash', 'Plomba', 'Implant', 'Tish olish', 'Ko‘rik'];
@@ -47,11 +51,6 @@ const PAYMENT_METHOD_OPTIONS = [
   { value: 'CARD', labelKey: 'paymentCard', Icon: CreditCard },
   { value: 'ONLINE', labelKey: 'paymentOnline', Icon: Smartphone },
 ];
-const getPaymentMethodLabel = (method, t) => {
-  if (method === 'CARD') return t('paymentCard');
-  if (method === 'ONLINE' || method === 'TRANSFER') return t('paymentOnline');
-  return t('paymentCash');
-};
 const formatPaymentErrorMessage = (err, fallbackMessage) => {
   const status = err?.response?.status;
   const responseData = err?.response?.data;
@@ -2176,7 +2175,7 @@ export default function App() {
               patient: targetPatientId,
               amount_paid: paymentAmount,
               payment_method: paymentMethod,
-              note: t('topUpBalance')
+              note: getDepositHistoryTitle({ payment_method: paymentMethod }, t)
             })
           : dentalApi.payTreatment(targetTreatmentId)
       ),
@@ -3905,37 +3904,48 @@ export default function App() {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <div className="border-t border-slate-200/90 px-4 pb-4 pt-3 dark:border-slate-700/80">
+                      <div className="border-t border-slate-200/90 px-4 pb-4 pt-3 dark:border-white/15">
                         {visiblePayments.length > 0 ? (
-                          <div className="max-h-60 divide-y divide-slate-200/90 overflow-y-auto overscroll-contain pr-1 dark:divide-slate-700/80">
+                          <div className="max-h-64 space-y-2.5 overflow-y-auto overscroll-contain pr-0.5">
                             {visiblePayments.map((payment) => {
-                              const isDeposit = !payment.treatment;
+                              const item = getPaymentHistoryItemContent(payment, t);
                               return (
-                                <div key={payment.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                                  <div className="min-w-0">
-                                    <p className="truncate text-sm leading-snug font-medium text-slate-800 dark:text-slate-100">
-                                      {payment.note || t(isDeposit ? 'balanceTopUpLabel' : 'serviceChargeLabel')}
+                                <div
+                                  key={payment.id}
+                                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs dark:border-white/15 dark:bg-slate-900/70"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100">
+                                      {item.title}
                                     </p>
-                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
+                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
                                       <span>{formatDateTime(payment.payment_date)}</span>
                                       <span aria-hidden="true">•</span>
-                                      <span className="rounded-md bg-white/65 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                                        {isDeposit ? getPaymentMethodLabel(payment.payment_method, t) : t('balanceDeductionLabel')}
+                                      <span className="rounded-md border border-slate-200/80 bg-slate-100/90 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                                        {item.methodLabel}
                                       </span>
+                                      {item.customNote && (
+                                        <>
+                                          <span aria-hidden="true">•</span>
+                                          <span>{item.customNote}</span>
+                                        </>
+                                      )}
                                     </div>
                                   </div>
-                                  <span className={`shrink-0 text-sm font-bold ${
-                                    isDeposit
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : 'text-slate-800 dark:text-slate-100'
-                                  }`}>
-                                    {isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                                  <span
+                                    className={`shrink-0 whitespace-nowrap text-sm font-bold ${
+                                      item.isDeposit
+                                        ? 'text-sky-600 dark:text-sky-400'
+                                        : 'text-slate-700 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
                                   </span>
                                 </div>
                               );
                             })}
                             {patientPayments.length > 5 && (
-                              <div className="pt-2 text-center">
+                              <div className="pt-1 text-center">
                                 <button
                                   type="button"
                                   onClick={() => setShowAllPayments((prev) => !prev)}
