@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
-import { ClickBrandIcon, PaymeBrandIcon } from './PaymentBrandIcons';
+import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -38,8 +38,8 @@ const SERVICE_LABEL_KEYS = {
 const TOPUP_PRESETS = [100000, 250000, 500000, 1000000];
 
 const TOPUP_PROVIDERS = [
-  { id: 'click', label: 'Click', method: 'ONLINE', Icon: ClickBrandIcon },
-  { id: 'payme', label: 'Payme', method: 'ONLINE', Icon: PaymeBrandIcon },
+  { id: 'click', label: 'Click', method: 'ONLINE', Logo: ClickBrandLogo },
+  { id: 'payme', label: 'Payme', method: 'ONLINE', Logo: PaymeBrandLogo },
   { id: 'card', labelKey: 'paymentCard', method: 'CARD', Icon: CreditCard },
 ];
 
@@ -982,23 +982,34 @@ export default function PatientPortal({
                 <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {t('portalTopUpProvider')}
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2.5">
                   {TOPUP_PROVIDERS.map((provider) => {
+                    const ProviderLogo = provider.Logo;
                     const ProviderIcon = provider.Icon;
                     const active = topUpProvider === provider.id;
+                    const title = provider.label || t(provider.labelKey);
                     return (
                       <button
                         key={provider.id}
                         type="button"
                         onClick={() => setTopUpProvider(provider.id)}
-                        className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                        aria-pressed={active}
+                        className={`flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center transition-all duration-200 sm:min-h-[84px] ${
                           active
-                            ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 shadow-sm dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-200'
-                            : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
+                            ? 'scale-[1.01] border-sky-500 bg-sky-500/12 text-sky-800 shadow-md shadow-sky-500/15 dark:border-sky-400 dark:bg-sky-400/18 dark:text-white'
+                            : 'border-slate-200/80 bg-white/65 text-slate-700 hover:border-slate-300 hover:bg-white/90 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-white/10'
                         }`}
                       >
-                        <ProviderIcon className="h-[18px] w-[18px] shrink-0" />
-                        <span className="truncate">{provider.label || t(provider.labelKey)}</span>
+                        {ProviderLogo ? (
+                          <ProviderLogo className="h-6 w-auto max-w-full" />
+                        ) : (
+                          <span className="inline-flex h-8 w-12 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 ring-1 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25">
+                            <ProviderIcon className="h-5 w-5 shrink-0" />
+                          </span>
+                        )}
+                        <span className="max-w-full truncate text-xs font-semibold leading-tight">
+                          {title}
+                        </span>
                       </button>
                     );
                   })}
