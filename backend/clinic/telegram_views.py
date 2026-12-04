@@ -1,5 +1,7 @@
+from datetime import datetime
 import json
 import logging
+import re
 import secrets
 
 from django.conf import settings
@@ -28,9 +30,21 @@ from .telegram import (
 logger = logging.getLogger(__name__)
 
 ONBOARDING_RESTART_CALLBACK = "onboarding:restart"
+ONBOARDING_SKIP_BIRTHDATE_CALLBACK = "onboarding:skip_birth_date"
 LANGUAGE_PROMPT_CALLBACK = "onboarding:language"
 LANGUAGE_CALLBACK_PREFIX = "lang:"
 SUPPORTED_LANGUAGES = ("uz", "ru", "en")
+
+SKIP_BIRTHDATE_TEXTS = {
+    "o'tkazib yuborish",
+    "otkazib yuborish",
+    "o‘tkazib yuborish",
+    "keyinroq",
+    "skip",
+    "/skip",
+    "пропустить",
+    "-",
+}
 
 BOT_TEXTS = {
     "uz": {
@@ -52,21 +66,30 @@ BOT_TEXTS = {
             "Iltimos, +998 94 466 86 00 ko'rinishida kiriting yoki pastdagi tugma orqali yuboring:"
         ),
         "share_phone_btn": "📱 Telefon raqamni yuborish",
+        "ask_birth_date": (
+            "Rahmat! Endi tug'ilgan sanangizni kiriting "
+            "(DD.MM.YYYY formatida, masalan: 15.05.1995).\n\n"
+            "Agar xohlasangiz, pastdagi tugma orqali o'tkazib yuborishingiz mumkin:"
+        ),
+        "invalid_birth_date": (
+            "Tug'ilgan sana formati noto'g'ri. "
+            "Iltimos, DD.MM.YYYY ko'rinishida kiriting (masalan: 15.05.1995) yoki o'tkazib yuboring:"
+        ),
+        "skip_birth_date_btn": "⏭ O'tkazib yuborish",
+        "not_entered": "Kiritilmagan",
         "phone_conflict": (
             "Ushbu telefon raqami boshqa Telegram hisobiga bog'langan. "
             "Iltimos, boshqa raqam kiriting yoki klinika bilan bog'laning."
         ),
         "completed": (
             "✅ Ma'lumotlaringiz muvaffaqiyatli saqlandi!\n\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "Endi quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
         ),
         "ready": (
             "Dentistry ga xush kelibsiz, {name}! 👋\n\n"
             "Profilingiz tayyor:\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "Quyidagi tugma orqali Mijoz portalini ochishingiz mumkin:"
         ),
         "open_portal_btn": "🦷 Mijoz portalini ochish",
@@ -95,21 +118,30 @@ BOT_TEXTS = {
             "Пожалуйста, введите в формате +998 94 466 86 00 или отправьте через кнопку ниже:"
         ),
         "share_phone_btn": "📱 Отправить номер телефона",
+        "ask_birth_date": (
+            "Спасибо! Теперь введите вашу дату рождения "
+            "(в формате ДД.ММ.ГГГГ, например: 15.05.1995).\n\n"
+            "При желании вы можете пропустить этот шаг кнопкой ниже:"
+        ),
+        "invalid_birth_date": (
+            "Неверный формат даты рождения. "
+            "Пожалуйста, введите в формате ДД.ММ.ГГГГ (например: 15.05.1995) или нажмите пропустить:"
+        ),
+        "skip_birth_date_btn": "⏭ Пропустить",
+        "not_entered": "Не указана",
         "phone_conflict": (
             "Этот номер телефона уже привязан к другому аккаунту Telegram. "
             "Пожалуйста, введите другой номер или свяжитесь с клиникой."
         ),
         "completed": (
             "✅ Ваши данные успешно сохранены!\n\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "Теперь вы можете открыть клиентский портал по кнопке ниже:"
         ),
         "ready": (
             "Добро пожаловать в Dentistry, {name}! 👋\n\n"
             "Ваш профиль готов:\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "Вы можете открыть клиентский портал по кнопке ниже:"
         ),
         "open_portal_btn": "🦷 Открыть портал клиента",
@@ -138,21 +170,30 @@ BOT_TEXTS = {
             "Please enter it like +998 94 466 86 00 or share using the button below:"
         ),
         "share_phone_btn": "📱 Share phone number",
+        "ask_birth_date": (
+            "Thank you! Now please enter your date of birth "
+            "(in DD.MM.YYYY format, e.g., 15.05.1995).\n\n"
+            "If you prefer, you can skip this step using the button below:"
+        ),
+        "invalid_birth_date": (
+            "Invalid date of birth format. "
+            "Please enter it as DD.MM.YYYY (e.g., 15.05.1995) or tap skip:"
+        ),
+        "skip_birth_date_btn": "⏭ Skip",
+        "not_entered": "Not provided",
         "phone_conflict": (
             "This phone number is already linked to another Telegram account. "
             "Please enter another number or contact the clinic."
         ),
         "completed": (
             "✅ Your profile has been saved!\n\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "You can now open the Patient Portal using the button below:"
         ),
         "ready": (
             "Welcome to Dentistry, {name}! 👋\n\n"
             "Your profile is ready:\n"
-            "👤 {full_name}\n"
-            "📞 {phone}\n\n"
+            "{summary}\n\n"
             "You can open the Patient Portal using the button below:"
         ),
         "open_portal_btn": "🦷 Open Patient Portal",
@@ -244,6 +285,60 @@ def _phone_request_keyboard(lang_code="uz"):
     }
 
 
+def _birth_date_skip_keyboard(lang_code="uz"):
+    return {
+        "inline_keyboard": [
+            [
+                {
+                    "text": _msg(lang_code, "skip_birth_date_btn"),
+                    "callback_data": ONBOARDING_SKIP_BIRTHDATE_CALLBACK,
+                }
+            ]
+        ]
+    }
+
+
+def _parse_birth_date_text(raw_text):
+    cleaned = str(raw_text or "").strip()
+    if not cleaned:
+        return None
+
+    dmy_match = re.match(r"^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$", cleaned)
+    ymd_match = re.match(r"^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$", cleaned)
+    if dmy_match:
+        day, month, year = map(int, dmy_match.groups())
+    elif ymd_match:
+        year, month, day = map(int, ymd_match.groups())
+    else:
+        return None
+
+    today = timezone.localdate()
+    if year < 1900 or year > today.year:
+        return None
+
+    try:
+        parsed = datetime(year, month, day).date()
+    except ValueError:
+        return None
+
+    if parsed > today:
+        return None
+    return parsed
+
+
+def _format_profile_summary(lang_code, patient):
+    birth_display = (
+        patient.birth_date.strftime("%d.%m.%Y")
+        if patient.birth_date
+        else _msg(lang_code, "not_entered")
+    )
+    return (
+        f"👤 {patient.full_name}\n"
+        f"📞 {patient.phone or _msg(lang_code, 'not_entered')}\n"
+        f"🎂 {birth_display}"
+    )
+
+
 def _phone_lookup_variants(normalized_phone):
     """Return both +998901234567 and spaced +998 90 123 45 67 forms for matching legacy records."""
     variants = [normalized_phone]
@@ -270,7 +365,11 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
 
     update_fields = ["telegram_chat_id", "telegram_onboarding_step", "updated_at"]
     phone_owner.telegram_chat_id = chat_id
-    phone_owner.telegram_onboarding_step = Patient.OnboardingStep.NONE
+    phone_owner.telegram_onboarding_step = (
+        Patient.OnboardingStep.NONE
+        if phone_owner.birth_date is not None
+        else Patient.OnboardingStep.AWAITING_BIRTH_DATE
+    )
 
     if username and phone_owner.telegram_username != username:
         phone_owner.telegram_username = username
@@ -314,10 +413,30 @@ def _apply_language_choice(patient, chosen_lang):
                 lang,
                 "ready",
                 name=patient.first_name,
-                full_name=patient.full_name,
-                phone=patient.phone,
+                summary=_format_profile_summary(lang, patient),
             ),
             _mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+        )
+
+    has_name_and_phone = (
+        bool((patient.first_name or "").strip())
+        and bool((patient.last_name or "").strip())
+        and bool((patient.phone or "").strip())
+    )
+    if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_BIRTH_DATE or (
+        has_name_and_phone
+        and patient.birth_date is None
+        and patient.telegram_onboarding_step in (
+            Patient.OnboardingStep.NONE,
+            Patient.OnboardingStep.AWAITING_LANGUAGE,
+        )
+    ):
+        patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_BIRTH_DATE
+        update_fields.append("telegram_onboarding_step")
+        patient.save(update_fields=update_fields)
+        return (
+            _msg(lang, "ask_birth_date"),
+            _birth_date_skip_keyboard(lang),
         )
 
     if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_PHONE:
@@ -407,6 +526,29 @@ def _handle_callback_query(callback_query):
             logger.exception("Could not send Telegram onboarding restart prompt.")
             return JsonResponse({"ok": True, "warning": "reply_failed"})
         return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step})
+
+    if data == ONBOARDING_SKIP_BIRTHDATE_CALLBACK:
+        lang = _resolve_lang(patient.preferred_language)
+        patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
+        patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
+        reply = _msg(lang, "completed", summary=_format_profile_summary(lang, patient))
+        try:
+            send_telegram_message(
+                chat_id,
+                reply,
+                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+            )
+        except TelegramError:
+            logger.exception("Could not send Telegram onboarding completion after skip.")
+            return JsonResponse({"ok": True, "linked": True, "completed": True, "warning": "reply_failed"})
+        return JsonResponse({
+            "ok": True,
+            "linked": True,
+            "completed": True,
+            "patient_id": patient.id,
+            "language": lang,
+            "birth_date_skipped": True,
+        })
 
     return JsonResponse({"ok": True})
 
@@ -566,7 +708,11 @@ def telegram_webhook(request):
                             )
                     else:
                         locked.phone = normalized_phone
-                        locked.telegram_onboarding_step = Patient.OnboardingStep.NONE
+                        locked.telegram_onboarding_step = (
+                            Patient.OnboardingStep.NONE
+                            if locked.birth_date is not None
+                            else Patient.OnboardingStep.AWAITING_BIRTH_DATE
+                        )
                         update_fields = ["phone", "telegram_onboarding_step", "updated_at"]
                         if incoming_username and locked.telegram_username != incoming_username:
                             locked.telegram_username = incoming_username
@@ -588,7 +734,30 @@ def telegram_webhook(request):
                 return JsonResponse({"ok": True, "linked": False, "step": Patient.OnboardingStep.AWAITING_PHONE})
 
             lang = _resolve_lang(patient.preferred_language)
-            reply = _msg(lang, "completed", full_name=patient.full_name, phone=patient.phone)
+            if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_BIRTH_DATE:
+                try:
+                    send_telegram_message(
+                        chat_id,
+                        _msg(lang, "ask_birth_date"),
+                        reply_markup=_birth_date_skip_keyboard(lang),
+                    )
+                except TelegramError:
+                    logger.exception("Could not send Telegram birth_date prompt.")
+                    return JsonResponse({
+                        "ok": True,
+                        "linked": True,
+                        "step": patient.telegram_onboarding_step,
+                        "warning": "reply_failed",
+                    })
+                return JsonResponse({
+                    "ok": True,
+                    "linked": True,
+                    "step": patient.telegram_onboarding_step,
+                    "patient_id": patient.id,
+                    "language": lang,
+                })
+
+            reply = _msg(lang, "completed", summary=_format_profile_summary(lang, patient))
             try:
                 send_telegram_message(
                     chat_id,
@@ -604,6 +773,70 @@ def telegram_webhook(request):
                 "completed": True,
                 "patient_id": patient.id,
                 "language": lang,
+            })
+
+        if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_BIRTH_DATE:
+            cleaned_text = text.strip()
+            if cleaned_text.lower() in SKIP_BIRTHDATE_TEXTS:
+                patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
+                patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
+                reply = _msg(lang, "completed", summary=_format_profile_summary(lang, patient))
+                try:
+                    send_telegram_message(
+                        chat_id,
+                        reply,
+                        reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                    )
+                except TelegramError:
+                    logger.exception("Could not send Telegram onboarding completion message.")
+                    return JsonResponse({"ok": True, "linked": True, "completed": True, "warning": "reply_failed"})
+                return JsonResponse({
+                    "ok": True,
+                    "linked": True,
+                    "completed": True,
+                    "patient_id": patient.id,
+                    "language": lang,
+                    "birth_date_skipped": True,
+                })
+
+            parsed_birth_date = _parse_birth_date_text(cleaned_text)
+            if parsed_birth_date is None:
+                try:
+                    send_telegram_message(
+                        chat_id,
+                        _msg(lang, "invalid_birth_date"),
+                        reply_markup=_birth_date_skip_keyboard(lang),
+                    )
+                except TelegramError:
+                    logger.exception("Could not send Telegram invalid birth_date retry.")
+                    return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step, "warning": "reply_failed"})
+                return JsonResponse({"ok": True, "step": patient.telegram_onboarding_step})
+
+            update_fields = ["birth_date", "telegram_onboarding_step", "updated_at"]
+            patient.birth_date = parsed_birth_date
+            patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
+            if incoming_username and patient.telegram_username != incoming_username:
+                patient.telegram_username = incoming_username
+                update_fields.append("telegram_username")
+            patient.save(update_fields=update_fields)
+
+            reply = _msg(lang, "completed", summary=_format_profile_summary(lang, patient))
+            try:
+                send_telegram_message(
+                    chat_id,
+                    reply,
+                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                )
+            except TelegramError:
+                logger.exception("Could not send Telegram onboarding completion message.")
+                return JsonResponse({"ok": True, "linked": True, "completed": True, "warning": "reply_failed"})
+            return JsonResponse({
+                "ok": True,
+                "linked": True,
+                "completed": True,
+                "patient_id": patient.id,
+                "language": lang,
+                "birth_date": parsed_birth_date.isoformat(),
             })
 
         reply = _msg(lang, "default_hint")

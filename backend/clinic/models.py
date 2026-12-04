@@ -13,6 +13,7 @@ class Patient(models.Model):
         AWAITING_LANGUAGE = 'AWAITING_LANGUAGE', 'Til tanlash kutilmoqda'
         AWAITING_FULL_NAME = 'AWAITING_FULL_NAME', 'Ism-familiya kutilmoqda'
         AWAITING_PHONE = 'AWAITING_PHONE', 'Telefon kutilmoqda'
+        AWAITING_BIRTH_DATE = 'AWAITING_BIRTH_DATE', "Tug'ilgan sana kutilmoqda"
 
     class LanguageChoices(models.TextChoices):
         UZ = 'uz', "O'zbekcha"

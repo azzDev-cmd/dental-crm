@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
-import { UzbekPhoneInput } from './SmartInputs';
+import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
   isoToDisplayDate,
@@ -85,6 +85,8 @@ export default function PatientPortal({
   const [profileFirstName, setProfileFirstName] = useState('');
   const [profileLastName, setProfileLastName] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
+  const [profileBirthDate, setProfileBirthDate] = useState('');
+  const [isProfileBirthDateValid, setIsProfileBirthDateValid] = useState(true);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
@@ -101,6 +103,8 @@ export default function PatientPortal({
     setProfileFirstName(patient.first_name || '');
     setProfileLastName(patient.last_name || '');
     setProfilePhone(patient.phone || '');
+    setProfileBirthDate(patient.birth_date || '');
+    setIsProfileBirthDateValid(true);
     setBookingFirstName((current) => current || patient.first_name || '');
     setBookingPhone((current) => current || patient.phone || '');
   }, []);
@@ -256,6 +260,10 @@ export default function PatientPortal({
       setProfileError(t('invalidPhone'));
       return;
     }
+    if (!isProfileBirthDateValid) {
+      setProfileError(t('invalidBirthDate'));
+      return;
+    }
 
     setIsSavingProfile(true);
     try {
@@ -264,6 +272,7 @@ export default function PatientPortal({
           first_name: profileFirstName.trim(),
           last_name: profileLastName.trim(),
           phone: profilePhone.trim(),
+          birth_date: profileBirthDate || null,
         },
         initData
       );
@@ -727,6 +736,13 @@ export default function PatientPortal({
                   onChange={setProfilePhone}
                   placeholder={t('phoneExample')}
                   invalidMessage={t('invalidPhone')}
+                />
+                <DateInput
+                  value={profileBirthDate}
+                  onChange={setProfileBirthDate}
+                  onValidityChange={setIsProfileBirthDateValid}
+                  placeholder={t('birthDatePlaceholder')}
+                  invalidMessage={t('invalidBirthDate')}
                 />
                 {profileError && (
                   <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>

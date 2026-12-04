@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -1243,7 +1243,7 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(bad_phone_res.status_code, status.HTTP_200_OK)
         self.assertEqual(bad_phone_res.json()['step'], Patient.OnboardingStep.AWAITING_PHONE)
 
-        # Step 3: Patient sends phone text
+        # Step 3: Patient sends phone text -> advances to AWAITING_BIRTH_DATE
         phone_res = self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1257,14 +1257,55 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
         )
         self.assertEqual(phone_res.status_code, status.HTTP_200_OK)
-        self.assertTrue(phone_res.json()['completed'])
+        self.assertEqual(phone_res.json()['step'], Patient.OnboardingStep.AWAITING_BIRTH_DATE)
         self.assertEqual(phone_res.json()['language'], 'ru')
+        self.assertIn('дату рождения', send_message.call_args[0][1])
+        self.assertEqual(
+            send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]['callback_data'],
+            'onboarding:skip_birth_date',
+        )
+
+        # Invalid birth date keeps onboarding on AWAITING_BIRTH_DATE
+        bad_birth_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '31.02.1995',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(bad_birth_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(bad_birth_res.json()['step'], Patient.OnboardingStep.AWAITING_BIRTH_DATE)
+
+        # Step 4: Patient sends valid DD.MM.YYYY birth_date
+        birth_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'text': '15.05.1995',
+                    'chat': {'id': chat_id, 'type': 'private'},
+                    'from': {'id': chat_id, 'username': 'aziz_tg'},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(birth_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(birth_res.json()['completed'])
+        self.assertEqual(birth_res.json()['language'], 'ru')
+        self.assertEqual(birth_res.json()['birth_date'], '1995-05-15')
         patient.refresh_from_db()
         self.assertEqual(patient.phone, '+998944668600')
+        self.assertEqual(patient.birth_date, date(1995, 5, 15))
         self.assertEqual(patient.telegram_onboarding_step, Patient.OnboardingStep.NONE)
+        self.assertIn('15.05.1995', send_message.call_args[0][1])
         self.assertIn('web_app', send_message.call_args.kwargs['reply_markup']['inline_keyboard'][0][0])
 
-        # Mini App /api/portal/role/ & /api/portal/me/ return preferred_language='ru' and complete profile
+        # Mini App /api/portal/role/ & /api/portal/me/ return preferred_language='ru', birth_date, and complete profile
         init_data = self.make_init_data(user_id=chat_id, first_name='TgUser', username='aziz_tg')
         role_res = self.client.get(reverse('portal-role'), HTTP_X_TELEGRAM_INIT_DATA=init_data)
         self.assertEqual(role_res.status_code, status.HTTP_200_OK)
@@ -1277,6 +1318,7 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(me_res.data['patient']['first_name'], 'Azizbek')
         self.assertEqual(me_res.data['patient']['last_name'], 'Rustamov')
         self.assertEqual(me_res.data['patient']['phone'], '+998944668600')
+        self.assertEqual(me_res.data['patient']['birth_date'], '1995-05-15')
 
         # Updating language inside Mini App persists back to Patient.preferred_language
         lang_patch = self.client.patch(
@@ -1345,7 +1387,7 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(stub.last_name, '')
         self.assertEqual(stub.preferred_language, 'en')
 
-        # Sharing Telegram contact with matching existing clinic phone merges cleanly without IntegrityError
+        # Sharing Telegram contact with matching existing clinic phone merges cleanly and prompts birth_date if missing
         contact_res = self.client.post(
             reverse('telegram-webhook'),
             data=json.dumps({
@@ -1359,15 +1401,36 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
         )
         self.assertEqual(contact_res.status_code, status.HTTP_200_OK)
-        self.assertTrue(contact_res.json()['completed'])
+        self.assertEqual(contact_res.json()['step'], Patient.OnboardingStep.AWAITING_BIRTH_DATE)
         self.assertFalse(Patient.objects.filter(pk=stub.pk).exists())
         existing.refresh_from_db()
         self.assertEqual(existing.telegram_chat_id, chat_id)
         self.assertEqual(existing.telegram_username, 'single_name_user')
         self.assertEqual(existing.preferred_language, 'en')
-        self.assertEqual(existing.telegram_onboarding_step, Patient.OnboardingStep.NONE)
+        self.assertEqual(existing.telegram_onboarding_step, Patient.OnboardingStep.AWAITING_BIRTH_DATE)
         appt.refresh_from_db()
         self.assertEqual(appt.patient_id, existing.id)
+
+        # Patient skips optional birth_date via inline button
+        skip_res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'callback_query': {
+                    'id': 'cb-skip-bd',
+                    'data': 'onboarding:skip_birth_date',
+                    'from': {'id': chat_id, 'username': 'single_name_user'},
+                    'message': {'chat': {'id': chat_id, 'type': 'private'}},
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-webhook-secret',
+        )
+        self.assertEqual(skip_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(skip_res.json()['completed'])
+        self.assertTrue(skip_res.json()['birth_date_skipped'])
+        existing.refresh_from_db()
+        self.assertIsNone(existing.birth_date)
+        self.assertEqual(existing.telegram_onboarding_step, Patient.OnboardingStep.NONE)
 
     @patch('clinic.telegram_views.send_telegram_message')
     def test_telegram_start_for_complete_patient_asks_language_then_skips_prompts(self, send_message):
@@ -1375,6 +1438,7 @@ class PatientPortalDualModeTests(APITestCase):
             first_name='Kamol',
             last_name='Toshmatov',
             phone='+998911112233',
+            birth_date=date(1992, 4, 20),
             telegram_chat_id=777700,
             telegram_username='kamol_t',
         )
@@ -1417,6 +1481,7 @@ class PatientPortalDualModeTests(APITestCase):
             first_name='Dilshod',
             last_name='Karimov',
             phone='+998 94 777 88 99',
+            birth_date=date(1990, 1, 15),
             telegram_chat_id=None,
         )
         chat_id = 777800

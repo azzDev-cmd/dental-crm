@@ -83,13 +83,14 @@ def normalize_uz_phone(raw_phone):
 
 
 def is_patient_profile_complete(patient_obj):
-    """Return True when patient has first_name, last_name, and phone filled."""
+    """Return True when patient has first_name, last_name, phone, and birth_date filled."""
     if patient_obj is None:
         return False
     return (
         bool((patient_obj.first_name or '').strip())
         and bool((patient_obj.last_name or '').strip())
         and bool((patient_obj.phone or '').strip())
+        and patient_obj.birth_date is not None
     )
 
 
