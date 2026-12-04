@@ -12,13 +12,13 @@ import {
   Phone,
   RefreshCw,
   Send,
-  Smartphone,
   Sparkles,
   UserCircle,
   Wallet,
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
+import { ClickBrandIcon, PaymeBrandIcon } from './PaymentBrandIcons';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -38,8 +38,8 @@ const SERVICE_LABEL_KEYS = {
 const TOPUP_PRESETS = [100000, 250000, 500000, 1000000];
 
 const TOPUP_PROVIDERS = [
-  { id: 'click', label: 'Click', method: 'ONLINE', Icon: Smartphone },
-  { id: 'payme', label: 'Payme', method: 'ONLINE', Icon: Smartphone },
+  { id: 'click', label: 'Click', method: 'ONLINE', Icon: ClickBrandIcon },
+  { id: 'payme', label: 'Payme', method: 'ONLINE', Icon: PaymeBrandIcon },
   { id: 'card', labelKey: 'paymentCard', method: 'CARD', Icon: CreditCard },
 ];
 
@@ -991,13 +991,13 @@ export default function PatientPortal({
                         key={provider.id}
                         type="button"
                         onClick={() => setTopUpProvider(provider.id)}
-                        className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                        className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                           active
-                            ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
-                            : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300'
+                            ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 shadow-sm dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-200'
+                            : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
                         }`}
                       >
-                        <ProviderIcon className="h-3.5 w-3.5 shrink-0" />
+                        <ProviderIcon className="h-[18px] w-[18px] shrink-0" />
                         <span className="truncate">{provider.label || t(provider.labelKey)}</span>
                       </button>
                     );
