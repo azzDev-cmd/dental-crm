@@ -3358,7 +3358,7 @@ export default function App() {
               <button 
                 type="submit"
                 disabled={isCreatingAppointment}
-                className="box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-[0.99] dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                className="box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
               >
                 {isCreatingAppointment
                   ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
@@ -3673,10 +3673,10 @@ export default function App() {
                             : '';
                           openPaymentModal({ type: 'deposit' }, debtAmount);
                         }}
-                        className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-sm transition sm:w-auto ${
+                        className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-600 ${
                           Number(patientDetails.balance_due || 0) < 0
-                            ? 'bg-emerald-600 shadow-emerald-600/25 ring-2 ring-emerald-400/40 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400'
-                            : 'bg-emerald-600/95 hover:bg-emerald-600 dark:bg-emerald-500/90 dark:hover:bg-emerald-500'
+                            ? 'ring-2 ring-sky-400/45'
+                            : ''
                         }`}
                       >
                         <PlusCircle className="h-4 w-4" />
@@ -3848,7 +3848,7 @@ export default function App() {
                                   openPaymentModal({ type: 'treatment', treatment });
                                 }}
                                 disabled={isSavingPayment || serviceActionId !== null}
-                                className="flex items-center justify-center gap-1 rounded-xl bg-sky-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-60"
+                                className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                               >
                                 <Wallet className="h-3.5 w-3.5" />
                                 {t('pay')}
@@ -4211,7 +4211,7 @@ export default function App() {
                               setPaymentMethod('CASH');
                               setPaymentTarget({ type: 'treatment', treatment });
                             }}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-600/95 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
                           >
                             <Wallet className="h-3.5 w-3.5" />
                             {t('pay')}
@@ -4358,7 +4358,7 @@ export default function App() {
                       isSavingPayment ||
                       (paymentTarget.type === 'deposit' && Number(paymentAmount) <= 0)
                     }
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                   >
                     {isSavingPayment && <RefreshCw className="h-4 w-4 animate-spin" />}
                     {isSavingPayment

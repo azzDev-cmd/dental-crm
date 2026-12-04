@@ -662,7 +662,7 @@ export default function PatientPortal({
                 <button
                   type="submit"
                   disabled={isBooking || !selectedSlotTime}
-                  className="box-border flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                  className="box-border flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                 >
                   {isBooking
                     ? <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1030,7 +1030,7 @@ export default function PatientPortal({
               <button
                 type="submit"
                 disabled={isToppingUp}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-600 active:scale-[0.99] disabled:opacity-60 dark:bg-emerald-500/90 dark:hover:bg-emerald-500"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
               >
                 {isToppingUp
                   ? <RefreshCw className="h-4 w-4 animate-spin" />
