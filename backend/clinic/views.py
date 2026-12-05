@@ -16,6 +16,12 @@ from django.urls import reverse
 from django.utils.timezone import localtime
 
 from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth
+from .payment_gateways import (
+    build_gateway_checkout_info,
+    generate_payment_order_id,
+    handle_click_webhook_request,
+    handle_payme_webhook_request,
+)
 from .serializers import (
     PatientListSerializer,
     PatientDetailSerializer,
@@ -83,6 +89,7 @@ class PatientViewSet(viewsets.ModelViewSet):
                         'patient_id',
                         'treatment_id',
                         'amount_paid',
+                        'status',
                         'treatment__status',
                         'treatment__appointment__status',
                     ),
@@ -577,11 +584,14 @@ class TreatmentViewSet(viewsets.ModelViewSet):
 def _payment_response_data(payment):
     patient = payment.patient
     payment_totals = patient.payments.aggregate(
-        total_paid=Sum('amount_paid', filter=Q(treatment__isnull=True)),
+        total_paid=Sum(
+            'amount_paid',
+            filter=Q(treatment__isnull=True, status=Payment.Status.PAID),
+        ),
         service_charges=Sum(
             'amount_paid',
             filter=(
-                Q(treatment__isnull=False)
+                Q(treatment__isnull=False, status=Payment.Status.PAID)
                 & ~Q(treatment__status=Treatment.Status.CANCELLED)
                 & ~Q(treatment__appointment__status=Appointment.Status.CANCELLED)
             ),
@@ -627,11 +637,39 @@ class PaymentViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        payment = serializer.save()
+        patient = serializer.validated_data['patient']
+        amount = serializer.validated_data['amount_paid']
+        payment_method = serializer.validated_data.get('payment_method') or Payment.PaymentMethod.CASH
+        order_id = serializer.validated_data.get('order_id') or generate_payment_order_id(patient.id)
+
+        if payment_method in (Payment.PaymentMethod.PAYME, Payment.PaymentMethod.CLICK):
+            gateway_info = build_gateway_checkout_info(payment_method, order_id, amount)
+            payment_status = Payment.Status.PENDING if gateway_info['configured'] else Payment.Status.PAID
+        elif payment_method in (Payment.PaymentMethod.ONLINE, Payment.PaymentMethod.TRANSFER):
+            gateway_info = {'mode': 'demo', 'configured': False, 'payment_url': None}
+            payment_status = Payment.Status.PAID
+        else:
+            gateway_info = {'mode': 'manual', 'configured': True, 'payment_url': None}
+            payment_status = Payment.Status.PAID
+
+        payment = serializer.save(order_id=order_id, status=payment_status)
+        response_data = _payment_response_data(payment)
+        response_data.update({
+            'order_id': payment.order_id,
+            'status': payment.status,
+            'mode': gateway_info['mode'],
+            'configured': gateway_info['configured'],
+            'payment_url': gateway_info['payment_url'],
+        })
         return Response(
-            _payment_response_data(payment),
+            response_data,
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=False, methods=['post'], url_path='topup')
+    @transaction.atomic
+    def topup(self, request):
+        return self.create(request)
 
     @action(detail=False, methods=['post'], url_path='pay-treatment')
     @transaction.atomic
@@ -682,7 +720,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
 def _active_revenue_payments():
     """Kassaga kirgan faol to'lovlar (bekor qilingan qabul va balansdan yechishlarsiz)."""
     return Payment.objects.filter(
-        treatment__isnull=True
+        treatment__isnull=True,
+        status=Payment.Status.PAID,
     ).exclude(
         appointment__status=Appointment.Status.CANCELLED
     )
@@ -890,3 +929,21 @@ def clinic_profile_view(request):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def payme_webhook_view(request):
+    """Payme Merchant JSON-RPC webhook endpoint."""
+    payload = handle_payme_webhook_request(request)
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def click_webhook_view(request):
+    """Click SHOP-API Prepare / Complete webhook endpoint."""
+    payload = handle_click_webhook_request(request)
+    return Response(payload, status=status.HTTP_200_OK)

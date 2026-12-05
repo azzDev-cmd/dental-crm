@@ -75,6 +75,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     """To‘lov serializeri"""
     patient = serializers.PrimaryKeyRelatedField(queryset=Patient.objects.only('id'))
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
     provider = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
@@ -87,20 +88,27 @@ class PaymentSerializer(serializers.ModelSerializer):
             'amount_paid',
             'payment_method',
             'payment_method_display',
+            'status',
+            'status_display',
+            'order_id',
+            'external_id',
+            'transaction_id',
             'provider',
             'payment_date',
             'note',
         ]
-        read_only_fields = ['treatment']
+        read_only_fields = ['treatment', 'status', 'external_id', 'transaction_id']
 
     def get_provider(self, obj):
+        if obj.payment_method in (Payment.PaymentMethod.PAYME, Payment.PaymentMethod.CLICK):
+            return obj.payment_method
         note_lower = (obj.note or '').lower()
         has_payme = 'payme' in note_lower
         has_click = 'click' in note_lower
         if has_payme and not has_click:
-            return 'PAYME'
+            return Payment.PaymentMethod.PAYME
         if has_click and not has_payme:
-            return 'CLICK'
+            return Payment.PaymentMethod.CLICK
         return obj.payment_method or Payment.PaymentMethod.CASH
 
     def to_internal_value(self, data):
@@ -113,12 +121,12 @@ class PaymentSerializer(serializers.ModelSerializer):
             if 'payment_method' not in normalized and 'method' in normalized:
                 normalized['payment_method'] = normalized.get('method')
             raw_method = str(normalized.get('payment_method') or '').strip().upper()
-            if raw_method in ('PAYME', 'CLICK'):
-                normalized['payment_method'] = Payment.PaymentMethod.ONLINE
+            if raw_method in (Payment.PaymentMethod.PAYME, Payment.PaymentMethod.CLICK):
+                normalized['payment_method'] = raw_method
                 if not str(normalized.get('note') or '').strip():
                     normalized['note'] = (
                         "Payme orqali balans to'ldirish"
-                        if raw_method == 'PAYME'
+                        if raw_method == Payment.PaymentMethod.PAYME
                         else "Click orqali balans to'ldirish"
                     )
             elif normalized.get('payment_method') in (None, ''):
@@ -185,6 +193,8 @@ class _PatientFinancialsMixin(serializers.ModelSerializer):
         paid_deposits = Decimal('0.00')
         service_charges = Decimal('0.00')
         for payment in patient.payments.all():
+            if getattr(payment, 'status', Payment.Status.PAID) != Payment.Status.PAID:
+                continue
             amount = payment.amount_paid or Decimal('0.00')
             if payment.treatment_id is None:
                 paid_deposits += amount

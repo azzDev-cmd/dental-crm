@@ -5,7 +5,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink
 } from 'lucide-react';
 import {
   dentalApi,
@@ -42,6 +42,7 @@ import {
 import {
   getDepositHistoryTitle,
   getPaymentHistoryItemContent,
+  openExternalPaymentUrl,
 } from './utils/paymentFormatters';
 
 const APP_VERSION = '1.0.0';
@@ -49,7 +50,8 @@ const clinicServices = ['Tish tozalash', 'Plomba', 'Implant', 'Tish olish', 'Koâ
 const PAYMENT_METHOD_OPTIONS = [
   { value: 'CASH', labelKey: 'paymentCash', Icon: Banknote },
   { value: 'CARD', labelKey: 'paymentCard', Icon: CreditCard },
-  { value: 'ONLINE', labelKey: 'paymentOnline', Icon: Smartphone },
+  { value: 'CLICK', labelKey: 'paymentClick', Icon: Smartphone },
+  { value: 'PAYME', labelKey: 'paymentPayme', Icon: Smartphone },
 ];
 const formatPaymentErrorMessage = (err, fallbackMessage) => {
   const status = err?.response?.status;
@@ -635,6 +637,7 @@ export default function App() {
   const [paymentError, setPaymentError] = useState('');
   const [paymentStatusNotice, setPaymentStatusNotice] = useState('');
   const [paymentSuccessNotice, setPaymentSuccessNotice] = useState('');
+  const [paymentCheckout, setPaymentCheckout] = useState(null);
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
@@ -2166,6 +2169,7 @@ export default function App() {
 
     setPaymentError('');
     setPaymentStatusNotice('');
+    setPaymentCheckout(null);
 
     await runMutation({
       setSubmitting: setIsSavingPayment,
@@ -2299,9 +2303,20 @@ export default function App() {
 
         setPaymentStatusNotice('');
         setPaymentError('');
+        const checkoutUrl = paymentRes?.data?.payment_url;
+        if (targetType === 'deposit' && checkoutUrl) {
+          setPaymentCheckout({
+            paymentUrl: checkoutUrl,
+            orderId: paymentRes?.data?.order_id || paymentRes?.data?.payment?.order_id || '',
+            method: paymentRes?.data?.payment_method || paymentMethod,
+          });
+          openExternalPaymentUrl(checkoutUrl);
+          return;
+        }
         startModalClosing('payment');
         setPaymentAmount('');
         setPaymentMethod('CASH');
+        setPaymentCheckout(null);
         if (targetType === 'deposit') {
           showBalanceTopUpSuccess();
         }
@@ -2326,6 +2341,7 @@ export default function App() {
     setPaymentMethod('CASH');
     setPaymentError('');
     setPaymentStatusNotice('');
+    setPaymentCheckout(null);
     setPaymentTarget(target);
   };
 
@@ -2355,6 +2371,7 @@ export default function App() {
     setPaymentSuccessNotice('');
     setServiceError('');
     setPaymentError('');
+    setPaymentCheckout(null);
     setPaymentAmount('');
     setPaymentMethod('CASH');
     if (unpaidTreatments.length === 1) {
@@ -2385,6 +2402,7 @@ export default function App() {
     setPaymentMethod('CASH');
     setPaymentStatusNotice('');
     setPaymentError('');
+    setPaymentCheckout(null);
     clearModalClosing('payment');
   };
 
@@ -2538,7 +2556,7 @@ export default function App() {
       <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
         {t('paymentMethod')}
       </p>
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82 sm:grid-cols-4">
         {PAYMENT_METHOD_OPTIONS.map((option) => {
           const MethodIcon = option.Icon;
           const isSelected = paymentMethod === option.value;
@@ -3924,6 +3942,17 @@ export default function App() {
                                       <span className="rounded-md border border-slate-200/80 bg-slate-100/90 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
                                         {item.methodLabel}
                                       </span>
+                                      {item.statusLabel && (
+                                        <span
+                                          className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
+                                            item.status === 'PENDING'
+                                              ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                                              : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
+                                          }`}
+                                        >
+                                          {item.statusLabel}
+                                        </span>
+                                      )}
                                       {item.customNote && (
                                         <>
                                           <span aria-hidden="true">â€¢</span>
@@ -3934,9 +3963,13 @@ export default function App() {
                                   </div>
                                   <span
                                     className={`shrink-0 whitespace-nowrap text-sm font-bold ${
-                                      item.isDeposit
-                                        ? 'text-sky-600 dark:text-sky-400'
-                                        : 'text-slate-700 dark:text-slate-200'
+                                      item.status === 'PENDING'
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : item.status === 'FAILED' || item.status === 'CANCELLED'
+                                          ? 'text-rose-600 line-through dark:text-rose-400'
+                                          : item.isDeposit
+                                            ? 'text-sky-600 dark:text-sky-400'
+                                            : 'text-slate-700 dark:text-slate-200'
                                     }`}
                                   >
                                     {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
@@ -4352,6 +4385,31 @@ export default function App() {
                 </p>
               )}
 
+              {paymentCheckout?.paymentUrl && (
+                <div className="space-y-2 rounded-2xl border border-sky-300/70 bg-sky-500/10 p-3 text-xs text-slate-700 dark:border-sky-400/25 dark:bg-sky-400/12 dark:text-slate-200">
+                  <p className="font-medium text-sky-800 dark:text-sky-200">
+                    {t('paymentPendingNotice')}
+                  </p>
+                  {paymentCheckout.orderId && (
+                    <p className="text-slate-600 dark:text-slate-300">
+                      {t('paymentOrderCode', { orderId: paymentCheckout.orderId })}
+                    </p>
+                  )}
+                  <a
+                    href={paymentCheckout.paymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600"
+                  >
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                    <span>{t('openPaymentLink')}</span>
+                  </a>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {t('paymentRefreshAfterLink')}
+                  </p>
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -4361,7 +4419,7 @@ export default function App() {
                 >
                   {t('cancel')}
                 </button>
-                {paymentTarget.type !== 'appointment' && (
+                {paymentTarget.type !== 'appointment' && !paymentCheckout?.paymentUrl && (
                   <button
                     type="submit"
                     disabled={

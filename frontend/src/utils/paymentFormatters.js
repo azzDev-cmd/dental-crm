@@ -71,14 +71,41 @@ export const getDepositHistoryTitle = (payment, t) => {
   return isGeneric ? t('balanceTopUpLabel') : rawNote;
 };
 
+const PAYMENT_STATUS_LABEL_KEYS = {
+  PENDING: 'paymentStatusPending',
+  FAILED: 'paymentStatusFailed',
+  CANCELLED: 'paymentStatusCancelled',
+};
+
 /**
- * Normalizes display metadata (title, optional custom note, and method badge) for a payment row.
+ * Opens an external gateway checkout URL safely in Telegram Mini App or browser.
+ */
+export const openExternalPaymentUrl = (url) => {
+  const cleaned = String(url || '').trim();
+  if (!cleaned || typeof window === 'undefined') return;
+  try {
+    if (window.Telegram?.WebApp?.openLink) {
+      window.Telegram.WebApp.openLink(cleaned);
+      return;
+    }
+  } catch (err) {
+    console.warn('Telegram.WebApp.openLink failed, falling back to window.open:', err);
+  }
+  window.open(cleaned, '_blank', 'noopener,noreferrer');
+};
+
+/**
+ * Normalizes display metadata (title, optional custom note, status, and method badge) for a payment row.
  */
 export const getPaymentHistoryItemContent = (payment, t) => {
   const isDeposit = !payment?.treatment;
+  const status = String(payment?.status || 'PAID').trim().toUpperCase();
+  const statusLabelKey = PAYMENT_STATUS_LABEL_KEYS[status] || '';
   if (!isDeposit) {
     return {
       isDeposit: false,
+      status,
+      statusLabel: statusLabelKey ? t(statusLabelKey) : '',
       title: String(payment?.note || '').trim() || t('serviceChargeLabel'),
       customNote: '',
       methodLabel: t('balanceDeductionLabel'),
@@ -90,6 +117,8 @@ export const getPaymentHistoryItemContent = (payment, t) => {
   const isGeneric = !rawNote || GENERIC_DEPOSIT_NOTE_PATTERNS.some((pattern) => pattern.test(rawNote));
   return {
     isDeposit: true,
+    status,
+    statusLabel: statusLabelKey ? t(statusLabelKey) : '',
     title,
     customNote: isGeneric || rawNote === title ? '' : rawNote,
     methodLabel: getPaymentMethodLabel(payment, t),

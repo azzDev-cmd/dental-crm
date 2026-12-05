@@ -221,6 +221,20 @@ PORTAL_BREAK_START_HOUR = 13
 PORTAL_BREAK_END_HOUR = 14
 PORTAL_DEFAULT_SLOT_MINUTES = 30
 
+# Payment gateways (Payme Merchant & Click Merchant / SHOP API). Keep secrets in backend/.env.
+PAYME_MERCHANT_ID = os.getenv('PAYME_MERCHANT_ID', '').strip()
+PAYME_SECRET_KEY = os.getenv('PAYME_SECRET_KEY', '').strip()
+PAYME_TEST_KEY = os.getenv('PAYME_TEST_KEY', '').strip()
+PAYME_CHECKOUT_URL = os.getenv('PAYME_CHECKOUT_URL', 'https://checkout.paycom.uz').strip().rstrip('/')
+PAYME_RETURN_URL = os.getenv('PAYME_RETURN_URL', TELEGRAM_WEBAPP_URL).strip()
+
+CLICK_SERVICE_ID = os.getenv('CLICK_SERVICE_ID', '').strip()
+CLICK_MERCHANT_ID = os.getenv('CLICK_MERCHANT_ID', '').strip()
+CLICK_MERCHANT_USER_ID = os.getenv('CLICK_MERCHANT_USER_ID', '').strip()
+CLICK_SECRET_KEY = os.getenv('CLICK_SECRET_KEY', '').strip()
+CLICK_CHECKOUT_URL = os.getenv('CLICK_CHECKOUT_URL', 'https://my.click.uz/services/pay').strip()
+CLICK_RETURN_URL = os.getenv('CLICK_RETURN_URL', TELEGRAM_WEBAPP_URL).strip()
+
 # CORS settings for Frontend & Telegram Mini App (TMA)
 CORS_ALLOWED_ORIGINS = [
     origin.strip().rstrip('/')

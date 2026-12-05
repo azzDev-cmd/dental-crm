@@ -6,7 +6,9 @@ from .views import (
     TreatmentViewSet,
     PaymentViewSet,
     clinic_profile_view,
+    click_webhook_view,
     health_check,
+    payme_webhook_view,
     revenue_stats_view,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
@@ -36,5 +38,7 @@ urlpatterns = [
     path('portal/available-slots/', portal_available_slots_view, name='portal-available-slots'),
     path('portal/book/', portal_book_view, name='portal-book'),
     path('portal/topup/', portal_topup_view, name='portal-topup'),
+    path('payments/payme/webhook/', payme_webhook_view, name='payme-webhook'),
+    path('payments/click/webhook/', click_webhook_view, name='click-webhook'),
     path('', include(router.urls)),
 ]

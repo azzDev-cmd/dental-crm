@@ -53,7 +53,7 @@ class PaymentInline(TabularInline):
     """Bemor yoki Qabul ichida amalga oshirilgan to‘lovlar"""
     model = Payment
     extra = 0
-    fields = ('amount_paid', 'payment_method', 'payment_date', 'note')
+    fields = ('amount_paid', 'payment_method', 'status', 'order_id', 'payment_date', 'note')
     ordering = ('-payment_date',)
 
 
@@ -254,9 +254,9 @@ class TreatmentAdmin(ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(ModelAdmin):
-    list_display = ('patient', 'amount_paid_formatted', 'payment_method_badge', 'payment_date_formatted', 'appointment')
-    list_filter = ('payment_method', 'payment_date')
-    search_fields = ('patient__first_name', 'patient__last_name', 'patient__phone', 'note')
+    list_display = ('patient', 'amount_paid_formatted', 'payment_method_badge', 'status', 'order_id', 'payment_date_formatted', 'appointment')
+    list_filter = ('payment_method', 'status', 'payment_date')
+    search_fields = ('patient__first_name', 'patient__last_name', 'patient__phone', 'order_id', 'external_id', 'transaction_id', 'note')
     autocomplete_fields = ('patient', 'appointment')
 
     def amount_paid_formatted(self, obj):
@@ -267,6 +267,8 @@ class PaymentAdmin(ModelAdmin):
         colors = {
             Payment.PaymentMethod.CASH: ("#065f46", "#d1fae5"),
             Payment.PaymentMethod.CARD: ("#1e40af", "#dbeafe"),
+            Payment.PaymentMethod.CLICK: ("#0369a1", "#e0f2fe"),
+            Payment.PaymentMethod.PAYME: ("#0f766e", "#ccfbf1"),
             Payment.PaymentMethod.TRANSFER: ("#6b21a8", "#f3e8ff"),
         }
         text_color, bg_color = colors.get(obj.payment_method, ("#374151", "#f3f4f6"))

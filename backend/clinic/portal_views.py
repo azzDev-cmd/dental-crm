@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import Appointment, ClinicProfile, Patient, Payment, Treatment
+from .payment_gateways import build_gateway_checkout_info, generate_payment_order_id
 from .serializers import (
     AppointmentDetailSerializer,
     ClinicProfileSerializer,
@@ -198,6 +199,8 @@ def _build_portal_payload(patient):
     paid_deposits = Decimal('0.00')
     service_charges = Decimal('0.00')
     for payment in payments:
+        if payment.status != Payment.Status.PAID:
+            continue
         amount = payment.amount_paid or Decimal('0.00')
         if payment.treatment_id is None:
             paid_deposits += amount
@@ -740,34 +743,29 @@ def portal_topup_view(request):
     raw_provider = str(data.get('provider') or '').strip()[:32]
     provider_upper = raw_provider.upper()
 
-    if raw_method == 'PAYME' or provider_upper == 'PAYME':
-        payment_method = Payment.PaymentMethod.ONLINE
-        resolved_provider = 'PAYME'
-    elif raw_method == 'CLICK' or provider_upper == 'CLICK':
-        payment_method = Payment.PaymentMethod.ONLINE
-        resolved_provider = 'CLICK'
+    if raw_method == Payment.PaymentMethod.PAYME or provider_upper == 'PAYME':
+        payment_method = Payment.PaymentMethod.PAYME
+    elif raw_method == Payment.PaymentMethod.CLICK or provider_upper == 'CLICK':
+        payment_method = Payment.PaymentMethod.CLICK
     elif raw_method == Payment.PaymentMethod.CARD or provider_upper in ('CARD', 'KARTA', 'КАРТА'):
         payment_method = Payment.PaymentMethod.CARD
-        resolved_provider = 'CARD'
     elif raw_method == Payment.PaymentMethod.CASH or provider_upper in ('CASH', 'NAQD', 'НАЛИЧНЫЕ'):
         payment_method = Payment.PaymentMethod.CASH
-        resolved_provider = 'CASH'
     elif raw_method in (Payment.PaymentMethod.ONLINE, Payment.PaymentMethod.TRANSFER):
         payment_method = raw_method
-        resolved_provider = 'ONLINE'
     else:
         payment_method = Payment.PaymentMethod.ONLINE
-        resolved_provider = 'ONLINE'
 
     custom_note = str(data.get('note') or '').strip()[:200]
     default_notes = {
-        'PAYME': "Payme orqali balans to'ldirish",
-        'CLICK': "Click orqali balans to'ldirish",
-        'CARD': "Karta orqali balans to'ldirish",
-        'CASH': "Naqd orqali balans to'ldirish",
-        'ONLINE': "Click / Payme orqali balans to'ldirish",
+        Payment.PaymentMethod.PAYME: "Payme orqali balans to'ldirish",
+        Payment.PaymentMethod.CLICK: "Click orqali balans to'ldirish",
+        Payment.PaymentMethod.CARD: "Karta orqali balans to'ldirish",
+        Payment.PaymentMethod.CASH: "Naqd orqali balans to'ldirish",
+        Payment.PaymentMethod.ONLINE: "Click / Payme orqali balans to'ldirish",
+        Payment.PaymentMethod.TRANSFER: "Click / Payme orqali balans to'ldirish",
     }
-    note = custom_note or default_notes[resolved_provider]
+    note = custom_note or default_notes.get(payment_method, "Balansni to'ldirish")
 
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(
@@ -785,6 +783,10 @@ def portal_topup_view(request):
     if conflict_msg:
         return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
 
+    order_id = generate_payment_order_id(patient.id)
+    gateway_info = build_gateway_checkout_info(payment_method, order_id, amount)
+    payment_status = Payment.Status.PENDING if gateway_info['configured'] else Payment.Status.PAID
+
     with transaction.atomic():
         patient_locked = Patient.objects.select_for_update().get(pk=patient.pk)
         payment = Payment.objects.create(
@@ -793,12 +795,19 @@ def portal_topup_view(request):
             treatment=None,
             amount_paid=amount,
             payment_method=payment_method,
+            status=payment_status,
+            order_id=order_id,
             note=note,
         )
 
     portal_data = _build_portal_payload(patient_locked)
     return Response(
         {
+            'order_id': payment.order_id,
+            'status': payment.status,
+            'mode': gateway_info['mode'],
+            'configured': gateway_info['configured'],
+            'payment_url': gateway_info['payment_url'],
             'payment': PaymentSerializer(payment).data,
             'patient_balance_due': portal_data['patient']['balance_due'],
             'patient_total_paid': portal_data['patient']['total_paid'],

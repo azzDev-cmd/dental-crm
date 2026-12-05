@@ -1043,7 +1043,7 @@ class PatientPortalDualModeTests(APITestCase):
         after_map = {s['time']: s for s in slots_after.data['slots']}
         self.assertFalse(after_map['10:00']['available'])
 
-        # Top up patient balance via Payme
+        # Top up patient balance via Payme (demo mode when PAYME_MERCHANT_ID is unset)
         topup_res = self.client.post(
             reverse('portal-topup'),
             {'amount': '250000', 'payment_method': 'ONLINE', 'provider': 'Payme'},
@@ -1051,8 +1051,13 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_INIT_DATA=init_data,
         )
         self.assertEqual(topup_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(topup_res.data['mode'], 'demo')
+        self.assertFalse(topup_res.data['configured'])
+        self.assertIsNone(topup_res.data['payment_url'])
+        self.assertTrue(topup_res.data['order_id'].startswith('DENT-'))
         self.assertEqual(topup_res.data['patient_balance_due'], '250000.00')
-        self.assertEqual(topup_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)
+        self.assertEqual(topup_res.data['payment']['payment_method'], Payment.PaymentMethod.PAYME)
+        self.assertEqual(topup_res.data['payment']['status'], Payment.Status.PAID)
         self.assertEqual(topup_res.data['payment']['provider'], 'PAYME')
         self.assertEqual(topup_res.data['payment']['note'], "Payme orqali balans to'ldirish")
 
@@ -1064,8 +1069,11 @@ class PatientPortalDualModeTests(APITestCase):
             HTTP_X_TELEGRAM_INIT_DATA=init_data,
         )
         self.assertEqual(click_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(click_res.data['mode'], 'demo')
+        self.assertFalse(click_res.data['configured'])
         self.assertEqual(click_res.data['patient_balance_due'], '350000.00')
-        self.assertEqual(click_res.data['payment']['payment_method'], Payment.PaymentMethod.ONLINE)
+        self.assertEqual(click_res.data['payment']['payment_method'], Payment.PaymentMethod.CLICK)
+        self.assertEqual(click_res.data['payment']['status'], Payment.Status.PAID)
         self.assertEqual(click_res.data['payment']['provider'], 'CLICK')
         self.assertEqual(click_res.data['payment']['note'], "Click orqali balans to'ldirish")
 
@@ -1678,3 +1686,211 @@ class RevenueStatsApiTests(APITestCase):
             self.client.get(reverse('revenue-stats'), {'period': 'yearly', 'year': 'abc'}).status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='123456:TEST_BOT_TOKEN',
+    TELEGRAM_ADMIN_IDS=frozenset(),
+    DENTIST_TELEGRAM_IDS=frozenset(),
+)
+class PaymentGatewayWebhookTests(APITestCase):
+    def setUp(self):
+        self.patient = Patient.objects.create(
+            first_name='Gateway',
+            last_name='Tester',
+            phone='+998901239999',
+            telegram_chat_id=99001122,
+        )
+
+    def _portal_init_data(self):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({
+                'id': 99001122,
+                'first_name': 'Gateway',
+                'last_name': 'Tester',
+            }),
+        }
+        data_check_string = '\n'.join(
+            f'{key}={value}' for key, value in sorted(data.items())
+        )
+        secret_key = hmac.new(
+            b'WebAppData',
+            b'123456:TEST_BOT_TOKEN',
+            hashlib.sha256,
+        ).digest()
+        data['hash'] = hmac.new(
+            secret_key,
+            data_check_string.encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        return urlencode(data)
+
+    @override_settings(
+        PAYME_MERCHANT_ID='payme-merch-001',
+        PAYME_SECRET_KEY='payme-secret-xyz',
+        PAYME_CHECKOUT_URL='https://checkout.paycom.uz',
+    )
+    def test_payme_live_topup_pending_then_idempotent_webhook(self):
+        import base64
+        init_data = self._portal_init_data()
+
+        res = self.client.post(
+            reverse('portal-topup'),
+            {'amount': '150000', 'payment_method': 'PAYME'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['mode'], 'live')
+        self.assertTrue(res.data['configured'])
+        self.assertEqual(res.data['status'], Payment.Status.PENDING)
+        self.assertTrue(res.data['payment_url'].startswith('https://checkout.paycom.uz/'))
+        self.assertEqual(res.data['patient_balance_due'], '0.00')
+        order_id = res.data['order_id']
+
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('0.00'))
+
+        # Unauthorized Payme webhook request is rejected
+        unauth_res = self.client.post(
+            reverse('payme-webhook'),
+            {'id': 1, 'method': 'CheckPerformTransaction', 'params': {'amount': 15000000, 'account': {'order_id': order_id}}},
+            format='json',
+        )
+        self.assertEqual(unauth_res.data['error']['code'], -32504)
+
+        auth_token = base64.b64encode(b'Paycom:payme-secret-xyz').decode('ascii')
+        headers = {'HTTP_AUTHORIZATION': f'Basic {auth_token}'}
+
+        check_res = self.client.post(
+            reverse('payme-webhook'),
+            {'id': 2, 'method': 'CheckPerformTransaction', 'params': {'amount': 15000000, 'account': {'order_id': order_id}}},
+            format='json',
+            **headers,
+        )
+        self.assertTrue(check_res.data['result']['allow'])
+
+        create_res = self.client.post(
+            reverse('payme-webhook'),
+            {'id': 3, 'method': 'CreateTransaction', 'params': {'id': 'payme-tx-777', 'amount': 15000000, 'account': {'order_id': order_id}}},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(create_res.data['result']['state'], 1)
+
+        # Still pending -> balance remains 0
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('0.00'))
+
+        # PerformTransaction confirms once
+        perform_res = self.client.post(
+            reverse('payme-webhook'),
+            {'id': 4, 'method': 'PerformTransaction', 'params': {'id': 'payme-tx-777'}},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(perform_res.data['result']['state'], 2)
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('150000.00'))
+
+        # Repeated PerformTransaction is idempotent (balance stays 150,000.00)
+        perform_repeat = self.client.post(
+            reverse('payme-webhook'),
+            {'id': 5, 'method': 'PerformTransaction', 'params': {'id': 'payme-tx-777'}},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(perform_repeat.data['result']['state'], 2)
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('150000.00'))
+
+    @override_settings(
+        CLICK_SERVICE_ID='12345',
+        CLICK_MERCHANT_ID='67890',
+        CLICK_SECRET_KEY='click-secret-abc',
+    )
+    def test_click_live_topup_pending_then_idempotent_webhook(self):
+        import hashlib
+        init_data = self._portal_init_data()
+
+        res = self.client.post(
+            reverse('portal-topup'),
+            {'amount': '200000', 'payment_method': 'CLICK'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['mode'], 'live')
+        self.assertTrue(res.data['configured'])
+        self.assertEqual(res.data['status'], Payment.Status.PENDING)
+        order_id = res.data['order_id']
+        self.assertIn('service_id=12345', res.data['payment_url'])
+        self.assertIn(f'transaction_param={order_id}', res.data['payment_url'])
+        self.assertEqual(res.data['patient_balance_due'], '0.00')
+
+        # Tampered Click signature fails
+        bad_res = self.client.post(
+            reverse('click-webhook'),
+            {
+                'click_trans_id': '9911',
+                'service_id': '12345',
+                'merchant_trans_id': order_id,
+                'amount': '200000.00',
+                'action': '0',
+                'sign_time': '2026-12-05 05:30:00',
+                'sign_string': 'bad-signature',
+            },
+        )
+        self.assertEqual(bad_res.data['error'], -1)
+
+        prepare_sign = hashlib.md5(
+            f"991112345click-secret-abc{order_id}200000.0002026-12-05 05:30:00".encode('utf-8')
+        ).hexdigest()
+        prepare_res = self.client.post(
+            reverse('click-webhook'),
+            {
+                'click_trans_id': '9911',
+                'service_id': '12345',
+                'click_paydoc_id': '8811',
+                'merchant_trans_id': order_id,
+                'amount': '200000.00',
+                'action': '0',
+                'error': '0',
+                'sign_time': '2026-12-05 05:30:00',
+                'sign_string': prepare_sign,
+            },
+        )
+        self.assertEqual(prepare_res.data['error'], 0)
+        prepare_id = prepare_res.data['merchant_prepare_id']
+
+        # Still pending after Prepare
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('0.00'))
+
+        complete_sign = hashlib.md5(
+            f"991112345click-secret-abc{order_id}{prepare_id}200000.0012026-12-05 05:31:00".encode('utf-8')
+        ).hexdigest()
+        complete_payload = {
+            'click_trans_id': '9911',
+            'service_id': '12345',
+            'click_paydoc_id': '8811',
+            'merchant_trans_id': order_id,
+            'merchant_prepare_id': str(prepare_id),
+            'amount': '200000.00',
+            'action': '1',
+            'error': '0',
+            'sign_time': '2026-12-05 05:31:00',
+            'sign_string': complete_sign,
+        }
+        complete_res = self.client.post(reverse('click-webhook'), complete_payload)
+        self.assertEqual(complete_res.data['error'], 0)
+
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('200000.00'))
+
+        # Repeated Complete webhook does not double-credit
+        repeat_res = self.client.post(reverse('click-webhook'), complete_payload)
+        self.assertEqual(repeat_res.data['error'], 0)
+        self.patient.refresh_from_db()
+        self.assertEqual(Decimal(self.patient.balance_due), Decimal('200000.00'))

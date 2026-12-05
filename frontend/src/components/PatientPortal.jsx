@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  ExternalLink,
   FileText,
   Phone,
   RefreshCw,
@@ -26,7 +27,7 @@ import {
   isValidUzbekPhone,
   stripTelegramPrefix,
 } from '../utils/inputFormatters';
-import { getPaymentHistoryItemContent } from '../utils/paymentFormatters';
+import { getPaymentHistoryItemContent, openExternalPaymentUrl } from '../utils/paymentFormatters';
 
 const SERVICE_LABEL_KEYS = {
   checkup: 'serviceCheckup',
@@ -39,8 +40,8 @@ const SERVICE_LABEL_KEYS = {
 const TOPUP_PRESETS = [100000, 250000, 500000, 1000000];
 
 const TOPUP_PROVIDERS = [
-  { id: 'click', label: 'Click', method: 'ONLINE', Logo: ClickBrandLogo },
-  { id: 'payme', label: 'Payme', method: 'ONLINE', Logo: PaymeBrandLogo },
+  { id: 'click', label: 'Click', method: 'CLICK', Logo: ClickBrandLogo },
+  { id: 'payme', label: 'Payme', method: 'PAYME', Logo: PaymeBrandLogo },
   { id: 'card', labelKey: 'paymentCard', method: 'CARD', Icon: CreditCard },
 ];
 
@@ -100,6 +101,7 @@ export default function PatientPortal({
   const [isToppingUp, setIsToppingUp] = useState(false);
   const [topUpError, setTopUpError] = useState('');
   const [topUpSuccess, setTopUpSuccess] = useState('');
+  const [topUpCheckout, setTopUpCheckout] = useState(null);
 
   const syncProfileDrafts = useCallback((patient) => {
     if (!patient) return;
@@ -302,6 +304,7 @@ export default function PatientPortal({
     if (isToppingUp) return;
     setTopUpError('');
     setTopUpSuccess('');
+    setTopUpCheckout(null);
 
     const numericAmount = Number(String(topUpAmount).replace(/\s+/g, '').replace(',', '.'));
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -325,7 +328,16 @@ export default function PatientPortal({
       } else {
         await fetchPortalMe({ background: true });
       }
-      setTopUpSuccess(t('portalTopUpSuccess'));
+      if (response?.data?.payment_url) {
+        setTopUpCheckout({
+          paymentUrl: response.data.payment_url,
+          orderId: response.data.order_id || response.data.payment?.order_id || '',
+          provider: chosenProvider.label || t(chosenProvider.labelKey),
+        });
+        openExternalPaymentUrl(response.data.payment_url);
+      } else {
+        setTopUpSuccess(t('portalTopUpSuccess'));
+      }
     } catch (error) {
       const data = error?.response?.data;
       setTopUpError(data?.error || data?.amount?.[0] || t('portalTopUpFailed'));
@@ -1021,6 +1033,30 @@ export default function PatientPortal({
               {topUpError && (
                 <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{topUpError}</p>
               )}
+              {topUpCheckout?.paymentUrl && (
+                <div className="space-y-2 rounded-2xl border border-sky-300/70 bg-sky-500/10 p-3 text-xs text-slate-700 dark:border-sky-400/25 dark:bg-sky-400/12 dark:text-slate-200">
+                  <p className="font-medium text-sky-800 dark:text-sky-200">
+                    {t('paymentPendingNotice')}
+                  </p>
+                  {topUpCheckout.orderId && (
+                    <p className="text-slate-600 dark:text-slate-300">
+                      {t('paymentOrderCode', { orderId: topUpCheckout.orderId })}
+                    </p>
+                  )}
+                  <a
+                    href={topUpCheckout.paymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600"
+                  >
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                    <span>{t('openPaymentLink')}</span>
+                  </a>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {t('paymentRefreshAfterLink')}
+                  </p>
+                </div>
+              )}
               {topUpSuccess && (
                 <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -1057,8 +1093,19 @@ export default function PatientPortal({
                           <p className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100">
                             {item.title}
                           </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-normal text-slate-600 dark:text-slate-300">
                             <span>{formatDateTime(payment.payment_date)}</span>
+                            {item.statusLabel && (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
+                                  item.status === 'PENDING'
+                                    ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                                    : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
+                                }`}
+                              >
+                                {item.statusLabel}
+                              </span>
+                            )}
                             {item.customNote && (
                               <>
                                 <span aria-hidden="true">•</span>
@@ -1069,9 +1116,13 @@ export default function PatientPortal({
                         </div>
                         <span
                           className={`shrink-0 whitespace-nowrap text-sm font-bold ${
-                            item.isDeposit
-                              ? 'text-sky-600 dark:text-sky-400'
-                              : 'text-slate-700 dark:text-slate-200'
+                            item.status === 'PENDING'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : item.status === 'FAILED' || item.status === 'CANCELLED'
+                                ? 'text-rose-600 line-through dark:text-rose-400'
+                                : item.isDeposit
+                                  ? 'text-sky-600 dark:text-sky-400'
+                                  : 'text-slate-700 dark:text-slate-200'
                           }`}
                         >
                           {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}

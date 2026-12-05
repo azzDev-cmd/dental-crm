@@ -99,9 +99,12 @@ class Patient(models.Model):
 
     @property
     def total_paid(self):
-        """Bemor kiritgan balans to‘ldirishlar jami."""
+        """Bemor kiritgan tasdiqlangan balans to‘ldirishlar jami."""
         from django.db.models import Sum
-        total = self.payments.filter(treatment__isnull=True).aggregate(total=Sum('amount_paid'))['total']
+        total = self.payments.filter(
+            treatment__isnull=True,
+            status=Payment.Status.PAID,
+        ).aggregate(total=Sum('amount_paid'))['total']
         return total or 0
 
     @property
@@ -109,7 +112,8 @@ class Patient(models.Model):
         """Musbat qiymat kredit, manfiy qiymat xizmatlar uchun qarzdorlik."""
         from django.db.models import Sum
         service_charges = self.payments.filter(
-            treatment__isnull=False
+            treatment__isnull=False,
+            status=Payment.Status.PAID,
         ).exclude(
             treatment__status=Treatment.Status.CANCELLED
         ).exclude(
@@ -364,8 +368,16 @@ class Payment(models.Model):
     class PaymentMethod(models.TextChoices):
         CASH = 'CASH', 'Naqd'
         CARD = 'CARD', 'Karta'
+        CLICK = 'CLICK', 'Click'
+        PAYME = 'PAYME', 'Payme'
         ONLINE = 'ONLINE', 'Click / Payme'
         TRANSFER = 'TRANSFER', 'Click / Payme (bank)'
+
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Kutilmoqda'
+        PAID = 'PAID', "To'langan"
+        FAILED = 'FAILED', 'Xatolik'
+        CANCELLED = 'CANCELLED', 'Bekor qilingan'
 
     patient = models.ForeignKey(
         Patient,
@@ -400,6 +412,35 @@ class Payment(models.Model):
         choices=PaymentMethod.choices,
         default=PaymentMethod.CASH,
         verbose_name="To‘lov usuli"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PAID,
+        db_index=True,
+        verbose_name="To‘lov holati"
+    )
+    order_id = models.CharField(
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Buyurtma ID (Order ID)"
+    )
+    external_id = models.CharField(
+        max_length=128,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Tashqi to‘lov ID (External ID)"
+    )
+    transaction_id = models.CharField(
+        max_length=128,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Tranzaksiya ID"
     )
     payment_date = models.DateTimeField(
         default=timezone.now,
