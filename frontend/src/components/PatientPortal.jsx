@@ -20,6 +20,7 @@ import {
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
+import { ButtonSnowCap, SnowEffect } from './SnowEffect';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -394,7 +395,8 @@ export default function PatientPortal({
   };
 
   return (
-    <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+    <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <SnowEffect />
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
@@ -432,7 +434,7 @@ export default function PatientPortal({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
+      <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
         {loadError && (
           <div
             role="alert"
@@ -671,12 +673,13 @@ export default function PatientPortal({
                 </p>
               )}
 
-              <div className="pb-1">
+              <div className="pt-1 pb-1">
                 <button
                   type="submit"
                   disabled={isBooking || !selectedSlotTime}
-                  className="box-border flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                  className="relative box-border flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                 >
+                  <ButtonSnowCap />
                   {isBooking
                     ? <RefreshCw className="h-4 w-4 animate-spin" />
                     : <CalendarPlus className="h-4 w-4" />}
@@ -775,8 +778,9 @@ export default function PatientPortal({
                 <button
                   type="submit"
                   disabled={isSavingProfile}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+                  className="relative mt-1 flex w-full items-center justify-center gap-2 overflow-visible rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
                 >
+                  <ButtonSnowCap variant="compact" />
                   {isSavingProfile && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
                   {isSavingProfile ? t('saving') : t('portalSaveProfile')}
                 </button>
@@ -1067,8 +1071,9 @@ export default function PatientPortal({
               <button
                 type="submit"
                 disabled={isToppingUp}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                className="relative mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
               >
+                <ButtonSnowCap />
                 {isToppingUp
                   ? <RefreshCw className="h-4 w-4 animate-spin" />
                   : <Wallet className="h-4 w-4" />}

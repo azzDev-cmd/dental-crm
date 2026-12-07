@@ -26,6 +26,7 @@ import DentalOnboarding from './components/DentalOnboarding';
 import FloatingTabBar from './components/FloatingTabBar';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
+import { ButtonSnowCap, SnowEffect } from './components/SnowEffect';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -2924,7 +2925,8 @@ export default function App() {
 
   return (
     <>
-      <div className="app-shell flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <SnowEffect />
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
@@ -2963,7 +2965,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className="mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
+      <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
@@ -3014,8 +3016,9 @@ export default function App() {
             <button
               type="button"
               onClick={openPatientModal}
-              className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
+              className="relative flex shrink-0 items-center gap-1.5 overflow-visible rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
             >
+              <ButtonSnowCap variant="compact" />
               <PlusCircle className="h-4 w-4" />
               <span>{t('addPatient')}</span>
             </button>
@@ -3371,12 +3374,13 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pb-1">
+            <div className="pt-1 pb-1">
               <button 
                 type="submit"
                 disabled={isCreatingAppointment}
-                className="box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
+                className="relative box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
               >
+                <ButtonSnowCap />
                 {isCreatingAppointment
                   ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
                   : <CalendarPlus className="h-4 w-4 text-white" />}
@@ -3690,12 +3694,13 @@ export default function App() {
                             : '';
                           openPaymentModal({ type: 'deposit' }, debtAmount);
                         }}
-                        className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-600 ${
+                        className={`relative flex w-full shrink-0 items-center justify-center gap-1.5 overflow-visible rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-600 ${
                           Number(patientDetails.balance_due || 0) < 0
                             ? 'ring-2 ring-sky-400/45'
                             : ''
                         }`}
                       >
+                        <ButtonSnowCap variant="compact" />
                         <PlusCircle className="h-4 w-4" />
                         {t('topUpBalance')}
                       </button>
@@ -4426,8 +4431,9 @@ export default function App() {
                       isSavingPayment ||
                       (paymentTarget.type === 'deposit' && Number(paymentAmount) <= 0)
                     }
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                    className="relative flex flex-1 items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                   >
+                    <ButtonSnowCap variant="compact" />
                     {isSavingPayment && <RefreshCw className="h-4 w-4 animate-spin" />}
                     {isSavingPayment
                       ? t('saving')
