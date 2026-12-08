@@ -681,6 +681,17 @@ export const dentalApi = {
       throw error;
     }
   },
+  updateTreatmentPrice: (id, price, config = {}) => {
+    const raw = String(price ?? '').trim().replace(/\s+/g, '');
+    const normalizedPrice = raw.replace(/,/g, (match, offset, full) => {
+      const after = full.slice(offset + 1);
+      return /^\d{3}(?:,\d{3})*(?:\.\d+)?$/.test(after) ? '' : '.';
+    });
+    return runMutationRequest(
+      (reqConfig) => api.patch(`/treatments/${id}/`, { price: normalizedPrice }, reqConfig),
+      config
+    );
+  },
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data, config = {}) =>

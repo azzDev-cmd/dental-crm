@@ -40,6 +40,22 @@ class TreatmentSerializer(serializers.ModelSerializer):
     def to_internal_value(self, data):
         if isinstance(data, dict):
             normalized = data.copy()
+            if 'price' not in normalized and 'amount' in normalized:
+                normalized['price'] = normalized.pop('amount')
+            if 'price' in normalized and normalized.get('price') is not None:
+                raw_price = str(normalized.get('price')).strip().replace(' ', '')
+                if ',' in raw_price and '.' not in raw_price:
+                    parts = raw_price.split(',')
+                    if len(parts) == 2 and len(parts[1]) in (1, 2):
+                        raw_price = f"{parts[0]}.{parts[1]}"
+                    else:
+                        raw_price = raw_price.replace(',', '')
+                else:
+                    raw_price = raw_price.replace(',', '')
+                try:
+                    normalized['price'] = Decimal(raw_price)
+                except (InvalidOperation, TypeError, ValueError):
+                    pass
             if 'status' not in normalized and ('is_completed' in normalized or 'completed' in normalized):
                 raw_completed = normalized.pop('is_completed', normalized.pop('completed', None))
                 is_done = (
@@ -54,6 +70,11 @@ class TreatmentSerializer(serializers.ModelSerializer):
                 normalized['performed_at'] = normalized.pop('completed_at')
             data = normalized
         return super().to_internal_value(data)
+
+    def validate_price(self, value):
+        if value is None or value < Decimal('0.00'):
+            raise serializers.ValidationError("Xizmat narxi 0 dan kichik bo'lishi mumkin emas.")
+        return value
 
     class Meta:
         model = Treatment

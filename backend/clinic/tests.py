@@ -712,6 +712,52 @@ class PaymentMethodAndRecalculationTests(APITestCase):
         self.assertEqual(alias_res.status_code, status.HTTP_200_OK)
         self.assertEqual(alias_res.data['status'], Treatment.Status.COMPLETED)
 
+    def test_editing_unpaid_treatment_price_updates_deduction_and_balance(self):
+        self.client.post(
+            reverse('payment-list'),
+            {
+                'patient': self.patient.pk,
+                'amount_paid': '100000.00',
+                'payment_method': Payment.PaymentMethod.CASH,
+            },
+            format='json',
+        )
+        planned = Treatment.objects.create(
+            appointment=self.appointment,
+            procedure_name='Kanallarni davolash',
+            price=Decimal('120000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+
+        price_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': planned.pk}),
+            {'price': '150,000'},
+            format='json',
+        )
+        self.assertEqual(price_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(Decimal(price_res.data['price']), Decimal('150000.00'))
+
+        pay_res = self.client.post(
+            reverse('payment-pay-treatment'),
+            {'treatment_id': planned.pk},
+            format='json',
+        )
+        self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(pay_res.data['amount_paid']), Decimal('150000.00'))
+        self.assertEqual(pay_res.data['patient_balance_due'], '-50000.00')
+
+        planned.refresh_from_db()
+        self.assertEqual(planned.price, Decimal('150000.00'))
+        detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': self.patient.pk}))
+        matched_tr = next(
+            item
+            for appt in detail_res.data['appointments']
+            for item in appt['treatments']
+            if item['id'] == planned.pk
+        )
+        self.assertTrue(matched_tr['is_paid'])
+        self.assertEqual(Decimal(matched_tr['price']), Decimal('150000.00'))
+
     def test_completing_appointment_marks_all_active_treatments_completed(self):
         extra_appt = Appointment.objects.create(
             patient=self.patient,

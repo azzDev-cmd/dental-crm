@@ -632,6 +632,10 @@ export default function App() {
   const [patientServiceTab, setPatientServiceTab] = useState('planned');
   const [serviceActionId, setServiceActionId] = useState(null);
   const [serviceError, setServiceError] = useState('');
+  const [editingTreatmentId, setEditingTreatmentId] = useState(null);
+  const [treatmentPriceDraft, setTreatmentPriceDraft] = useState('');
+  const [treatmentPriceError, setTreatmentPriceError] = useState('');
+  const [savingPriceTreatmentId, setSavingPriceTreatmentId] = useState(null);
   const [paymentTarget, setPaymentTarget] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -1813,6 +1817,10 @@ export default function App() {
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
+    setEditingTreatmentId(null);
+    setTreatmentPriceDraft('');
+    setTreatmentPriceError('');
+    setSavingPriceTreatmentId(null);
 
     try {
       const response = await dentalApi.getPatientDetail(patient.id, {
@@ -2036,6 +2044,135 @@ export default function App() {
     } finally {
       setTelegramLinkLoading(false);
     }
+  };
+
+  const parseTreatmentPriceInput = (rawValue) => {
+    const cleaned = String(rawValue ?? '').trim().replace(/\s+/g, '');
+    if (!cleaned) return Number.NaN;
+    const normalized = cleaned.replace(/,/g, (match, offset, full) => {
+      const after = full.slice(offset + 1);
+      return /^\d{3}(?:,\d{3})*(?:\.\d+)?$/.test(after) ? '' : '.';
+    });
+    if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return Number.NaN;
+    const numeric = Number(normalized);
+    return Number.isFinite(numeric) && numeric >= 0 ? numeric : Number.NaN;
+  };
+
+  const openTreatmentPriceEditor = (treatment) => {
+    if (!treatment || treatment.is_paid || savingPriceTreatmentId !== null) return;
+    const numericPrice = Number(treatment.price ?? 0);
+    setEditingTreatmentId(treatment.id);
+    setTreatmentPriceDraft(
+      Number.isFinite(numericPrice)
+        ? numericPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })
+        : ''
+    );
+    setTreatmentPriceError('');
+    setServiceError('');
+  };
+
+  const closeTreatmentPriceEditor = () => {
+    if (savingPriceTreatmentId !== null) return;
+    setEditingTreatmentId(null);
+    setTreatmentPriceDraft('');
+    setTreatmentPriceError('');
+  };
+
+  const handleSaveTreatmentPrice = async (event, treatment) => {
+    event.preventDefault();
+    if (!selectedPatient || !treatment || treatment.is_paid || savingPriceTreatmentId !== null) return;
+
+    const parsedPrice = parseTreatmentPriceInput(treatmentPriceDraft);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setTreatmentPriceError(t('invalidPrice'));
+      return;
+    }
+
+    const treatmentId = treatment.id;
+    const targetPatientId = selectedPatient.id;
+    const formattedPrice = parsedPrice.toFixed(2);
+    setTreatmentPriceError('');
+    setServiceError('');
+
+    await runMutation({
+      setSubmitting: (busy) => setSavingPriceTreatmentId(busy ? treatmentId : null),
+      execute: () => dentalApi.updateTreatmentPrice(treatmentId, formattedPrice),
+      verifyOnNetworkOrTimeout: async () => {
+        const res = await dentalApi.getPatientDetail(targetPatientId, {
+          timeout: 15000,
+          maxDurationMs: 18000,
+          retries: 0,
+        });
+        const freshDetail = res?.data;
+        const matched = (freshDetail?.appointments || [])
+          .flatMap((appointment) => appointment.treatments || [])
+          .find(
+            (item) =>
+              item.id === treatmentId &&
+              Math.abs(Number(item.price || 0) - parsedPrice) < 0.01
+          );
+        return matched ? { freshDetail, updatedTreatment: matched } : null;
+      },
+      onSuccess: (response, verified) => {
+        if (verified?.freshDetail) {
+          setPatientDetails(verified.freshDetail);
+          syncPatientAcrossState(verified.freshDetail);
+        } else {
+          const updatedTreatment = response?.data || { id: treatmentId, price: formattedPrice };
+          const nextPrice = updatedTreatment.price ?? formattedPrice;
+          const applyUpdatedPrice = (item) =>
+            item && item.id === treatmentId
+              ? { ...item, ...updatedTreatment, price: nextPrice }
+              : item;
+
+          setPatientDetails((current) => {
+            if (!current || current.id !== targetPatientId) return current;
+            const nextAppointments = (current.appointments || []).map((appointment) => ({
+              ...appointment,
+              treatments: (appointment.treatments || []).map(applyUpdatedPrice),
+            }));
+            const nextTreatments = Array.isArray(current.treatments)
+              ? current.treatments.map(applyUpdatedPrice)
+              : current.treatments;
+            const nextCompleted = Array.isArray(current.completed_treatments)
+              ? current.completed_treatments.map(applyUpdatedPrice)
+              : current.completed_treatments;
+            const nextTotalCost = nextAppointments
+              .filter((appt) => appt.status !== 'CANCELLED')
+              .flatMap((appt) => appt.treatments || [])
+              .filter((tr) => tr.status === 'COMPLETED' || Boolean(tr.is_completed))
+              .reduce((sum, tr) => sum + Number(tr.price || 0), 0);
+
+            const nextDetail = {
+              ...current,
+              appointments: nextAppointments,
+              treatments: nextTreatments,
+              completed_treatments: nextCompleted,
+              total_cost: nextTotalCost.toFixed(2),
+            };
+            saveCachedPatientDetail(nextDetail);
+            return nextDetail;
+          });
+
+          setTodayData((current) => ({
+            ...current,
+            results: (current.results || []).map((appointment) => ({
+              ...appointment,
+              treatments: (appointment.treatments || []).map(applyUpdatedPrice),
+            })),
+          }));
+        }
+
+        setEditingTreatmentId(null);
+        setTreatmentPriceDraft('');
+        setTreatmentPriceError('');
+      },
+      onError: (err) => {
+        console.error('Xizmat narxini yangilashda xatolik:', err);
+        setTreatmentPriceError(formatPaymentErrorMessage(err, t('priceSaveFailed')));
+      },
+      refreshTasks: () => syncAllData({ patientId: targetPatientId }),
+    });
   };
 
   const handleCompleteTreatment = async (treatmentId) => {
@@ -2371,6 +2508,10 @@ export default function App() {
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
+    setEditingTreatmentId(null);
+    setTreatmentPriceDraft('');
+    setTreatmentPriceError('');
+    setSavingPriceTreatmentId(null);
     setPaymentError('');
     setPaymentCheckout(null);
     setPaymentAmount('');
@@ -2425,6 +2566,10 @@ export default function App() {
     setPaymentStatusNotice('');
     setPaymentSuccessNotice('');
     setServiceError('');
+    setEditingTreatmentId(null);
+    setTreatmentPriceDraft('');
+    setTreatmentPriceError('');
+    setSavingPriceTreatmentId(null);
     setShowPaymentHistory(false);
     setShowAllPayments(false);
     setSavingToothNumber(null);
@@ -2438,7 +2583,14 @@ export default function App() {
   };
 
   const closePatientDetails = () => {
-    if (serviceActionId !== null || isSavingPayment || savingToothNumber !== null) return;
+    if (
+      serviceActionId !== null ||
+      savingPriceTreatmentId !== null ||
+      isSavingPayment ||
+      savingToothNumber !== null
+    ) {
+      return;
+    }
     startModalClosing('patientDetails');
   };
 
@@ -3793,7 +3945,10 @@ export default function App() {
                 <div className="grid grid-cols-2 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                   <button
                     type="button"
-                    onClick={() => setPatientServiceTab('planned')}
+                    onClick={() => {
+                      setPatientServiceTab('planned');
+                      closeTreatmentPriceEditor();
+                    }}
                     className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
                       patientServiceTab === 'planned'
                         ? 'bg-white/85 text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
@@ -3804,7 +3959,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPatientServiceTab('completed')}
+                    onClick={() => {
+                      setPatientServiceTab('completed');
+                      closeTreatmentPriceEditor();
+                    }}
                     className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
                       patientServiceTab === 'completed'
                         ? 'bg-white/85 text-emerald-700 shadow-sm dark:bg-white/15 dark:text-emerald-300'
@@ -3823,69 +3981,162 @@ export default function App() {
 
                 {visibleTreatments.length ? (
                   <div className="space-y-2">
-                    {visibleTreatments.map((treatment) => (
-                      <article key={treatment.id} className="glass-card rounded-3xl p-3.5 transition-all duration-200 active:scale-[0.99]">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <h4 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{treatment.procedure_name}</h4>
-                            <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-                              <CalendarDays className="h-3.5 w-3.5" />
-                              {formatDateTime(
-                                patientServiceTab === 'planned'
-                                  ? treatment.appointment_time
-                                  : treatment.performed_at
+                    {visibleTreatments.map((treatment) => {
+                      const isEditingPrice = editingTreatmentId === treatment.id;
+                      const isSavingThisPrice = savingPriceTreatmentId === treatment.id;
+                      const parsedDraftPrice = parseTreatmentPriceInput(treatmentPriceDraft);
+                      return (
+                        <article key={treatment.id} className="glass-card rounded-3xl p-3.5 transition-all duration-200">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <h4 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
+                                {treatment.procedure_name}
+                              </h4>
+                              <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
+                                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                                {formatDateTime(
+                                  patientServiceTab === 'planned'
+                                    ? treatment.appointment_time
+                                    : treatment.performed_at
+                                )}
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <p className="text-[15px] font-bold text-slate-800 dark:text-slate-100">
+                                  {formatMoney(treatment.price)}
+                                </p>
+                                {!treatment.is_paid && !isEditingPrice && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openTreatmentPriceEditor(treatment)}
+                                    disabled={
+                                      serviceActionId !== null ||
+                                      savingPriceTreatmentId !== null ||
+                                      isSavingPayment
+                                    }
+                                    aria-label={t('editPrice')}
+                                    title={t('editPrice')}
+                                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200/85 bg-white/75 px-2 py-1 text-xs font-medium text-sky-700 transition hover:bg-white active:scale-95 disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-sky-300 dark:hover:bg-white/15"
+                                  >
+                                    <Pencil className="h-3 w-3 shrink-0" />
+                                    <span>{t('editPrice')}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-stretch gap-2">
+                              {patientServiceTab === 'planned' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCompleteTreatment(treatment.id)}
+                                  disabled={
+                                    serviceActionId !== null ||
+                                    savingPriceTreatmentId !== null ||
+                                    isSavingPayment
+                                  }
+                                  className="flex items-center justify-center gap-1 rounded-xl bg-emerald-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
+                                >
+                                  {serviceActionId === treatment.id
+                                    ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                    : <CheckCircle2 className="h-3.5 w-3.5" />}
+                                  {t('finish')}
+                                </button>
                               )}
-                            </p>
-                            <p className="mt-1 text-[15px] font-bold text-slate-800 dark:text-slate-100">
-                              {formatMoney(treatment.price)}
-                            </p>
+                              {treatment.is_paid ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="flex cursor-not-allowed items-center justify-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {t('paid')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    closeTreatmentPriceEditor();
+                                    openPaymentModal({ type: 'treatment', treatment });
+                                  }}
+                                  disabled={
+                                    isSavingPayment ||
+                                    serviceActionId !== null ||
+                                    savingPriceTreatmentId !== null
+                                  }
+                                  className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                                >
+                                  <Wallet className="h-3.5 w-3.5" />
+                                  {t('pay')}
+                                </button>
+                              )}
+                              {patientServiceTab === 'completed' && (
+                                <span className="flex items-center justify-center gap-1 text-xs text-slate-600 dark:text-slate-300">
+                                  <ClipboardList className="h-3.5 w-3.5" />
+                                  {t('treatmentDone')}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex shrink-0 flex-col items-stretch gap-2">
-                            {patientServiceTab === 'planned' && (
-                              <button
-                                type="button"
-                                onClick={() => handleCompleteTreatment(treatment.id)}
-                                disabled={serviceActionId !== null || isSavingPayment}
-                                className="flex items-center justify-center gap-1 rounded-xl bg-emerald-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
+
+                          {isEditingPrice && !treatment.is_paid && (
+                            <form
+                              onSubmit={(event) => handleSaveTreatmentPrice(event, treatment)}
+                              className="mt-3 space-y-2 border-t border-slate-200/80 pt-3 dark:border-white/12"
+                            >
+                              <label
+                                htmlFor={`treatment-price-${treatment.id}`}
+                                className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
                               >
-                                {serviceActionId === treatment.id
-                                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                  : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                {t('finish')}
-                              </button>
-                            )}
-                            {treatment.is_paid ? (
-                              <button
-                                type="button"
-                                disabled
-                                className="flex cursor-not-allowed items-center justify-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                {t('paid')}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  openPaymentModal({ type: 'treatment', treatment });
-                                }}
-                                disabled={isSavingPayment || serviceActionId !== null}
-                                className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                              >
-                                <Wallet className="h-3.5 w-3.5" />
-                                {t('pay')}
-                              </button>
-                            )}
-                            {patientServiceTab === 'completed' && (
-                              <span className="flex items-center justify-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-                                <ClipboardList className="h-3.5 w-3.5" />
-                                {t('treatmentDone')}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    ))}
+                                {t('newPrice')}
+                              </label>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  id={`treatment-price-${treatment.id}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={treatmentPriceDraft}
+                                  onChange={(event) => {
+                                    setTreatmentPriceDraft(event.target.value);
+                                    if (treatmentPriceError) setTreatmentPriceError('');
+                                  }}
+                                  disabled={isSavingThisPrice}
+                                  placeholder="100,000"
+                                  className="box-border min-h-[42px] min-w-[140px] flex-1 rounded-xl border border-slate-200/90 bg-white/85 px-3 py-2 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
+                                  autoFocus
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={closeTreatmentPriceEditor}
+                                    disabled={isSavingThisPrice}
+                                    className="min-h-[40px] rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+                                  >
+                                    {t('cancel')}
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    disabled={isSavingThisPrice || !Number.isFinite(parsedDraftPrice)}
+                                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                                  >
+                                    {isSavingThisPrice && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                                    <span>{isSavingThisPrice ? t('saving') : t('save')}</span>
+                                  </button>
+                                </div>
+                              </div>
+                              {Number.isFinite(parsedDraftPrice) && (
+                                <p className="text-xs font-medium text-sky-700 dark:text-sky-300">
+                                  {formatMoney(parsedDraftPrice)}
+                                </p>
+                              )}
+                              {treatmentPriceError && (
+                                <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
+                                  {treatmentPriceError}
+                                </p>
+                              )}
+                            </form>
+                          )}
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="glass-card rounded-3xl border-dashed px-4 py-8 text-center">
