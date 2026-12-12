@@ -351,14 +351,14 @@ export default function RevenueChartCard({
                       }}
                       className={`revenue-bar-rise min-h-[6px] w-full ${
                         isDense ? 'max-w-[16px] rounded-t-md rounded-b-sm' : 'max-w-[30px] rounded-t-xl rounded-b-md'
-                      } transition-[box-shadow,filter,opacity] duration-200 ${
+                      } transition-colors duration-200 ${
                         isZero
                           ? isSelected
-                            ? 'bg-sky-400/55 ring-2 ring-sky-400/40 dark:bg-sky-400/45 dark:ring-sky-300/40'
-                            : 'bg-slate-300/75 group-hover:bg-slate-400/75 dark:bg-white/18 dark:group-hover:bg-white/28'
+                            ? 'bg-slate-300 dark:bg-slate-600'
+                            : 'bg-slate-200 group-hover:bg-slate-300 dark:bg-slate-700 dark:group-hover:bg-slate-600'
                           : isSelected
-                            ? 'bg-gradient-to-t from-emerald-500 via-teal-400 to-sky-400 shadow-[0_0_16px_rgba(16,185,129,0.45)] ring-2 ring-emerald-300/70 dark:ring-emerald-300/50'
-                            : 'bg-gradient-to-t from-emerald-500/85 via-teal-400/85 to-sky-400/85 opacity-85 group-hover:opacity-100'
+                            ? 'bg-sky-600 dark:bg-sky-500'
+                            : 'bg-sky-500 group-hover:bg-sky-600 dark:bg-sky-600 dark:group-hover:bg-sky-500'
                       }`}
                     />
                   </div>

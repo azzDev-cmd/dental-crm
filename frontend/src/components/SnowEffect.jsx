@@ -1,60 +1,65 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import Snowfall from 'react-snowfall';
 
-const SNOW_FLAKES = [
-  { id: 1, left: '4%', size: 6, drift: '18px', sway: '-10px', duration: '13s', delay: '-3s', opacity: 0.78 },
-  { id: 2, left: '9%', size: 4, drift: '-14px', sway: '8px', duration: '17s', delay: '-11s', opacity: 0.58 },
-  { id: 3, left: '14%', size: 8, drift: '22px', sway: '-12px', duration: '14.5s', delay: '-6s', opacity: 0.85 },
-  { id: 4, left: '19%', size: 5, drift: '-18px', sway: '10px', duration: '19s', delay: '-14s', opacity: 0.62 },
-  { id: 5, left: '24%', size: 7, drift: '14px', sway: '-9px', duration: '12.5s', delay: '-1.5s', opacity: 0.8 },
-  { id: 6, left: '29%', size: 4, drift: '12px', sway: '-6px', duration: '18s', delay: '-9s', opacity: 0.55 },
-  { id: 7, left: '34%', size: 9, drift: '-20px', sway: '11px', duration: '15.5s', delay: '-4.5s', opacity: 0.86 },
-  { id: 8, left: '39%', size: 5, drift: '16px', sway: '-8px', duration: '16.5s', delay: '-12s', opacity: 0.66 },
-  { id: 9, left: '44%', size: 6, drift: '-12px', sway: '9px', duration: '13.5s', delay: '-7.5s', opacity: 0.74 },
-  { id: 10, left: '49%', size: 4, drift: '15px', sway: '-7px', duration: '20s', delay: '-2s', opacity: 0.54 },
-  { id: 11, left: '54%', size: 8, drift: '-22px', sway: '12px', duration: '14s', delay: '-10s', opacity: 0.82 },
-  { id: 12, left: '59%', size: 5, drift: '14px', sway: '-8px', duration: '17.5s', delay: '-5s', opacity: 0.64 },
-  { id: 13, left: '64%', size: 7, drift: '-16px', sway: '10px', duration: '12.8s', delay: '-13s', opacity: 0.78 },
-  { id: 14, left: '69%', size: 4, drift: '10px', sway: '-6px', duration: '19.5s', delay: '-8s', opacity: 0.56 },
-  { id: 15, left: '74%', size: 9, drift: '20px', sway: '-11px', duration: '15s', delay: '-3.5s', opacity: 0.88 },
-  { id: 16, left: '79%', size: 5, drift: '-15px', sway: '8px', duration: '16.8s', delay: '-15s', opacity: 0.65 },
-  { id: 17, left: '84%', size: 6, drift: '18px', sway: '-9px', duration: '13.8s', delay: '-6.5s', opacity: 0.76 },
-  { id: 18, left: '89%', size: 4, drift: '-14px', sway: '7px', duration: '18.5s', delay: '-11.5s', opacity: 0.58 },
-  { id: 19, left: '94%', size: 7, drift: '-18px', sway: '10px', duration: '14.2s', delay: '-4s', opacity: 0.82 },
-  { id: 20, left: '12%', size: 5, drift: '13px', sway: '-7px', duration: '21s', delay: '-16s', opacity: 0.6 },
-  { id: 21, left: '27%', size: 6, drift: '-16px', sway: '9px', duration: '15.8s', delay: '-8.5s', opacity: 0.72 },
-  { id: 22, left: '47%', size: 7, drift: '19px', sway: '-10px', duration: '13.2s', delay: '-9.5s', opacity: 0.76 },
-  { id: 23, left: '62%', size: 5, drift: '-12px', sway: '7px', duration: '18.2s', delay: '-1.8s', opacity: 0.62 },
-  { id: 24, left: '77%', size: 6, drift: '15px', sway: '-8px', duration: '14.8s', delay: '-12.5s', opacity: 0.74 },
-  { id: 25, left: '91%', size: 5, drift: '-16px', sway: '9px', duration: '17.2s', delay: '-7s', opacity: 0.64 },
-  { id: 26, left: '7%', size: 7, drift: '14px', sway: '-8px', duration: '16s', delay: '-14.5s', opacity: 0.75 },
-];
+const SNOWFALL_STYLE = {
+  position: 'fixed',
+  width: '100vw',
+  height: '100vh',
+  top: 0,
+  left: 0,
+  pointerEvents: 'none',
+  zIndex: 1,
+};
 
 /**
- * Lightweight background winter snowfall layer rendered safely behind UI controls.
+ * Theme-aware background snowfall powered by react-snowfall.
+ * Automatically disabled when prefers-reduced-motion: reduce is active.
  */
 export function SnowEffect() {
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.classList.contains('dark');
+  });
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const root = document.documentElement;
+    const syncTheme = () => setIsDark(root.classList.contains('dark'));
+    syncTheme();
+
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = (event) => setPrefersReducedMotion(event.matches);
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
+  }, []);
+
+  if (prefersReducedMotion) return null;
+
   return (
-    <div
-      aria-hidden="true"
-      className="snow-backdrop pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
-    >
-      {SNOW_FLAKES.map((flake) => (
-        <span
-          key={flake.id}
-          className="snow-flake"
-          style={{
-            left: flake.left,
-            width: `${flake.size}px`,
-            height: `${flake.size}px`,
-            '--snow-drift': flake.drift,
-            '--snow-sway': flake.sway,
-            '--snow-duration': flake.duration,
-            '--snow-delay': flake.delay,
-            '--snow-opacity': flake.opacity,
-          }}
-        />
-      ))}
-    </div>
+    <Snowfall
+      color={isDark ? '#ffffff' : '#93c5fd'}
+      snowflakeCount={50}
+      radius={[1, 3.5]}
+      speed={[0.5, 1.8]}
+      wind={[-0.3, 0.8]}
+      style={SNOWFALL_STYLE}
+    />
   );
 }
 
