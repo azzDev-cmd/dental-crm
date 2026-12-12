@@ -281,6 +281,11 @@ class Treatment(models.Model):
         COMPLETED = 'COMPLETED', 'Bajarilgan'
         CANCELLED = 'CANCELLED', 'Bekor qilingan'
 
+    class DiscountType(models.TextChoices):
+        NONE = 'NONE', 'Chegirmasiz'
+        PERCENT = 'PERCENT', 'Foiz (%)'
+        AMOUNT = 'AMOUNT', "Summa (so'm)"
+
     appointment = models.ForeignKey(
         Appointment,
         on_delete=models.CASCADE,
@@ -305,6 +310,27 @@ class Treatment(models.Model):
         default=0.00,
         validators=[MinValueValidator(0)],
         verbose_name="Narxi (so‘m)"
+    )
+    original_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="Asl narxi (so‘m)"
+    )
+    discount_type = models.CharField(
+        max_length=16,
+        choices=DiscountType.choices,
+        default=DiscountType.NONE,
+        verbose_name="Chegirma turi"
+    )
+    discount_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        validators=[MinValueValidator(0)],
+        verbose_name="Chegirma qiymati"
     )
     status = models.CharField(
         max_length=20,
@@ -565,3 +591,87 @@ class PatientTooth(models.Model):
 
     def __str__(self):
         return f"{self.patient.full_name} — #{self.tooth_number}: {self.get_status_display()}"
+
+
+DEFAULT_DENTAL_SERVICES = (
+    {'key': 'checkup', 'name': 'Ko‘rik', 'duration_minutes': 30, 'price': Decimal('100000.00'), 'order': 1},
+    {'key': 'cleaning', 'name': 'Tish tozalash', 'duration_minutes': 30, 'price': Decimal('300000.00'), 'order': 2},
+    {'key': 'filling', 'name': 'Plomba', 'duration_minutes': 45, 'price': Decimal('400000.00'), 'order': 3},
+    {'key': 'extraction', 'name': 'Tish olish', 'duration_minutes': 30, 'price': Decimal('350000.00'), 'order': 4},
+    {'key': 'implant', 'name': 'Implant', 'duration_minutes': 60, 'price': Decimal('3500000.00'), 'order': 5},
+)
+
+
+class DentalService(models.Model):
+    """
+    Klinika xizmatlari katalogi: Dentist CRM va Patient Portal uchun yagona dinamik narxlar ro'yxati.
+    """
+    key = models.SlugField(
+        max_length=64,
+        unique=True,
+        blank=True,
+        verbose_name="Kalit",
+    )
+    name = models.CharField(
+        max_length=150,
+        verbose_name="Xizmat nomi",
+    )
+    duration_minutes = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(15), MaxValueValidator(240)],
+        verbose_name="Davomiyligi (daqiqa)",
+    )
+    price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        validators=[MinValueValidator(0)],
+        verbose_name="Narxi (so‘m)",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Faol",
+    )
+    order = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Tartib",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Xizmat (Narxlar katalogi)"
+        verbose_name_plural = "Xizmatlar (Narxlar katalogi)"
+        ordering = ['order', 'id']
+
+    def save(self, *args, **kwargs):
+        if not self.key:
+            import uuid
+            from django.utils.text import slugify
+            base_slug = slugify(self.name or '')[:48] or 'service'
+            candidate = base_slug
+            if DentalService.objects.filter(key=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base_slug[:40]}-{uuid.uuid4().hex[:6]}"
+            self.key = candidate
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def ensure_defaults(cls):
+        if cls.objects.exists():
+            return
+        for item in DEFAULT_DENTAL_SERVICES:
+            cls.objects.get_or_create(
+                key=item['key'],
+                defaults={
+                    'name': item['name'],
+                    'duration_minutes': item['duration_minutes'],
+                    'price': item['price'],
+                    'is_active': True,
+                    'order': item['order'],
+                },
+            )
+
+    def __str__(self):
+        return f"{self.name} — {self.price:,.0f} so'm ({self.duration_minutes} daq)"

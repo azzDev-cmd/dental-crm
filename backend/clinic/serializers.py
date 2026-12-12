@@ -8,12 +8,33 @@ from .models import (
     Payment,
     ClinicProfile,
     PatientTooth,
+    DentalService,
     FDI_TEETH,
 )
 
 
 def _format_decimal(value):
     return f"{Decimal(value or 0):.2f}"
+
+
+def _parse_money_input(raw_value):
+    if raw_value is None:
+        return None
+    raw = str(raw_value).strip().replace(' ', '')
+    if not raw:
+        return raw_value
+    if ',' in raw and '.' not in raw:
+        parts = raw.split(',')
+        if len(parts) == 2 and len(parts[1]) in (1, 2):
+            raw = f"{parts[0]}.{parts[1]}"
+        else:
+            raw = raw.replace(',', '')
+    else:
+        raw = raw.replace(',', '')
+    try:
+        return Decimal(raw)
+    except (InvalidOperation, TypeError, ValueError):
+        return raw_value
 
 
 # -------------------------------------------------------------
@@ -42,20 +63,9 @@ class TreatmentSerializer(serializers.ModelSerializer):
             normalized = data.copy()
             if 'price' not in normalized and 'amount' in normalized:
                 normalized['price'] = normalized.pop('amount')
-            if 'price' in normalized and normalized.get('price') is not None:
-                raw_price = str(normalized.get('price')).strip().replace(' ', '')
-                if ',' in raw_price and '.' not in raw_price:
-                    parts = raw_price.split(',')
-                    if len(parts) == 2 and len(parts[1]) in (1, 2):
-                        raw_price = f"{parts[0]}.{parts[1]}"
-                    else:
-                        raw_price = raw_price.replace(',', '')
-                else:
-                    raw_price = raw_price.replace(',', '')
-                try:
-                    normalized['price'] = Decimal(raw_price)
-                except (InvalidOperation, TypeError, ValueError):
-                    pass
+            for money_field in ('price', 'original_price', 'discount_value'):
+                if money_field in normalized and normalized.get(money_field) not in (None, ''):
+                    normalized[money_field] = _parse_money_input(normalized.get(money_field))
             if 'status' not in normalized and ('is_completed' in normalized or 'completed' in normalized):
                 raw_completed = normalized.pop('is_completed', normalized.pop('completed', None))
                 is_done = (
@@ -76,6 +86,16 @@ class TreatmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Xizmat narxi 0 dan kichik bo'lishi mumkin emas.")
         return value
 
+    def validate_original_price(self, value):
+        if value is not None and value < Decimal('0.00'):
+            raise serializers.ValidationError("Asl narx 0 dan kichik bo'lishi mumkin emas.")
+        return value
+
+    def validate_discount_value(self, value):
+        if value is not None and value < Decimal('0.00'):
+            raise serializers.ValidationError("Chegirma qiymati manfiy bo'lishi mumkin emas.")
+        return value
+
     class Meta:
         model = Treatment
         fields = [
@@ -84,12 +104,58 @@ class TreatmentSerializer(serializers.ModelSerializer):
             'tooth_number',
             'procedure_name',
             'price',
+            'original_price',
+            'discount_type',
+            'discount_value',
             'status',
             'status_display',
             'is_completed',
             'is_paid',
             'performed_at',
         ]
+
+
+class DentalServiceSerializer(serializers.ModelSerializer):
+    """Klinika xizmatlari va umumiy narxlar katalogi serializeri"""
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            normalized = data.copy()
+            if 'price' in normalized and normalized.get('price') not in (None, ''):
+                normalized['price'] = _parse_money_input(normalized.get('price'))
+            data = normalized
+        return super().to_internal_value(data)
+
+    def validate_name(self, value):
+        cleaned = str(value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Xizmat nomini kiriting.")
+        return cleaned
+
+    def validate_price(self, value):
+        if value is None or value < Decimal('0.00'):
+            raise serializers.ValidationError("Xizmat narxi 0 dan kichik bo'lishi mumkin emas.")
+        return value
+
+    def validate_duration_minutes(self, value):
+        if value is None or value < 15 or value > 240:
+            raise serializers.ValidationError("Davomiylik 15 dan 240 daqiqagacha bo'lishi kerak.")
+        return value
+
+    class Meta:
+        model = DentalService
+        fields = [
+            'id',
+            'key',
+            'name',
+            'duration_minutes',
+            'price',
+            'is_active',
+            'order',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['created_at', 'updated_at']
 
 
 class PaymentSerializer(serializers.ModelSerializer):

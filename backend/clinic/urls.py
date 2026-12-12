@@ -5,10 +5,12 @@ from .views import (
     AppointmentViewSet,
     TreatmentViewSet,
     PaymentViewSet,
+    DentalServiceViewSet,
     clinic_profile_view,
     click_webhook_view,
     health_check,
     payme_webhook_view,
+    portal_services_view,
     revenue_stats_view,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
@@ -25,12 +27,14 @@ router.register(r'patients', PatientViewSet, basename='patient')
 router.register(r'appointments', AppointmentViewSet, basename='appointment')
 router.register(r'treatments', TreatmentViewSet, basename='treatment')
 router.register(r'payments', PaymentViewSet, basename='payment')
+router.register(r'services', DentalServiceViewSet, basename='service')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
     path('stats/revenue/', revenue_stats_view, name='revenue-stats'),
     path('profile/', clinic_profile_view, name='clinic-profile'),
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
+    path('portal/services/', portal_services_view, name='portal-services'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
     path('telegram/link-webapp/', telegram_link_webapp, name='telegram-link-webapp'),
     path('portal/role/', portal_role_view, name='portal-role'),

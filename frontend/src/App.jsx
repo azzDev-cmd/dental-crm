@@ -5,7 +5,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent
 } from 'lucide-react';
 import {
   dentalApi,
@@ -47,7 +47,56 @@ import {
 } from './utils/paymentFormatters';
 
 const APP_VERSION = '1.0.0';
-const clinicServices = ['Tish tozalash', 'Plomba', 'Implant', 'Tish olish', 'Ko‘rik'];
+const SERVICES_STORAGE_KEY = 'dental_crm_services_v1';
+const DEFAULT_CATALOG_SERVICES = [
+  { id: 'default-checkup', key: 'checkup', name: 'Ko‘rik', duration_minutes: 30, price: '100000.00', is_active: true, order: 1 },
+  { id: 'default-cleaning', key: 'cleaning', name: 'Tish tozalash', duration_minutes: 30, price: '300000.00', is_active: true, order: 2 },
+  { id: 'default-filling', key: 'filling', name: 'Plomba', duration_minutes: 45, price: '400000.00', is_active: true, order: 3 },
+  { id: 'default-extraction', key: 'extraction', name: 'Tish olish', duration_minutes: 30, price: '350000.00', is_active: true, order: 4 },
+  { id: 'default-implant', key: 'implant', name: 'Implant', duration_minutes: 60, price: '3500000.00', is_active: true, order: 5 },
+];
+const SERVICE_DEFAULT_UZ_NAMES = {
+  checkup: ['ko‘rik', "ko'rik"],
+  cleaning: ['tish tozalash'],
+  filling: ['plomba'],
+  extraction: ['tish olish'],
+  implant: ['implant'],
+};
+const SERVICE_LABEL_KEYS = {
+  checkup: 'serviceCheckup',
+  cleaning: 'serviceCleaning',
+  filling: 'serviceFilling',
+  extraction: 'serviceExtraction',
+  implant: 'serviceImplant',
+};
+const getCatalogServiceLabel = (service, t) => {
+  const key = SERVICE_LABEL_KEYS[service?.key];
+  const rawName = String(service?.name || '').trim();
+  const defaultNames = SERVICE_DEFAULT_UZ_NAMES[service?.key] || [];
+  if (key && (!rawName || defaultNames.includes(rawName.toLowerCase()))) {
+    return t(key);
+  }
+  return rawName;
+};
+const getCachedServices = () => {
+  try {
+    const raw = window.localStorage.getItem(SERVICES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+const saveCachedServices = (list) => {
+  try {
+    if (Array.isArray(list)) {
+      window.localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(list));
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
 const PAYMENT_METHOD_OPTIONS = [
   { value: 'CASH', labelKey: 'paymentCash', Icon: Banknote },
   { value: 'CARD', labelKey: 'paymentCard', Icon: CreditCard },
@@ -632,10 +681,23 @@ export default function App() {
   const [patientServiceTab, setPatientServiceTab] = useState('planned');
   const [serviceActionId, setServiceActionId] = useState(null);
   const [serviceError, setServiceError] = useState('');
-  const [editingTreatmentId, setEditingTreatmentId] = useState(null);
-  const [treatmentPriceDraft, setTreatmentPriceDraft] = useState('');
-  const [treatmentPriceError, setTreatmentPriceError] = useState('');
-  const [savingPriceTreatmentId, setSavingPriceTreatmentId] = useState(null);
+  const [catalogServices, setCatalogServices] = useState(() => getCachedServices() || DEFAULT_CATALOG_SERVICES);
+  const [editingServiceId, setEditingServiceId] = useState(null);
+  const [serviceDraft, setServiceDraft] = useState({ name: '', duration_minutes: '30', price: '' });
+  const [savingServiceId, setSavingServiceId] = useState(null);
+  const [deletingServiceId, setDeletingServiceId] = useState(null);
+  const [isAddingServiceOpen, setIsAddingServiceOpen] = useState(false);
+  const [newServiceDraft, setNewServiceDraft] = useState({ name: '', duration_minutes: '30', price: '' });
+  const [isCreatingService, setIsCreatingService] = useState(false);
+  const [serviceCatalogError, setServiceCatalogError] = useState('');
+  const [serviceCatalogNotice, setServiceCatalogNotice] = useState('');
+  const [discountTarget, setDiscountTarget] = useState(null);
+  const [discountMode, setDiscountMode] = useState('PERCENT');
+  const [discountPercentDraft, setDiscountPercentDraft] = useState('');
+  const [discountAmountDraft, setDiscountAmountDraft] = useState('');
+  const [discountFinalPriceDraft, setDiscountFinalPriceDraft] = useState('');
+  const [discountError, setDiscountError] = useState('');
+  const [isSavingDiscount, setIsSavingDiscount] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -668,6 +730,7 @@ export default function App() {
     patientDetails: false,
     appointmentEdit: false,
     payment: false,
+    discount: false,
     newPatient: false,
     profileEdit: false,
   });
@@ -961,6 +1024,23 @@ export default function App() {
     }
   }, []);
 
+  const fetchCatalogServices = useCallback(async (config = {}) => {
+    try {
+      const response = await dentalApi.getServices({}, config);
+      const list = Array.isArray(response?.data)
+        ? response.data
+        : response?.data?.results;
+      if (Array.isArray(list) && list.length > 0) {
+        setCatalogServices(list);
+        saveCachedServices(list);
+      }
+      return true;
+    } catch (error) {
+      console.warn('Xizmatlar katalogini yuklashda xatolik:', error);
+      return false;
+    }
+  }, []);
+
   const handleLanguageChange = useCallback((nextLang) => {
     if (!supportedLanguages.includes(nextLang)) return;
     hasManualLanguageOverrideRef.current = true;
@@ -1034,6 +1114,8 @@ export default function App() {
     const hasPatientsCache = cachedPatientsList.length > 0;
     const cachedProfile = getCachedProfile();
     const hasProfileCache = Boolean(cachedProfile);
+    const cachedServicesList = getCachedServices();
+    const hasServicesCache = Boolean(cachedServicesList);
 
     if (cachedDashboard?.todayData) {
       setTodayData(cachedDashboard.todayData);
@@ -1046,6 +1128,9 @@ export default function App() {
     }
     if (cachedProfile) {
       setSharedProfile((current) => current || cachedProfile);
+    }
+    if (cachedServicesList) {
+      setCatalogServices(cachedServicesList);
     }
 
     void Promise.allSettled([
@@ -1063,8 +1148,12 @@ export default function App() {
         retries: hasProfileCache ? 0 : 1,
         ...(hasProfileCache ? { timeout: 12000 } : {}),
       }),
+      fetchCatalogServices({
+        retries: hasServicesCache ? 0 : 1,
+        ...(hasServicesCache ? { timeout: 12000 } : {}),
+      }),
     ]);
-  }, [portalRole, fetchDashboardData, fetchPatients, fetchClinicProfile]);
+  }, [portalRole, fetchDashboardData, fetchPatients, fetchClinicProfile, fetchCatalogServices]);
 
   useEffect(() => {
     if (portalRole !== 'dentist') return;
@@ -1152,6 +1241,7 @@ export default function App() {
         fetchPatients(''),
         fetchDashboardData(selectedDate),
         fetchClinicProfile(),
+        fetchCatalogServices(),
         selectedPatient ? refreshPatientDetails(selectedPatient.id) : Promise.resolve(true),
       ]);
       if (results.some((result) => result === false)) {
@@ -1817,10 +1907,9 @@ export default function App() {
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
-    setEditingTreatmentId(null);
-    setTreatmentPriceDraft('');
-    setTreatmentPriceError('');
-    setSavingPriceTreatmentId(null);
+    setDiscountTarget(null);
+    setDiscountError('');
+    clearModalClosing('discount');
 
     try {
       const response = await dentalApi.getPatientDetail(patient.id, {
@@ -1916,6 +2005,7 @@ export default function App() {
     return Promise.allSettled([
       fetchDashboardData(date, { background: true }),
       fetchPatients('', { background: true }),
+      fetchCatalogServices(),
       ...detailIds.map((id) =>
         dentalApi.getPatientDetail(id).then((res) => {
           if (res?.data) {
@@ -1928,7 +2018,7 @@ export default function App() {
         })
       ),
     ]);
-  }, [fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
+  }, [fetchCatalogServices, fetchDashboardData, fetchPatients, patientDetails?.id, selectedDate, selectedPatient?.id, syncPatientAcrossState]);
 
   useEffect(() => {
     const initData = getTelegramWebApp()?.initData || '';
@@ -2058,45 +2148,287 @@ export default function App() {
     return Number.isFinite(numeric) && numeric >= 0 ? numeric : Number.NaN;
   };
 
-  const openTreatmentPriceEditor = (treatment) => {
-    if (!treatment || treatment.is_paid || savingPriceTreatmentId !== null) return;
-    const numericPrice = Number(treatment.price ?? 0);
-    setEditingTreatmentId(treatment.id);
-    setTreatmentPriceDraft(
-      Number.isFinite(numericPrice)
-        ? numericPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })
-        : ''
-    );
-    setTreatmentPriceError('');
+  const formatEditablePrice = (value) => {
+    const num = Number(value ?? 0);
+    if (!Number.isFinite(num)) return '';
+    return Number.isInteger(num) ? String(num) : String(Math.round(num * 100) / 100);
+  };
+
+  const openServiceEditor = (service) => {
+    setServiceCatalogError('');
+    setServiceCatalogNotice('');
+    setEditingServiceId(service.id);
+    setServiceDraft({
+      name: service.name || '',
+      duration_minutes: String(service.duration_minutes || 30),
+      price: formatEditablePrice(service.price),
+    });
+  };
+
+  const cancelServiceEditor = () => {
+    if (savingServiceId !== null) return;
+    setEditingServiceId(null);
+    setServiceDraft({ name: '', duration_minutes: '30', price: '' });
+    setServiceCatalogError('');
+  };
+
+  const handleSaveCatalogService = async (event, service) => {
+    event.preventDefault();
+    if (!service || savingServiceId !== null) return;
+    const parsedPrice = parseTreatmentPriceInput(serviceDraft.price);
+    const parsedDuration = Number(serviceDraft.duration_minutes);
+    const trimmedName = String(serviceDraft.name || '').trim();
+    if (!trimmedName || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setServiceCatalogError(t('invalidPrice'));
+      return;
+    }
+    const safeDuration = Number.isFinite(parsedDuration)
+      ? Math.min(240, Math.max(15, Math.round(parsedDuration)))
+      : (service.duration_minutes || 30);
+
+    setServiceCatalogError('');
+    setServiceCatalogNotice('');
+    setSavingServiceId(service.id);
+    try {
+      const payload = {
+        name: trimmedName,
+        duration_minutes: safeDuration,
+        price: parsedPrice.toFixed(2),
+      };
+      const isPlaceholder = typeof service.id === 'string' && service.id.startsWith('default-');
+      const res = isPlaceholder
+        ? await dentalApi.createService({
+            key: service.key,
+            ...payload,
+            order: service.order || 0,
+            is_active: true,
+          })
+        : await dentalApi.updateService(service.id, payload);
+      if (res?.data) {
+        setCatalogServices((current) => {
+          const next = current.map((item) => (item.id === service.id ? res.data : item));
+          saveCachedServices(next);
+          return next;
+        });
+      }
+      await fetchCatalogServices();
+      setEditingServiceId(null);
+      setServiceCatalogNotice(t('serviceSaved'));
+    } catch (err) {
+      console.error('Xizmat narxini saqlashda xatolik:', err);
+      setServiceCatalogError(formatPaymentErrorMessage(err, t('serviceSaveFailed')));
+    } finally {
+      setSavingServiceId(null);
+    }
+  };
+
+  const handleCreateCatalogService = async (event) => {
+    event.preventDefault();
+    if (isCreatingService) return;
+    const parsedPrice = parseTreatmentPriceInput(newServiceDraft.price);
+    const parsedDuration = Number(newServiceDraft.duration_minutes || 30);
+    const trimmedName = String(newServiceDraft.name || '').trim();
+    if (!trimmedName || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setServiceCatalogError(t('invalidPrice'));
+      return;
+    }
+    const safeDuration = Number.isFinite(parsedDuration)
+      ? Math.min(240, Math.max(15, Math.round(parsedDuration)))
+      : 30;
+
+    setServiceCatalogError('');
+    setServiceCatalogNotice('');
+    setIsCreatingService(true);
+    try {
+      const res = await dentalApi.createService({
+        name: trimmedName,
+        duration_minutes: safeDuration,
+        price: parsedPrice.toFixed(2),
+        is_active: true,
+        order: catalogServices.length + 1,
+      });
+      if (res?.data) {
+        setCatalogServices((current) => {
+          const next = [...current, res.data];
+          saveCachedServices(next);
+          return next;
+        });
+      }
+      setNewServiceDraft({ name: '', duration_minutes: '30', price: '' });
+      setIsAddingServiceOpen(false);
+      setServiceCatalogNotice(t('serviceSaved'));
+    } catch (err) {
+      console.error("Yangi xizmat qo'shishda xatolik:", err);
+      setServiceCatalogError(formatPaymentErrorMessage(err, t('serviceSaveFailed')));
+    } finally {
+      setIsCreatingService(false);
+    }
+  };
+
+  const handleDeleteCatalogService = async (service) => {
+    if (!service || deletingServiceId !== null) return;
+    if (typeof service.id === 'string' && service.id.startsWith('default-')) return;
+    if (!window.confirm(t('serviceDeleteConfirm'))) return;
+
+    setServiceCatalogError('');
+    setServiceCatalogNotice('');
+    setDeletingServiceId(service.id);
+    try {
+      await dentalApi.deleteService(service.id);
+      setCatalogServices((current) => {
+        const next = current.filter((item) => item.id !== service.id);
+        saveCachedServices(next);
+        return next;
+      });
+      if (editingServiceId === service.id) {
+        setEditingServiceId(null);
+      }
+    } catch (err) {
+      console.error("Xizmatni o'chirishda xatolik:", err);
+      setServiceCatalogError(formatPaymentErrorMessage(err, t('serviceSaveFailed')));
+    } finally {
+      setDeletingServiceId(null);
+    }
+  };
+
+  const getDiscountOriginalPrice = (treatment) =>
+    Number(treatment?.original_price ?? treatment?.price ?? 0);
+
+  const openDiscountModal = (treatment) => {
+    if (!treatment || treatment.is_paid || isSavingDiscount) return;
+    clearModalClosing('discount');
+    const orig = getDiscountOriginalPrice(treatment);
+    const curr = Number(treatment.price ?? 0);
+    const savedMode = treatment.discount_type === 'AMOUNT' ? 'AMOUNT' : 'PERCENT';
+    const savedVal = Number(treatment.discount_value || 0);
+    const diff = Math.max(0, orig - curr);
+    const pct = savedMode === 'PERCENT' && savedVal > 0
+      ? savedVal
+      : (orig > 0 ? Math.round((diff / orig) * 10000) / 100 : 0);
+
+    setDiscountTarget(treatment);
+    setDiscountMode(savedMode);
+    setDiscountPercentDraft(diff > 0 ? String(pct) : '');
+    setDiscountAmountDraft(diff > 0 ? String(Math.round(diff)) : '');
+    setDiscountFinalPriceDraft(formatEditablePrice(curr));
+    setDiscountError('');
     setServiceError('');
   };
 
-  const closeTreatmentPriceEditor = () => {
-    if (savingPriceTreatmentId !== null) return;
-    setEditingTreatmentId(null);
-    setTreatmentPriceDraft('');
-    setTreatmentPriceError('');
+  const finalizeCloseDiscountModal = () => {
+    setDiscountTarget(null);
+    setDiscountMode('PERCENT');
+    setDiscountPercentDraft('');
+    setDiscountAmountDraft('');
+    setDiscountFinalPriceDraft('');
+    setDiscountError('');
+    clearModalClosing('discount');
   };
 
-  const handleSaveTreatmentPrice = async (event, treatment) => {
-    event.preventDefault();
-    if (!selectedPatient || !treatment || treatment.is_paid || savingPriceTreatmentId !== null) return;
+  const closeDiscountModal = () => {
+    if (isSavingDiscount) return;
+    startModalClosing('discount');
+  };
 
-    const parsedPrice = parseTreatmentPriceInput(treatmentPriceDraft);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setTreatmentPriceError(t('invalidPrice'));
+  const handleDiscountPercentChange = (rawPercent) => {
+    setDiscountError('');
+    setDiscountPercentDraft(rawPercent);
+    if (!discountTarget) return;
+    const orig = getDiscountOriginalPrice(discountTarget);
+    const cleaned = String(rawPercent ?? '').trim().replace(',', '.');
+    if (!cleaned) {
+      setDiscountAmountDraft('');
+      setDiscountFinalPriceDraft(formatEditablePrice(orig));
       return;
     }
+    const numeric = Number(cleaned);
+    if (!Number.isFinite(numeric)) return;
+    const clampedPct = Math.min(100, Math.max(0, numeric));
+    const discAmt = Math.round((orig * clampedPct) / 100);
+    const finalVal = Math.max(0, orig - discAmt);
+    setDiscountAmountDraft(String(discAmt));
+    setDiscountFinalPriceDraft(formatEditablePrice(finalVal));
+  };
 
-    const treatmentId = treatment.id;
+  const handleDiscountAmountChange = (rawAmount) => {
+    setDiscountError('');
+    setDiscountAmountDraft(rawAmount);
+    if (!discountTarget) return;
+    const orig = getDiscountOriginalPrice(discountTarget);
+    const cleaned = String(rawAmount ?? '').trim();
+    if (!cleaned) {
+      setDiscountPercentDraft('');
+      setDiscountFinalPriceDraft(formatEditablePrice(orig));
+      return;
+    }
+    const parsedAmt = parseTreatmentPriceInput(cleaned);
+    if (!Number.isFinite(parsedAmt)) return;
+    const clampedAmt = Math.min(orig, Math.max(0, parsedAmt));
+    const finalVal = Math.max(0, orig - clampedAmt);
+    const pct = orig > 0 ? Math.round((clampedAmt / orig) * 10000) / 100 : 0;
+    setDiscountPercentDraft(String(pct));
+    setDiscountFinalPriceDraft(formatEditablePrice(finalVal));
+  };
+
+  const handleDiscountFinalPriceChange = (rawFinal) => {
+    setDiscountError('');
+    setDiscountFinalPriceDraft(rawFinal);
+    if (!discountTarget) return;
+    const orig = getDiscountOriginalPrice(discountTarget);
+    const parsedFinal = parseTreatmentPriceInput(rawFinal);
+    if (!Number.isFinite(parsedFinal)) return;
+    const diff = Math.max(0, orig - parsedFinal);
+    const pct = orig > 0 ? Math.round((diff / orig) * 10000) / 100 : 0;
+    setDiscountAmountDraft(diff > 0 ? String(Math.round(diff)) : '0');
+    setDiscountPercentDraft(diff > 0 ? String(pct) : '0');
+  };
+
+  const handleSaveDiscount = async (event, overridePayload = null) => {
+    if (event) event.preventDefault();
+    if (!selectedPatient || !discountTarget || discountTarget.is_paid || isSavingDiscount) return;
+
+    const orig = getDiscountOriginalPrice(discountTarget);
+    let payload = overridePayload;
+    let targetNumericPrice = Number(overridePayload?.price ?? 0);
+
+    if (!payload) {
+      const parsedFinal = parseTreatmentPriceInput(discountFinalPriceDraft);
+      if (!Number.isFinite(parsedFinal) || parsedFinal < 0) {
+        setDiscountError(t('invalidPrice'));
+        return;
+      }
+      targetNumericPrice = parsedFinal;
+      if (parsedFinal < orig - 0.001) {
+        const diff = Math.max(0, orig - parsedFinal);
+        const rawPct = Number(String(discountPercentDraft ?? '').trim().replace(',', '.'));
+        const pct = Number.isFinite(rawPct) && rawPct > 0
+          ? Math.min(100, rawPct)
+          : (orig > 0 ? Math.round((diff / orig) * 10000) / 100 : 0);
+        const usePercent = discountMode === 'PERCENT' && pct > 0;
+        payload = {
+          price: parsedFinal.toFixed(2),
+          original_price: orig.toFixed(2),
+          discount_type: usePercent ? 'PERCENT' : 'AMOUNT',
+          discount_value: (usePercent ? pct : diff).toFixed(2),
+        };
+      } else {
+        payload = {
+          price: parsedFinal.toFixed(2),
+          original_price: null,
+          discount_type: 'NONE',
+          discount_value: '0.00',
+        };
+      }
+    }
+
+    const treatmentId = discountTarget.id;
     const targetPatientId = selectedPatient.id;
-    const formattedPrice = parsedPrice.toFixed(2);
-    setTreatmentPriceError('');
+    setDiscountError('');
     setServiceError('');
 
     await runMutation({
-      setSubmitting: (busy) => setSavingPriceTreatmentId(busy ? treatmentId : null),
-      execute: () => dentalApi.updateTreatmentPrice(treatmentId, formattedPrice),
+      setSubmitting: setIsSavingDiscount,
+      execute: () => dentalApi.updateTreatment(treatmentId, payload),
       verifyOnNetworkOrTimeout: async () => {
         const res = await dentalApi.getPatientDetail(targetPatientId, {
           timeout: 15000,
@@ -2109,7 +2441,7 @@ export default function App() {
           .find(
             (item) =>
               item.id === treatmentId &&
-              Math.abs(Number(item.price || 0) - parsedPrice) < 0.01
+              Math.abs(Number(item.price || 0) - targetNumericPrice) < 0.01
           );
         return matched ? { freshDetail, updatedTreatment: matched } : null;
       },
@@ -2118,24 +2450,23 @@ export default function App() {
           setPatientDetails(verified.freshDetail);
           syncPatientAcrossState(verified.freshDetail);
         } else {
-          const updatedTreatment = response?.data || { id: treatmentId, price: formattedPrice };
-          const nextPrice = updatedTreatment.price ?? formattedPrice;
-          const applyUpdatedPrice = (item) =>
+          const updatedTreatment = response?.data || { id: treatmentId, ...payload };
+          const applyUpdated = (item) =>
             item && item.id === treatmentId
-              ? { ...item, ...updatedTreatment, price: nextPrice }
+              ? { ...item, ...updatedTreatment }
               : item;
 
           setPatientDetails((current) => {
             if (!current || current.id !== targetPatientId) return current;
             const nextAppointments = (current.appointments || []).map((appointment) => ({
               ...appointment,
-              treatments: (appointment.treatments || []).map(applyUpdatedPrice),
+              treatments: (appointment.treatments || []).map(applyUpdated),
             }));
             const nextTreatments = Array.isArray(current.treatments)
-              ? current.treatments.map(applyUpdatedPrice)
+              ? current.treatments.map(applyUpdated)
               : current.treatments;
             const nextCompleted = Array.isArray(current.completed_treatments)
-              ? current.completed_treatments.map(applyUpdatedPrice)
+              ? current.completed_treatments.map(applyUpdated)
               : current.completed_treatments;
             const nextTotalCost = nextAppointments
               .filter((appt) => appt.status !== 'CANCELLED')
@@ -2158,18 +2489,16 @@ export default function App() {
             ...current,
             results: (current.results || []).map((appointment) => ({
               ...appointment,
-              treatments: (appointment.treatments || []).map(applyUpdatedPrice),
+              treatments: (appointment.treatments || []).map(applyUpdated),
             })),
           }));
         }
 
-        setEditingTreatmentId(null);
-        setTreatmentPriceDraft('');
-        setTreatmentPriceError('');
+        startModalClosing('discount');
       },
       onError: (err) => {
-        console.error('Xizmat narxini yangilashda xatolik:', err);
-        setTreatmentPriceError(formatPaymentErrorMessage(err, t('priceSaveFailed')));
+        console.error('Chegirmani saqlashda xatolik:', err);
+        setDiscountError(formatPaymentErrorMessage(err, t('discountSaveFailed')));
       },
       refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
@@ -2508,10 +2837,9 @@ export default function App() {
     window.clearTimeout(paymentSuccessTimerRef.current);
     setPaymentSuccessNotice('');
     setServiceError('');
-    setEditingTreatmentId(null);
-    setTreatmentPriceDraft('');
-    setTreatmentPriceError('');
-    setSavingPriceTreatmentId(null);
+    setDiscountTarget(null);
+    setDiscountError('');
+    clearModalClosing('discount');
     setPaymentError('');
     setPaymentCheckout(null);
     setPaymentAmount('');
@@ -2566,10 +2894,8 @@ export default function App() {
     setPaymentStatusNotice('');
     setPaymentSuccessNotice('');
     setServiceError('');
-    setEditingTreatmentId(null);
-    setTreatmentPriceDraft('');
-    setTreatmentPriceError('');
-    setSavingPriceTreatmentId(null);
+    setDiscountTarget(null);
+    setDiscountError('');
     setShowPaymentHistory(false);
     setShowAllPayments(false);
     setSavingToothNumber(null);
@@ -2580,12 +2906,13 @@ export default function App() {
     setPaymentTarget(null);
     clearModalClosing('patientDetails');
     clearModalClosing('payment');
+    clearModalClosing('discount');
   };
 
   const closePatientDetails = () => {
     if (
       serviceActionId !== null ||
-      savingPriceTreatmentId !== null ||
+      isSavingDiscount ||
       isSavingPayment ||
       savingToothNumber !== null
     ) {
@@ -3452,22 +3779,35 @@ export default function App() {
                     id="appointment-service"
                     value={newAppt.customService ? '__custom__' : newAppt.procedure_name}
                     onChange={(e) => {
-                      const customService = e.target.value === '__custom__';
+                      const val = e.target.value;
+                      const customService = val === '__custom__';
+                      if (customService) {
+                        setNewAppt({
+                          ...newAppt,
+                          customService: true,
+                          procedure_name: '',
+                        });
+                        return;
+                      }
+                      const matched = catalogServices.find((item) => item.name === val);
                       setNewAppt({
                         ...newAppt,
-                        customService,
-                        procedure_name: customService ? '' : e.target.value
+                        customService: false,
+                        procedure_name: val,
+                        ...(matched ? { price: formatEditablePrice(matched.price) } : {}),
                       });
                     }}
                     className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none truncate rounded-xl border border-slate-200/80 bg-white/75 py-2 pl-9 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                     required
                   >
                     <option value="">{t('selectService')}</option>
-                    {clinicServices.map((service, index) => (
-                      <option key={service} value={service}>
-                        {t(['serviceCleaning', 'serviceFilling', 'serviceImplant', 'serviceExtraction', 'serviceCheckup'][index])}
-                      </option>
-                    ))}
+                    {catalogServices
+                      .filter((service) => service.is_active !== false)
+                      .map((service) => (
+                        <option key={service.id ?? service.name} value={service.name}>
+                          {getCatalogServiceLabel(service, t)} — {formatMoney(service.price)}
+                        </option>
+                      ))}
                     <option value="__custom__">{t('customService')}</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
@@ -3633,6 +3973,214 @@ export default function App() {
                     </div>
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* Xizmatlar va Patient Portal narxlari katalogi */}
+            <div className="glass-card mb-3 space-y-3 rounded-3xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-900 dark:text-white">
+                    <ClipboardList className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <span>{t('servicesAndPrices')}</span>
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                    {t('portalServicesSubtitle')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setServiceCatalogError('');
+                    setServiceCatalogNotice('');
+                    setIsAddingServiceOpen((prev) => !prev);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  <span>{t('addService')}</span>
+                </button>
+              </div>
+
+              {serviceCatalogNotice && (
+                <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{serviceCatalogNotice}</span>
+                </p>
+              )}
+              {serviceCatalogError && (
+                <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
+                  {serviceCatalogError}
+                </p>
+              )}
+
+              {isAddingServiceOpen && (
+                <form
+                  onSubmit={handleCreateCatalogService}
+                  className="space-y-2.5 rounded-2xl border border-sky-200/80 bg-white/75 p-3 dark:border-white/15 dark:bg-slate-950/65"
+                >
+                  <input
+                    type="text"
+                    value={newServiceDraft.name}
+                    onChange={(e) => setNewServiceDraft({ ...newServiceDraft, name: e.target.value })}
+                    placeholder={t('serviceName')}
+                    disabled={isCreatingService}
+                    className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min="15"
+                      max="240"
+                      step="5"
+                      value={newServiceDraft.duration_minutes}
+                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, duration_minutes: e.target.value })}
+                      placeholder={t('serviceDurationMinutes')}
+                      disabled={isCreatingService}
+                      className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                      required
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={newServiceDraft.price}
+                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, price: e.target.value })}
+                      placeholder={t('servicePrice')}
+                      disabled={isCreatingService}
+                      className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                      required
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingServiceOpen(false)}
+                      disabled={isCreatingService}
+                      className="rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
+                    >
+                      {t('cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCreatingService}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                    >
+                      {isCreatingService && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                      <span>{isCreatingService ? t('saving') : t('save')}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-2">
+                {catalogServices.map((service) => {
+                  const isEditingThis = editingServiceId === service.id;
+                  const isSavingThis = savingServiceId === service.id;
+                  const isDeletingThis = deletingServiceId === service.id;
+                  const isPlaceholder = typeof service.id === 'string' && service.id.startsWith('default-');
+                  return (
+                    <div
+                      key={service.id ?? service.name}
+                      className="rounded-2xl border border-slate-200/90 bg-white/80 px-3.5 py-2.5 dark:border-white/14 dark:bg-slate-900/70"
+                    >
+                      {isEditingThis ? (
+                        <form onSubmit={(e) => handleSaveCatalogService(e, service)} className="space-y-2">
+                          <input
+                            type="text"
+                            value={serviceDraft.name}
+                            onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })}
+                            placeholder={t('serviceName')}
+                            disabled={isSavingThis}
+                            className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+                            required
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="number"
+                              min="15"
+                              max="240"
+                              step="5"
+                              value={serviceDraft.duration_minutes}
+                              onChange={(e) => setServiceDraft({ ...serviceDraft, duration_minutes: e.target.value })}
+                              placeholder={t('serviceDurationMinutes')}
+                              disabled={isSavingThis}
+                              className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+                              required
+                            />
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={serviceDraft.price}
+                              onChange={(e) => setServiceDraft({ ...serviceDraft, price: e.target.value })}
+                              placeholder={t('servicePrice')}
+                              disabled={isSavingThis}
+                              className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+                              required
+                            />
+                          </div>
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={cancelServiceEditor}
+                              disabled={isSavingThis}
+                              className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
+                            >
+                              {t('cancel')}
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={isSavingThis}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                            >
+                              {isSavingThis && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                              <span>{isSavingThis ? t('saving') : t('save')}</span>
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {getCatalogServiceLabel(service, t)}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                              {t('portalDurationMinutes', { minutes: service.duration_minutes || 30 })}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
+                              {formatMoney(service.price)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openServiceEditor(service)}
+                              disabled={savingServiceId !== null || deletingServiceId !== null}
+                              aria-label={t('editPrice')}
+                              title={t('edit')}
+                              className="rounded-xl border border-slate-200/80 bg-slate-50 p-1.5 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            {!isPlaceholder && catalogServices.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCatalogService(service)}
+                                disabled={savingServiceId !== null || deletingServiceId !== null}
+                                aria-label={t('delete')}
+                                className="rounded-xl border border-rose-200/70 bg-rose-50/80 p-1.5 text-rose-600 transition hover:bg-rose-100 dark:border-rose-400/20 dark:bg-rose-500/15 dark:text-rose-300"
+                              >
+                                {isDeletingThis
+                                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                  : <Trash2 className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -3945,10 +4493,7 @@ export default function App() {
                 <div className="grid grid-cols-2 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
                   <button
                     type="button"
-                    onClick={() => {
-                      setPatientServiceTab('planned');
-                      closeTreatmentPriceEditor();
-                    }}
+                    onClick={() => setPatientServiceTab('planned')}
                     className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
                       patientServiceTab === 'planned'
                         ? 'bg-white/85 text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
@@ -3959,10 +4504,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setPatientServiceTab('completed');
-                      closeTreatmentPriceEditor();
-                    }}
+                    onClick={() => setPatientServiceTab('completed')}
                     className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
                       patientServiceTab === 'completed'
                         ? 'bg-white/85 text-emerald-700 shadow-sm dark:bg-white/15 dark:text-emerald-300'
@@ -3982,9 +4524,16 @@ export default function App() {
                 {visibleTreatments.length ? (
                   <div className="space-y-2">
                     {visibleTreatments.map((treatment) => {
-                      const isEditingPrice = editingTreatmentId === treatment.id;
-                      const isSavingThisPrice = savingPriceTreatmentId === treatment.id;
-                      const parsedDraftPrice = parseTreatmentPriceInput(treatmentPriceDraft);
+                      const origPrice = Number(treatment.original_price ?? 0);
+                      const finalPrice = Number(treatment.price ?? 0);
+                      const hasDiscount = Number.isFinite(origPrice) && origPrice > finalPrice + 0.001;
+                      const discountBadgeText = hasDiscount
+                        ? (
+                            treatment.discount_type === 'PERCENT' && Number(treatment.discount_value) > 0
+                              ? `-${Number(treatment.discount_value).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}%`
+                              : `-${formatMoney(origPrice - finalPrice)}`
+                          )
+                        : '';
                       return (
                         <article key={treatment.id} className="glass-card rounded-3xl p-3.5 transition-all duration-200">
                           <div className="flex items-start justify-between gap-3">
@@ -4001,24 +4550,34 @@ export default function App() {
                                 )}
                               </p>
                               <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                <p className="text-[15px] font-bold text-slate-800 dark:text-slate-100">
+                                {hasDiscount && (
+                                  <span className="text-xs font-medium text-slate-400 line-through dark:text-slate-400">
+                                    {formatMoney(origPrice)}
+                                  </span>
+                                )}
+                                <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
                                   {formatMoney(treatment.price)}
                                 </p>
-                                {!treatment.is_paid && !isEditingPrice && (
+                                {hasDiscount && discountBadgeText && (
+                                  <span className="rounded-lg bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                                    {discountBadgeText}
+                                  </span>
+                                )}
+                                {!treatment.is_paid && (
                                   <button
                                     type="button"
-                                    onClick={() => openTreatmentPriceEditor(treatment)}
+                                    onClick={() => openDiscountModal(treatment)}
                                     disabled={
                                       serviceActionId !== null ||
-                                      savingPriceTreatmentId !== null ||
+                                      isSavingDiscount ||
                                       isSavingPayment
                                     }
-                                    aria-label={t('editPrice')}
-                                    title={t('editPrice')}
-                                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200/85 bg-white/75 px-2 py-1 text-xs font-medium text-sky-700 transition hover:bg-white active:scale-95 disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-sky-300 dark:hover:bg-white/15"
+                                    aria-label={t('giveDiscount')}
+                                    title={t('giveDiscount')}
+                                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200/90 bg-amber-50/85 px-2.5 py-1 text-xs font-semibold text-amber-700 transition hover:bg-amber-100/90 active:scale-95 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
                                   >
-                                    <Pencil className="h-3 w-3 shrink-0" />
-                                    <span>{t('editPrice')}</span>
+                                    <Percent className="h-3 w-3 shrink-0" />
+                                    <span>{t('giveDiscount')}</span>
                                   </button>
                                 )}
                               </div>
@@ -4030,7 +4589,7 @@ export default function App() {
                                   onClick={() => handleCompleteTreatment(treatment.id)}
                                   disabled={
                                     serviceActionId !== null ||
-                                    savingPriceTreatmentId !== null ||
+                                    isSavingDiscount ||
                                     isSavingPayment
                                   }
                                   className="flex items-center justify-center gap-1 rounded-xl bg-emerald-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
@@ -4054,13 +4613,12 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    closeTreatmentPriceEditor();
                                     openPaymentModal({ type: 'treatment', treatment });
                                   }}
                                   disabled={
                                     isSavingPayment ||
                                     serviceActionId !== null ||
-                                    savingPriceTreatmentId !== null
+                                    isSavingDiscount
                                   }
                                   className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                                 >
@@ -4076,64 +4634,6 @@ export default function App() {
                               )}
                             </div>
                           </div>
-
-                          {isEditingPrice && !treatment.is_paid && (
-                            <form
-                              onSubmit={(event) => handleSaveTreatmentPrice(event, treatment)}
-                              className="mt-3 space-y-2 border-t border-slate-200/80 pt-3 dark:border-white/12"
-                            >
-                              <label
-                                htmlFor={`treatment-price-${treatment.id}`}
-                                className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
-                              >
-                                {t('newPrice')}
-                              </label>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <input
-                                  id={`treatment-price-${treatment.id}`}
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={treatmentPriceDraft}
-                                  onChange={(event) => {
-                                    setTreatmentPriceDraft(event.target.value);
-                                    if (treatmentPriceError) setTreatmentPriceError('');
-                                  }}
-                                  disabled={isSavingThisPrice}
-                                  placeholder="100,000"
-                                  className="box-border min-h-[42px] min-w-[140px] flex-1 rounded-xl border border-slate-200/90 bg-white/85 px-3 py-2 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
-                                  autoFocus
-                                />
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={closeTreatmentPriceEditor}
-                                    disabled={isSavingThisPrice}
-                                    className="min-h-[40px] rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-                                  >
-                                    {t('cancel')}
-                                  </button>
-                                  <button
-                                    type="submit"
-                                    disabled={isSavingThisPrice || !Number.isFinite(parsedDraftPrice)}
-                                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                                  >
-                                    {isSavingThisPrice && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                                    <span>{isSavingThisPrice ? t('saving') : t('save')}</span>
-                                  </button>
-                                </div>
-                              </div>
-                              {Number.isFinite(parsedDraftPrice) && (
-                                <p className="text-xs font-medium text-sky-700 dark:text-sky-300">
-                                  {formatMoney(parsedDraftPrice)}
-                                </p>
-                              )}
-                              {treatmentPriceError && (
-                                <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
-                                  {treatmentPriceError}
-                                </p>
-                              )}
-                            </form>
-                          )}
                         </article>
                       );
                     })}
@@ -4695,6 +5195,210 @@ export default function App() {
                 )}
               </div>
             </form>
+        </Modal>
+      )}
+
+      {discountTarget && patientDetails && (
+        <Modal
+          isOpen={Boolean(discountTarget)}
+          isClosing={closingModals.discount}
+          canClose={!isSavingDiscount}
+          onRequestClose={closeDiscountModal}
+          onCloseComplete={finalizeCloseDiscountModal}
+          zIndexClass="z-[60]"
+          backdropClassName="items-center p-4"
+          dialogClassName="max-h-[90dvh] max-w-sm rounded-3xl p-5"
+          openAnimationClass="mac-genie-open"
+          ariaLabelledBy="discount-modal-title"
+        >
+          <header className="mb-4 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="discount-modal-title" className="flex items-center gap-1.5 text-base font-bold text-slate-900 dark:text-white">
+                <Percent className="h-4 w-4 text-amber-500" />
+                <span>{t('giveDiscount')}</span>
+              </h2>
+              <p className="mt-0.5 truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+                {discountTarget.procedure_name}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closeDiscountModal}
+              disabled={isSavingDiscount}
+              aria-label={t('closeModal')}
+              className="rounded-xl p-1.5 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </header>
+
+          {(() => {
+            const origPrice = getDiscountOriginalPrice(discountTarget);
+            const parsedFinal = parseTreatmentPriceInput(discountFinalPriceDraft);
+            const savings = Number.isFinite(parsedFinal) ? Math.max(0, origPrice - parsedFinal) : 0;
+            return (
+              <form onSubmit={(e) => handleSaveDiscount(e)} className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/65 px-3.5 py-2.5 dark:border-white/14 dark:bg-slate-950/60">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {t('originalPrice')}
+                  </span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white">
+                    {formatMoney(origPrice)}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {t('discountInputLabel')}
+                    </span>
+                    <div className="grid grid-cols-2 rounded-xl border border-slate-200/80 bg-white/60 p-0.5 dark:border-white/14 dark:bg-slate-950/60">
+                      <button
+                        type="button"
+                        onClick={() => setDiscountMode('PERCENT')}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                          discountMode === 'PERCENT'
+                            ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {t('discountPercent')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiscountMode('AMOUNT')}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                          discountMode === 'AMOUNT'
+                            ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {t('discountAmountLabel')}
+                      </button>
+                    </div>
+                  </div>
+
+                  {discountMode === 'PERCENT' ? (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                        {[5, 10, 15, 20, 25, 50].map((pct) => {
+                          const isActive = Number(discountPercentDraft) === pct;
+                          return (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => handleDiscountPercentChange(String(pct))}
+                              disabled={isSavingDiscount}
+                              className={`rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
+                                isActive
+                                  ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:border-sky-400 dark:bg-sky-400/20 dark:text-sky-300'
+                                  : 'border-slate-200/80 bg-white/65 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
+                              }`}
+                            >
+                              {pct}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        value={discountPercentDraft}
+                        onChange={(e) => handleDiscountPercentChange(e.target.value)}
+                        disabled={isSavingDiscount}
+                        placeholder="0 - 100%"
+                        className="box-border min-h-[42px] w-full rounded-2xl border border-slate-200/85 bg-white/85 px-3 py-2 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
+                      />
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={discountAmountDraft}
+                      onChange={(e) => handleDiscountAmountChange(e.target.value)}
+                      disabled={isSavingDiscount}
+                      placeholder="50,000"
+                      className="box-border min-h-[42px] w-full rounded-2xl border border-slate-200/85 bg-white/85 px-3 py-2 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="discount-final-price" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t('editFinalPrice')}
+                  </label>
+                  <input
+                    id="discount-final-price"
+                    type="text"
+                    inputMode="decimal"
+                    value={discountFinalPriceDraft}
+                    onChange={(e) => handleDiscountFinalPriceChange(e.target.value)}
+                    disabled={isSavingDiscount}
+                    placeholder="200,000"
+                    className="box-border min-h-[42px] w-full rounded-2xl border border-slate-200/85 bg-white/85 px-3 py-2 text-[16px] font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
+                    required
+                  />
+                  {Number.isFinite(parsedFinal) && (
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-sky-700 dark:text-sky-300">
+                        {t('finalPrice')}: {formatMoney(parsedFinal)}
+                      </span>
+                      {savings > 0 && (
+                        <span className="rounded-lg bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                          {t('discountSavings', { amount: formatMoney(savings) })}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {origPrice > Number(discountTarget.price ?? 0) && (
+                  <button
+                    type="button"
+                    disabled={isSavingDiscount}
+                    onClick={() =>
+                      handleSaveDiscount(null, {
+                        price: origPrice.toFixed(2),
+                        original_price: null,
+                        discount_type: 'NONE',
+                        discount_value: '0.00',
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-200/80 bg-white/60 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white disabled:opacity-50 dark:border-white/14 dark:bg-white/10 dark:text-slate-300"
+                  >
+                    {t('discountClear')}
+                  </button>
+                )}
+
+                {discountError && (
+                  <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
+                    {discountError}
+                  </p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={closeDiscountModal}
+                    disabled={isSavingDiscount}
+                    className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-3 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    {t('cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingDiscount || !Number.isFinite(parsedFinal)}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                  >
+                    {isSavingDiscount && <RefreshCw className="h-4 w-4 animate-spin" />}
+                    <span>{isSavingDiscount ? t('saving') : t('save')}</span>
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
         </Modal>
       )}
 

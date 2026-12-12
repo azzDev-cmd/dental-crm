@@ -681,6 +681,11 @@ export const dentalApi = {
       throw error;
     }
   },
+  updateTreatment: (id, data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/treatments/${id}/`, data, reqConfig),
+      config
+    ),
   updateTreatmentPrice: (id, price, config = {}) => {
     const raw = String(price ?? '').trim().replace(/\s+/g, '');
     const normalizedPrice = raw.replace(/,/g, (match, offset, full) => {
@@ -692,6 +697,33 @@ export const dentalApi = {
       config
     );
   },
+
+  // Klinika xizmatlari va umumiy narxlar katalogi
+  getServices: (params = {}, config = {}) =>
+    withRetry(
+      (attemptSignal) => api.get('/services/', noCacheParams(params, config, attemptSignal)),
+      {
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+        maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+        signal: config.signal,
+      }
+    ),
+  createService: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/services/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  updateService: (id, data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/services/${id}/`, data, reqConfig),
+      config
+    ),
+  deleteService: (id, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.delete(`/services/${id}/`, reqConfig),
+      config
+    ),
 
   // Bemor balansi va xizmat to'lovlari
   createPayment: (data, config = {}) =>

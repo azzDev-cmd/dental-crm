@@ -11,11 +11,12 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ClinicProfile, Patient, Payment, Treatment
+from .models import Appointment, ClinicProfile, DentalService, Patient, Payment, Treatment
 from .payment_gateways import build_gateway_checkout_info, generate_payment_order_id
 from .serializers import (
     AppointmentDetailSerializer,
     ClinicProfileSerializer,
+    DentalServiceSerializer,
     PaymentSerializer,
     TreatmentSerializer,
     _format_decimal,
@@ -23,16 +24,10 @@ from .serializers import (
 from .telegram import TelegramError, parse_verified_web_app_data
 
 
-PORTAL_SERVICES = [
-    {'key': 'checkup', 'name': 'Ko‘rik', 'price': '100000.00', 'duration_minutes': 30},
-    {'key': 'cleaning', 'name': 'Tish tozalash', 'price': '300000.00', 'duration_minutes': 30},
-    {'key': 'filling', 'name': 'Plomba', 'price': '400000.00', 'duration_minutes': 45},
-    {'key': 'extraction', 'name': 'Tish olish', 'price': '350000.00', 'duration_minutes': 30},
-    {'key': 'implant', 'name': 'Implant', 'price': '3500000.00', 'duration_minutes': 60},
-]
-
-_PORTAL_SERVICES_BY_KEY = {item['key']: item for item in PORTAL_SERVICES}
-_PORTAL_SERVICES_BY_NAME = {item['name'].lower(): item for item in PORTAL_SERVICES}
+def _get_active_portal_services():
+    DentalService.ensure_defaults()
+    services = DentalService.objects.filter(is_active=True).order_by('order', 'id')
+    return DentalServiceSerializer(services, many=True).data
 
 
 def _extract_init_data(request):
@@ -262,7 +257,7 @@ def _build_portal_payload(patient):
         'treatments': TreatmentSerializer(treatments, many=True).data,
         'payments': PaymentSerializer(payments, many=True).data,
         'clinic': ClinicProfileSerializer(clinic).data,
-        'services': PORTAL_SERVICES,
+        'services': _get_active_portal_services(),
     }
 
 
@@ -570,16 +565,21 @@ def portal_book_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    DentalService.ensure_defaults()
+    active_services = list(DentalService.objects.filter(is_active=True).order_by('order', 'id'))
+    services_by_key = {item.key.lower(): item for item in active_services if item.key}
+    services_by_name = {item.name.strip().lower(): item for item in active_services}
+
     service_key = str(data.get('service_key') or '').strip().lower()
     raw_procedure = str(data.get('procedure_name') or '').strip()
     matched_service = (
-        _PORTAL_SERVICES_BY_KEY.get(service_key)
-        or _PORTAL_SERVICES_BY_NAME.get(raw_procedure.lower())
+        services_by_key.get(service_key)
+        or services_by_name.get(raw_procedure.lower())
     )
-    procedure_name = (matched_service['name'] if matched_service else raw_procedure)[:255]
+    procedure_name = (matched_service.name if matched_service else raw_procedure)[:255]
 
     raw_duration = data.get('duration_minutes') or data.get('duration') or (
-        matched_service['duration_minutes'] if matched_service else getattr(settings, 'PORTAL_DEFAULT_SLOT_MINUTES', 30)
+        matched_service.duration_minutes if matched_service else getattr(settings, 'PORTAL_DEFAULT_SLOT_MINUTES', 30)
     )
     try:
         duration_minutes = int(raw_duration)
@@ -595,7 +595,7 @@ def portal_book_view(request):
         )
 
     if matched_service:
-        service_price = Decimal(matched_service['price'])
+        service_price = Decimal(matched_service.price)
     else:
         try:
             service_price = Decimal(str(data.get('price') or '0').strip() or '0')

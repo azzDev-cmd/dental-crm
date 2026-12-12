@@ -15,7 +15,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -31,6 +31,7 @@ from .serializers import (
     PaymentSerializer,
     ClinicProfileSerializer,
     PatientToothSerializer,
+    DentalServiceSerializer,
 )
 from .telegram import (
     TelegramError,
@@ -929,6 +930,33 @@ def clinic_profile_view(request):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class DentalServiceViewSet(viewsets.ModelViewSet):
+    """
+    Klinika xizmatlari va narxlar katalogi:
+    Dentist CRM orqali tahrirlash/qo'shish/o'chirish va Patient Portal uchun ro'yxat.
+    """
+    serializer_class = DentalServiceSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        DentalService.ensure_defaults()
+        queryset = DentalService.objects.all().order_by('order', 'id')
+        active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
+        if active_only in ('1', 'true', 'yes'):
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_services_view(request):
+    """Patient Portal uchun faol xizmatlar va narxlar ro'yxati."""
+    DentalService.ensure_defaults()
+    services = DentalService.objects.filter(is_active=True).order_by('order', 'id')
+    return Response(DentalServiceSerializer(services, many=True).data)
 
 
 @api_view(['POST'])

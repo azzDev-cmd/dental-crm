@@ -1940,3 +1940,145 @@ class PaymentGatewayWebhookTests(APITestCase):
         self.assertEqual(repeat_res.data['error'], 0)
         self.patient.refresh_from_db()
         self.assertEqual(Decimal(self.patient.balance_due), Decimal('200000.00'))
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='123456:TEST_BOT_TOKEN',
+    TELEGRAM_ADMIN_IDS=frozenset(),
+    DENTIST_TELEGRAM_IDS=frozenset(),
+)
+class DentalServiceAndDiscountTests(APITestCase):
+    def setUp(self):
+        self.patient = Patient.objects.create(
+            first_name='Catalog',
+            last_name='Patient',
+            phone='+998901234455',
+            telegram_chat_id=77889900,
+        )
+
+    def _portal_init_data(self):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({
+                'id': 77889900,
+                'first_name': 'Catalog',
+                'last_name': 'Patient',
+            }),
+        }
+        data_check_string = '\n'.join(
+            f'{key}={value}' for key, value in sorted(data.items())
+        )
+        secret_key = hmac.new(
+            b'WebAppData',
+            b'123456:TEST_BOT_TOKEN',
+            hashlib.sha256,
+        ).digest()
+        data['hash'] = hmac.new(
+            secret_key,
+            data_check_string.encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        return urlencode(data)
+
+    def test_service_catalog_update_and_create_reflects_in_portal_and_booking(self):
+        # 1) Initial GET /api/services/ returns the 5 default services
+        list_res = self.client.get(reverse('service-list'))
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 5)
+
+        plomba = next(item for item in list_res.data if item['key'] == 'filling')
+        patch_res = self.client.patch(
+            reverse('service-detail', kwargs={'pk': plomba['id']}),
+            {'price': '450,000', 'duration_minutes': 60},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(Decimal(patch_res.data['price']), Decimal('450000.00'))
+        self.assertEqual(patch_res.data['duration_minutes'], 60)
+
+        # 2) Create a new custom service
+        create_res = self.client.post(
+            reverse('service-list'),
+            {'name': 'Breket o‘rnatish', 'duration_minutes': 60, 'price': '2500000'},
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(create_res.data['price']), Decimal('2500000.00'))
+
+        # 3) Portal /api/portal/services/ and /api/portal/me/ reflect updated price
+        portal_services_res = self.client.get(reverse('portal-services'))
+        self.assertEqual(portal_services_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(portal_services_res.data), 6)
+
+        init_data = self._portal_init_data()
+        me_res = self.client.get(reverse('portal-me'), HTTP_X_TELEGRAM_INIT_DATA=init_data)
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        portal_plomba = next(item for item in me_res.data['services'] if item['key'] == 'filling')
+        self.assertEqual(Decimal(portal_plomba['price']), Decimal('450000.00'))
+        self.assertEqual(portal_plomba['duration_minutes'], 60)
+
+        # 4) Booking updated service in portal uses updated catalog price
+        target_date = (timezone.localdate() + timedelta(days=2)).isoformat()
+        book_res = self.client.post(
+            reverse('portal-book'),
+            {
+                'date': target_date,
+                'time': '10:00',
+                'service_key': 'filling',
+                'procedure_name': 'Plomba',
+            },
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+        )
+        self.assertEqual(book_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            Decimal(book_res.data['appointment']['treatments'][0]['price']),
+            Decimal('450000.00'),
+        )
+
+    def test_treatment_discount_persists_and_pay_treatment_uses_discounted_price(self):
+        self.client.post(
+            reverse('payment-list'),
+            {
+                'patient': self.patient.pk,
+                'amount_paid': '300000.00',
+                'payment_method': Payment.PaymentMethod.CASH,
+            },
+            format='json',
+        )
+        appt = Appointment.objects.create(
+            patient=self.patient,
+            appointment_time=timezone.now() + timedelta(hours=3),
+            status=Appointment.Status.PENDING,
+        )
+        treatment = Treatment.objects.create(
+            appointment=appt,
+            procedure_name='Plomba',
+            price=Decimal('250000.00'),
+            status=Treatment.Status.PLANNED,
+        )
+
+        discount_res = self.client.patch(
+            reverse('treatment-detail', kwargs={'pk': treatment.pk}),
+            {
+                'original_price': '250000.00',
+                'discount_type': 'PERCENT',
+                'discount_value': '20.00',
+                'price': '200000.00',
+            },
+            format='json',
+        )
+        self.assertEqual(discount_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(Decimal(discount_res.data['original_price']), Decimal('250000.00'))
+        self.assertEqual(discount_res.data['discount_type'], 'PERCENT')
+        self.assertEqual(Decimal(discount_res.data['discount_value']), Decimal('20.00'))
+        self.assertEqual(Decimal(discount_res.data['price']), Decimal('200000.00'))
+
+        pay_res = self.client.post(
+            reverse('payment-pay-treatment'),
+            {'treatment_id': treatment.pk},
+            format='json',
+        )
+        self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(pay_res.data['amount_paid']), Decimal('200000.00'))
+        self.assertEqual(pay_res.data['patient_balance_due'], '100000.00')

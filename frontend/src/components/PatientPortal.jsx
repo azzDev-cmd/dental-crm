@@ -38,6 +38,14 @@ const SERVICE_LABEL_KEYS = {
   implant: 'serviceImplant',
 };
 
+const DEFAULT_UZ_SERVICE_NAMES = {
+  checkup: ['ko‘rik', "ko'rik"],
+  cleaning: ['tish tozalash'],
+  filling: ['plomba'],
+  extraction: ['tish olish'],
+  implant: ['implant'],
+};
+
 const TOPUP_PRESETS = [100000, 250000, 500000, 1000000];
 
 const TOPUP_PROVIDERS = [
@@ -391,7 +399,12 @@ export default function PatientPortal({
 
   const serviceDisplayName = (service) => {
     const key = SERVICE_LABEL_KEYS[service?.key];
-    return key ? t(key) : service?.name || '';
+    const rawName = String(service?.name || '').trim();
+    const defaultNames = DEFAULT_UZ_SERVICE_NAMES[service?.key] || [];
+    if (key && (!rawName || defaultNames.includes(rawName.toLowerCase()))) {
+      return t(key);
+    }
+    return rawName;
   };
 
   return (

@@ -493,6 +493,27 @@ body {
   animation: modalBackdropFadeOut 200ms ease-out forwards;
 }
 
+@keyframes macGenieOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 38px, 0) scale(0.28, 0.16);
+    border-radius: 36px;
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.02, 1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+.mac-genie-open {
+  transform-origin: center bottom;
+  animation: macGenieOpen 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes chartBarRise {
   0% {
     opacity: 0.25;
@@ -637,7 +658,8 @@ body {
   }
 
   .modal-surface-enter,
-  .modal-backdrop-enter {
+  .modal-backdrop-enter,
+  .mac-genie-open {
     animation: modalBackdropFadeIn 100ms ease-out both;
     transform: none;
   }

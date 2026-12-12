@@ -15,6 +15,7 @@ export default function Modal({
   zIndexClass = 'z-50',
   backdropClassName = 'items-center p-4',
   dialogClassName = '',
+  openAnimationClass = 'modal-surface-enter',
   ariaLabelledBy,
   children,
 }) {
@@ -116,7 +117,7 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby={ariaLabelledBy}
         className={`glass-modal box-border w-full overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 border border-slate-200/80 bg-white/85 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#111827]/92 ${
-          isClosing ? 'modal-surface-exit' : 'modal-surface-enter'
+          isClosing ? 'modal-surface-exit' : openAnimationClass
         } ${dialogClassName}`}
         onClick={(event) => event.stopPropagation()}
       >
