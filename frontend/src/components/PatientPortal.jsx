@@ -584,7 +584,7 @@ export default function PatientPortal({
                         setBookingSuccess('');
                       }
                     }}
-                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                   />
                 </div>
               </div>
@@ -671,7 +671,7 @@ export default function PatientPortal({
                     onChange={(event) => setBookingNote(event.target.value)}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                     placeholder={t('exampleNote')}
-                    className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                    className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                   />
                 </div>
               </div>
@@ -1006,7 +1006,7 @@ export default function PatientPortal({
                   step="1000"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
-                  className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                  className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                   required
                 />
               </div>
