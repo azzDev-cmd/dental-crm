@@ -257,6 +257,10 @@ body {
     color: var(--color-slate-400);
   }
 
+  .keyboard-open main {
+    padding-bottom: 18rem !important;
+  }
+
   .dark .hover\:bg-slate-50:hover,
   .dark .hover\:bg-slate-100:hover,
   .dark .hover\:bg-slate-200:hover {

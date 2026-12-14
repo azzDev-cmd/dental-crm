@@ -1,5 +1,16 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ButtonSnowCap } from './SnowEffect';
+
+const isTextEntryElement = (el) => {
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color'].includes(type);
+  }
+  return false;
+};
 
 /**
  * Icon-only Floating Glass Tab Bar with a sliding liquid-droplet capsule indicator.
@@ -11,6 +22,45 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
   );
   const prevIndexRef = useRef(activeIndex);
   const dropletCoreRef = useRef(null);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    let blurTimer = 0;
+
+    const isMobileViewport = () =>
+      window.innerWidth <= 640 || window.matchMedia?.('(pointer: coarse)').matches;
+
+    const setKeyboardState = (open) => {
+      setIsKeyboardOpen(open);
+      document.documentElement.classList.toggle('keyboard-open', open);
+    };
+
+    const handleFocusIn = (event) => {
+      window.clearTimeout(blurTimer);
+      if (isMobileViewport() && isTextEntryElement(event.target)) {
+        setKeyboardState(true);
+      }
+    };
+
+    const handleFocusOut = () => {
+      window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (!isTextEntryElement(document.activeElement)) {
+          setKeyboardState(false);
+        }
+      }, 120);
+    };
+
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      window.clearTimeout(blurTimer);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+      document.documentElement.classList.remove('keyboard-open');
+    };
+  }, []);
 
   useEffect(() => {
     const prevIndex = prevIndexRef.current;
@@ -37,8 +87,16 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
   const tabCount = Math.max(1, items.length);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <nav className="app-bottom-nav relative pointer-events-auto mx-auto max-w-md rounded-3xl border border-white/80 bg-white/70 px-2 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
+    <div
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
+        isKeyboardOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
+      }`}
+    >
+      <nav
+        className={`app-bottom-nav relative mx-auto max-w-md rounded-3xl border border-white/80 bg-white/70 px-2 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)] ${
+          isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
+      >
         <ButtonSnowCap variant="nav" />
         <div className="relative flex w-full items-center">
           <div

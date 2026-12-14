@@ -669,7 +669,12 @@ export default function PatientPortal({
                     rows="2"
                     value={bookingNote}
                     onChange={(event) => setBookingNote(event.target.value)}
-                    onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+                    onFocus={(event) => {
+                      const target = event.currentTarget;
+                      const liftField = () => target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      window.setTimeout(liftField, 120);
+                      window.setTimeout(liftField, 360);
+                    }}
                     placeholder={t('exampleNote')}
                     className="box-border block h-16 w-full min-w-0 max-w-full resize-none scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                   />
