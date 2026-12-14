@@ -412,7 +412,7 @@ export function ButtonSnowCap({ variant = 'wide' }) {
 }
 
 /**
- * Fitted 3D Santa hat curved to hug the circular profile avatar frame snugly.
+ * Fitted 3D Santa hat mathematically curved to hug the circular profile avatar frame (cx=50, cy=50, r=50).
  */
 export function SantaHat({ className = '' }) {
   const uid = useId().replace(/:/g, '');
@@ -422,41 +422,49 @@ export function SantaHat({ className = '' }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 64 46"
+      viewBox="0 0 100 100"
       fill="none"
-      className={`pointer-events-none absolute -top-[24%] left-[2%] z-20 w-[96%] -rotate-[6deg] drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
+      className={`pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
     >
       <defs>
-        <linearGradient id={redGradId} x1="14" y1="5" x2="50" y2="32" gradientUnits="userSpaceOnUse">
+        <linearGradient id={redGradId} x1="18" y1="-26" x2="88" y2="18" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#f87171" />
-          <stop offset="35%" stopColor="#dc2626" />
+          <stop offset="38%" stopColor="#dc2626" />
           <stop offset="100%" stopColor="#7f1d1d" />
         </linearGradient>
-        <linearGradient id={furGradId} x1="0" y1="22" x2="0" y2="39" gradientUnits="userSpaceOnUse">
+        <linearGradient id={furGradId} x1="50" y1="-8" x2="50" y2="24" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="70%" stopColor="#f1f5f9" />
-          <stop offset="100%" stopColor="#cbd5e1" />
+          <stop offset="72%" stopColor="#f8fafc" />
+          <stop offset="100%" stopColor="#e2e8f0" />
         </linearGradient>
       </defs>
 
-      {/* Fitted red conical hat curving cleanly over the circular rim */}
+      {/* Red hat body rising cleanly from the circular upper arc and drooping to the right */}
       <path
-        d="M 10 29 C 12 13, 25 4, 40 7.5 C 49 9.5, 55 16, 56.5 23.5 C 52.5 21.8, 48 21.5, 45 23.5 C 43 18.5, 38.5 16.5, 34 17.5 C 39 21, 44 25.5, 48 29.5 Q 30 22, 10 29 Z"
+        d="M 11 17 C 16 -12, 36 -30, 62 -25 C 79 -21, 90 -10, 95 4 C 88 2, 82 2, 77 6 C 74 -3, 66 -8, 57 -7 C 66 0, 74 7, 84 15 A 50 50 0 0 0 11 17 Z"
         fill={`url(#${redGradId})`}
       />
-      {/* Soft 3D specular highlight on crown */}
+      {/* Soft 3D crown highlight */}
       <path
-        d="M 16 24 C 19 13.5, 28 8, 39 10 C 31.5 11.2, 23.5 16, 20.5 24.5 Z"
+        d="M 22 7 C 28 -11, 42 -22, 60 -20 C 48 -17, 36 -8, 30 6 Z"
         fill="#fecaca"
         opacity="0.34"
       />
-      {/* Fluffy white pom-pom */}
-      <circle cx="56.5" cy="24" r="5" fill={`url(#${furGradId})`} />
-      <circle cx="55" cy="22.4" r="1.6" fill="#ffffff" opacity="0.9" />
-      {/* Curved white fur trim matching the circular avatar arc */}
+      {/* Fluffy white pom-pom at the drooping tip */}
+      <circle cx="95.5" cy="5.5" r="8.5" fill={`url(#${furGradId})`} />
+      <circle cx="93" cy="2.8" r="2.7" fill="#ffffff" opacity="0.92" />
+      {/* White fur brim following the exact circular arc (r=55 outer, r=45 inner) of the avatar frame */}
       <path
-        d="M 7.5 31.5 C 7 28, 10.5 25.5, 14.5 25.8 C 20 22.8, 26.5 21.6, 32 21.8 C 37.5 22, 43.5 23.4, 48.2 26.2 C 51.8 26, 54.5 28.4, 53.8 31.8 C 53.1 34.8, 49.5 35.8, 46.2 34.4 C 41.8 32.1, 36.8 30.8, 31.5 30.7 C 26 30.6, 20.4 31.8, 15.2 34.2 C 11.6 35.8, 8 34.8, 7.5 31.5 Z"
+        d="M 7.2 16.4 A 55 55 0 0 1 92.8 16.4 C 95.8 19.6, 93.4 25.4, 88.4 24.4 A 45 45 0 0 0 11.6 24.4 C 6.6 25.4, 4.2 19.6, 7.2 16.4 Z"
         fill={`url(#${furGradId})`}
+      />
+      {/* Subtle pure-white crest sheen on the fur trim */}
+      <path
+        d="M 15 12 A 51 51 0 0 1 85 12"
+        stroke="#ffffff"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        opacity="0.85"
       />
     </svg>
   );
@@ -484,16 +492,17 @@ export function HeaderWinterScene() {
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
     >
       <div className="relative mx-auto h-full max-w-md">
-        {/* Soft snow ledge along bottom border of header */}
+        {/* Crisp pure-white snow ledge along bottom border of header */}
         <svg
           viewBox="0 0 420 12"
           preserveAspectRatio="none"
-          className="absolute inset-x-0 bottom-0 h-[8px] w-full opacity-85 dark:opacity-75"
+          className="absolute inset-x-0 bottom-0 h-[8px] w-full"
         >
           <defs>
             <linearGradient id={ledgeGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.58" />
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+              <stop offset="68%" stopColor="#f8fafc" stopOpacity="0.98" />
+              <stop offset="100%" stopColor="#e0f2fe" stopOpacity="0.94" />
             </linearGradient>
           </defs>
           <path
