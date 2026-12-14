@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { ButtonSnowCap } from './SnowEffect';
 
 /**
  * Icon-only Floating Glass Tab Bar with a sliding liquid-droplet capsule indicator.
@@ -37,7 +38,8 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <nav className="app-bottom-nav pointer-events-auto mx-auto max-w-md rounded-3xl border border-white/80 bg-white/70 px-2 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
+      <nav className="app-bottom-nav relative pointer-events-auto mx-auto max-w-md rounded-3xl border border-white/80 bg-white/70 px-2 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)]">
+        <ButtonSnowCap variant="nav" />
         <div className="relative flex w-full items-center">
           <div
             aria-hidden="true"

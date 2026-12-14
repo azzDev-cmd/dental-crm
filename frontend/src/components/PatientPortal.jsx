@@ -20,7 +20,7 @@ import {
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
-import { ButtonSnowCap, SnowEffect } from './SnowEffect';
+import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -415,7 +415,8 @@ export default function PatientPortal({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
         />
-        <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
+        <HeaderWinterScene />
+        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <DoctorAvatar
               name={dentistDisplayName || t('portalHeaderTitle')}
@@ -474,7 +475,8 @@ export default function PatientPortal({
         {/* TAB 1: BOOK APPOINTMENT */}
         {activeTab === 'book' && (
           <div className="space-y-3">
-            <div className="glass-card rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
+            <div className="glass-card relative overflow-hidden rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
+              <ButtonSnowCap variant="card" />
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
@@ -932,11 +934,12 @@ export default function PatientPortal({
         {/* TAB 3: BALANCE & TOPUP */}
         {activeTab === 'balance' && patient && (
           <div className="space-y-3">
-            <div className={`glass-card rounded-3xl p-5 ${
+            <div className={`glass-card relative overflow-hidden rounded-3xl p-5 ${
               Number(patient.balance_due || 0) < 0
                 ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
                 : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'
             }`}>
+              <ButtonSnowCap variant="card" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('currentBalance')}</p>
               <p className={`mt-1 text-2xl font-bold tracking-tight ${
                 Number(patient.balance_due || 0) < 0

@@ -26,7 +26,7 @@ import DentalOnboarding from './components/DentalOnboarding';
 import FloatingTabBar from './components/FloatingTabBar';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
-import { ButtonSnowCap, SnowEffect } from './components/SnowEffect';
+import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './components/SnowEffect';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -205,18 +205,21 @@ const getDoctorProfile = (sharedProfile) => {
     telegram_username: '',
   };
 };
-function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base' }) {
+function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base', showSantaHat = true }) {
   return (
-    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none ${className}`}>
-      {avatar ? (
-        <img
-          src={avatar}
-          alt={name}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <span>{getInitials(name)}</span>
-      )}
+    <div className="relative inline-flex shrink-0">
+      <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none ${className}`}>
+        {avatar ? (
+          <img
+            src={avatar}
+            alt={name}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span>{getInitials(name)}</span>
+        )}
+      </div>
+      {showSantaHat && <SantaHat />}
     </div>
   );
 }
@@ -3411,7 +3414,8 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
         />
-        <div className="relative mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
+        <HeaderWinterScene />
+        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <DoctorAvatar
               name={doctorProfile.name}
@@ -3909,7 +3913,8 @@ export default function App() {
               </div>
             )}
 
-            <div className="glass-card mb-3 overflow-hidden rounded-3xl">
+            <div className="glass-card relative mb-3 overflow-hidden rounded-3xl">
+              <ButtonSnowCap variant="card" />
               <div className="bg-linear-to-br from-sky-500/90 to-blue-600/90 p-5 text-white backdrop-blur-md">
                 <div className="flex items-center gap-3.5">
                   <DoctorAvatar
@@ -5744,6 +5749,7 @@ export default function App() {
                 name={doctorProfile.name}
                 avatar={doctorProfile.avatar}
                 className="h-6 w-6 ring-1 ring-sky-500/40"
+                showSantaHat={false}
               />
             ) : (
               <UserCircle className="h-6 w-6" />
