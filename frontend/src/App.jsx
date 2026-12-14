@@ -3865,16 +3865,24 @@ export default function App() {
                   placeholder={t('exampleNote')}
                   value={newAppt.complaint_or_note}
                   onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
-                  onFocus={() => {
-                    const scrollToBottom = () => {
+                  onFocus={(e) => {
+                    const submitBtn = e.currentTarget.form?.querySelector('button[type="submit"]');
+                    const scrollToSubmit = () => {
+                      if (submitBtn) {
+                        submitBtn.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                        return;
+                      }
                       const bottom = Math.max(
                         document.documentElement?.scrollHeight || 0,
                         document.body?.scrollHeight || 0
                       );
                       window.scrollTo({ top: bottom, behavior: 'smooth' });
                     };
-                    window.setTimeout(scrollToBottom, 120);
-                    window.setTimeout(scrollToBottom, 360);
+                    if (window.visualViewport) {
+                      window.visualViewport.addEventListener('resize', scrollToSubmit, { once: true });
+                    }
+                    window.setTimeout(scrollToSubmit, 280);
+                    window.setTimeout(scrollToSubmit, 550);
                   }}
                   className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/80 bg-white/75 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
                 />
@@ -3886,7 +3894,7 @@ export default function App() {
               <button 
                 type="submit"
                 disabled={isCreatingAppointment}
-                className="relative box-border flex min-h-[46px] w-full min-w-0 max-w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-sky-600/25 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
+                className="relative box-border flex min-h-[46px] w-full min-w-0 max-w-full scroll-mb-6 items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-sky-600/25 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
               >
                 <ButtonSnowCap />
                 {isCreatingAppointment
