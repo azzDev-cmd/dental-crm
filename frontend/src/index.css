@@ -258,7 +258,7 @@ body {
   }
 
   .keyboard-open main {
-    padding-bottom: 18rem !important;
+    padding-bottom: 1.75rem !important;
   }
 
   .dark .hover\:bg-slate-50:hover,
