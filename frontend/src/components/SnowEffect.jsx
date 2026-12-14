@@ -422,9 +422,9 @@ export function SantaHat({ className = '' }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 -42 110 142"
+      viewBox="0 -42 122 142"
       fill="none"
-      style={{ top: '-42%', left: '0%', width: '110%', height: '142%' }}
+      style={{ top: '-42%', left: '0%', width: '122%', height: '142%' }}
       className={`pointer-events-none absolute z-20 overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
     >
       <defs>
@@ -440,33 +440,35 @@ export function SantaHat({ className = '' }) {
         </linearGradient>
       </defs>
 
-      {/* Red hat body rising cleanly from the circular upper arc and drooping to the right */}
-      <path
-        d="M 11 17 C 16 -12, 36 -30, 62 -25 C 79 -21, 90 -10, 95 4 C 88 2, 82 2, 77 6 C 74 -3, 66 -8, 57 -7 C 66 0, 74 7, 84 15 A 50 50 0 0 0 11 17 Z"
-        fill={`url(#${redGradId})`}
-      />
-      {/* Soft 3D crown highlight */}
-      <path
-        d="M 22 7 C 28 -11, 42 -22, 60 -20 C 48 -17, 36 -8, 30 6 Z"
-        fill="#fecaca"
-        opacity="0.34"
-      />
-      {/* Fluffy white pom-pom at the drooping tip */}
-      <circle cx="95.5" cy="5.5" r="8.5" fill={`url(#${furGradId})`} />
-      <circle cx="93" cy="2.8" r="2.7" fill="#ffffff" opacity="0.92" />
-      {/* White fur brim following the exact circular arc (r=55 outer, r=45 inner) of the avatar frame */}
-      <path
-        d="M 7.2 16.4 A 55 55 0 0 1 92.8 16.4 C 95.8 19.6, 93.4 25.4, 88.4 24.4 A 45 45 0 0 0 11.6 24.4 C 6.6 25.4, 4.2 19.6, 7.2 16.4 Z"
-        fill={`url(#${furGradId})`}
-      />
-      {/* Subtle pure-white crest sheen on the fur trim */}
-      <path
-        d="M 15 12 A 51 51 0 0 1 85 12"
-        stroke="#ffffff"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        opacity="0.85"
-      />
+      <g transform="rotate(18 50 50)">
+        {/* Red hat body rising cleanly from the circular upper arc and drooping to the right */}
+        <path
+          d="M 11 17 C 16 -12, 36 -30, 62 -25 C 79 -21, 90 -10, 95 4 C 88 2, 82 2, 77 6 C 74 -3, 66 -8, 57 -7 C 66 0, 74 7, 84 15 A 50 50 0 0 0 11 17 Z"
+          fill={`url(#${redGradId})`}
+        />
+        {/* Soft 3D crown highlight */}
+        <path
+          d="M 22 7 C 28 -11, 42 -22, 60 -20 C 48 -17, 36 -8, 30 6 Z"
+          fill="#fecaca"
+          opacity="0.34"
+        />
+        {/* Fluffy white pom-pom at the drooping tip */}
+        <circle cx="95.5" cy="5.5" r="8.5" fill={`url(#${furGradId})`} />
+        <circle cx="93" cy="2.8" r="2.7" fill="#ffffff" opacity="0.92" />
+        {/* White fur brim following the exact circular arc (r=55 outer, r=45 inner) of the avatar frame */}
+        <path
+          d="M 7.2 16.4 A 55 55 0 0 1 92.8 16.4 C 95.8 19.6, 93.4 25.4, 88.4 24.4 A 45 45 0 0 0 11.6 24.4 C 6.6 25.4, 4.2 19.6, 7.2 16.4 Z"
+          fill={`url(#${furGradId})`}
+        />
+        {/* Subtle pure-white crest sheen on the fur trim */}
+        <path
+          d="M 15 12 A 51 51 0 0 1 85 12"
+          stroke="#ffffff"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+      </g>
     </svg>
   );
 }
