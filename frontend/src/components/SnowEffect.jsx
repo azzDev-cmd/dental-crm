@@ -18,10 +18,9 @@ const SNOWFALL_STYLE = {
 function buildSnowflakeDataUrls(isDark) {
   const stroke = isDark ? '#ffffff' : '#60a5fa';
   const accent = isDark ? '#bae6fd' : '#38bdf8';
-  const core = isDark ? '#ffffff' : '#ffffff';
+  const core = '#ffffff';
 
   const svgs = [
-    // Classic 6-pointed star crystal
     `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
       <g stroke="${stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <line x1="16" y1="3" x2="16" y2="29"/>
@@ -36,7 +35,6 @@ function buildSnowflakeDataUrls(isDark) {
       </g>
       <circle cx="16" cy="16" r="2.2" fill="${core}" stroke="${accent}" stroke-width="1.1"/>
     </svg>`,
-    // Delicate hex-dendrite snowflake
     `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
       <g stroke="${stroke}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
         <line x1="16" y1="4" x2="16" y2="28"/>
@@ -51,7 +49,6 @@ function buildSnowflakeDataUrls(isDark) {
       <circle cx="26.4" cy="10" r="1.3" fill="${stroke}"/>
       <circle cx="5.6" cy="22" r="1.3" fill="${stroke}"/>
     </svg>`,
-    // Compact 8-ray frost sparkle crystal
     `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
       <g stroke="${stroke}" stroke-width="1.8" stroke-linecap="round">
         <line x1="16" y1="4" x2="16" y2="28"/>
@@ -158,83 +155,133 @@ export function SnowEffect() {
 
 const CAP_CONFIG = {
   wide: {
-    wrapperClass: '-top-[1.5px] inset-x-0 h-[12px] rounded-t-[inherit]',
-    viewBox: '0 0 220 16',
-    path: 'M 0 10 C 0 3, 7 0.5, 16 0.5 L 204 0.5 C 213 0.5, 220 3, 220 10 C 212 9.5, 206 13, 194 11.2 C 181 9.2, 169 13.5, 152 10.5 C 137 8, 124 13, 108 11 C 92 9, 78 13.5, 62 10.6 C 46 8, 34 12.6, 20 10.5 C 11 9.2, 5 11.2, 0 10 Z',
+    wrapperClass: '-top-[6px] inset-x-1.5 h-[16px]',
+    viewBox: '0 0 240 22',
+    // Pillowy, organic uneven snow mounds draping softly over the top rim
+    path: 'M 4 12 C 12 6, 26 2.5, 44 4.8 C 58 6.5, 68 8.2, 82 5.2 C 98 1.8, 118 2.2, 134 5.8 C 148 8.8, 162 4.2, 180 3.2 C 198 2.2, 214 5.5, 226 9.5 C 232 11.4, 236 12, 236 13 C 224 14.5, 212 12.2, 198 15 C 182 18.2, 166 13.5, 148 15.2 C 130 16.8, 114 13, 96 15.8 C 78 18.4, 62 13.6, 44 15.2 C 28 16.6, 14 14, 4 12 Z',
+    ridgePath: 'M 14 9.5 C 26 4.8, 42 5.2, 56 7.4 M 92 6.8 C 106 3.5, 122 4.2, 134 7.2 M 168 6.4 C 182 3.8, 198 4.6, 212 8.2',
     delay: '0s',
-    drops: ['18%', '52%', '82%'],
+    flakes: [
+      { left: '16%', delay: '0s', duration: '4.6s', size: 8, drift: '4px' },
+      { left: '38%', delay: '1.8s', duration: '5.2s', size: 7, drift: '-3px' },
+      { left: '54%', delay: '0.9s', duration: '4.9s', size: 9, drift: '3px' },
+      { left: '74%', delay: '2.7s', duration: '5.4s', size: 7.5, drift: '-4px' },
+      { left: '86%', delay: '3.6s', duration: '4.5s', size: 6.5, drift: '2px' },
+    ],
   },
   compact: {
-    wrapperClass: '-top-[1.5px] inset-x-0 h-[11px] rounded-t-[inherit]',
-    viewBox: '0 0 140 16',
-    path: 'M 0 10 C 0 3, 6 0.5, 14 0.5 L 126 0.5 C 134 0.5, 140 3, 140 10 C 132 10.8, 123 13, 110 10.8 C 97 8.5, 84 13.2, 70 10.8 C 56 8.6, 43 13.2, 29 10.6 C 17 8.6, 8 11.2, 0 10 Z',
-    delay: '2.2s',
-    drops: ['26%', '74%'],
+    wrapperClass: '-top-[5px] inset-x-1 h-[14px]',
+    viewBox: '0 0 140 22',
+    path: 'M 4 12 C 14 5.5, 28 3, 44 5.8 C 58 8.2, 72 3.2, 90 3.4 C 108 3.6, 124 6.8, 136 12 C 126 14.2, 112 12.6, 98 15.2 C 82 18, 66 13.4, 50 15.4 C 34 17.4, 18 13.6, 4 12 Z',
+    ridgePath: 'M 14 9 C 26 5.2, 38 5.4, 48 7.5 M 78 6.2 C 92 4.4, 108 5.5, 122 9',
+    delay: '1.8s',
+    flakes: [
+      { left: '24%', delay: '0.4s', duration: '4.7s', size: 7, drift: '3px' },
+      { left: '56%', delay: '2.1s', duration: '5.1s', size: 8, drift: '-3px' },
+      { left: '80%', delay: '3.4s', duration: '4.5s', size: 6.5, drift: '2px' },
+    ],
   },
   nav: {
-    wrapperClass: '-top-[2px] inset-x-3 h-[11px]',
-    viewBox: '0 0 360 16',
-    path: 'M 0 8 C 8 2, 24 0.5, 42 1.2 C 62 2, 82 0.5, 108 1.5 C 134 2.5, 160 0.5, 188 1.4 C 216 2.2, 246 0.5, 276 1.5 C 304 2.4, 332 0.8, 360 8 C 344 10.2, 326 8.2, 306 11.2 C 284 14, 260 8.5, 236 10.8 C 210 13.2, 186 8.2, 160 11 C 134 13.6, 108 8.4, 82 10.8 C 58 13, 34 8.5, 14 10.2 C 6 10.8, 2 9.4, 0 8 Z',
+    wrapperClass: '-top-[6px] inset-x-3 h-[15px]',
+    viewBox: '0 0 360 22',
+    path: 'M 4 12 C 18 5.5, 38 2.8, 62 5.4 C 84 7.8, 104 8.5, 126 5 C 148 1.6, 174 2.4, 196 6.2 C 216 9.5, 236 4.2, 262 3.2 C 288 2.2, 314 5, 336 8.8 C 346 10.6, 353 11.4, 356 12.2 C 340 14.4, 322 12.2, 302 15.2 C 280 18.2, 258 13.4, 234 15.4 C 210 17.2, 186 13, 162 15.6 C 138 18, 114 13.4, 90 15.2 C 66 17, 42 13.2, 22 14.4 C 12 15, 7 13.4, 4 12 Z',
+    ridgePath: 'M 22 8.8 C 38 4.8, 56 5, 72 7.2 M 136 6.4 C 156 3.5, 176 4.2, 192 7.2 M 248 6.4 C 270 3.8, 294 4.8, 316 8.2',
     delay: '1.1s',
-    drops: ['14%', '49%', '85%'],
+    flakes: [
+      { left: '12%', delay: '0.2s', duration: '4.8s', size: 8, drift: '4px' },
+      { left: '31%', delay: '1.9s', duration: '5.3s', size: 7, drift: '-3px' },
+      { left: '48%', delay: '0.8s', duration: '4.6s', size: 8.5, drift: '3px' },
+      { left: '68%', delay: '2.6s', duration: '5.1s', size: 7.5, drift: '-4px' },
+      { left: '84%', delay: '3.7s', duration: '4.7s', size: 7, drift: '3px' },
+    ],
   },
   card: {
-    wrapperClass: '-top-[1.5px] inset-x-0 h-[12px] rounded-t-[inherit]',
-    viewBox: '0 0 320 16',
-    path: 'M 0 11 C 0 3.5, 8 0.5, 20 0.5 L 300 0.5 C 312 0.5, 320 3.5, 320 11 C 308 9.2, 296 13.2, 278 10.6 C 258 7.8, 240 13.4, 218 10.4 C 196 7.4, 174 12.8, 152 10.2 C 128 7.4, 106 13, 84 10.2 C 62 7.5, 42 12.6, 22 10.2 C 11 9, 4 11.5, 0 11 Z',
-    delay: '3.1s',
-    drops: ['22%', '64%'],
+    wrapperClass: '-top-[5px] inset-x-2 h-[15px]',
+    viewBox: '0 0 320 22',
+    path: 'M 4 12 C 18 5.5, 38 3, 60 5.5 C 82 8, 102 4, 128 3.2 C 154 2.4, 178 7.5, 202 6.8 C 226 6, 248 2.8, 274 4.4 C 294 5.6, 308 8.6, 316 12 C 302 14.2, 286 12.2, 266 15 C 244 17.8, 222 13.2, 198 15.2 C 174 17, 150 13, 126 15.4 C 102 17.6, 78 13.4, 54 15 C 32 16.4, 16 13.6, 4 12 Z',
+    ridgePath: 'M 20 8.8 C 36 5, 52 5.4, 66 7.4 M 116 6.2 C 134 3.8, 152 4.6, 168 7.2 M 238 6.6 C 258 4.2, 278 5, 294 8.2',
+    delay: '2.4s',
+    flakes: [
+      { left: '18%', delay: '0.5s', duration: '5.0s', size: 7.5, drift: '3px' },
+      { left: '46%', delay: '2.2s', duration: '4.7s', size: 8, drift: '-3px' },
+      { left: '78%', delay: '3.5s', duration: '5.2s', size: 7, drift: '4px' },
+    ],
   },
 };
 
 /**
- * Seamless frosted snow blanket resting flush on the top edge of CTA buttons, cards, or nav bars.
+ * Natural 3D pillowy snow drift resting organically along the top rim of buttons,
+ * cards, and bottom navigation bar, with visible crystal flakes landing and settling onto it.
  */
 export function ButtonSnowCap({ variant = 'wide' }) {
   const uid = useId().replace(/:/g, '');
   const capGradId = `snow-cap-grad-${uid}`;
-  const highlightGradId = `snow-cap-hi-${uid}`;
+  const shadowGradId = `snow-cap-sh-${uid}`;
   const config = CAP_CONFIG[variant] || CAP_CONFIG.wide;
 
   return (
     <span
       aria-hidden="true"
-      className={`snow-button-cap pointer-events-none absolute z-20 block overflow-hidden select-none ${config.wrapperClass}`}
+      className={`snow-button-cap pointer-events-none absolute z-20 block overflow-visible select-none ${config.wrapperClass}`}
     >
+      {/* Landing crystal snowflakes drifting down and settling into the snow mound */}
+      {config.flakes.map((flake) => (
+        <svg
+          key={flake.left}
+          viewBox="0 0 16 16"
+          fill="none"
+          className="snow-cap-flake"
+          style={{
+            left: flake.left,
+            width: `${flake.size}px`,
+            height: `${flake.size}px`,
+            '--snow-drop-delay': flake.delay,
+            '--snow-drop-duration': flake.duration,
+            '--snow-drop-drift': flake.drift,
+          }}
+        >
+          <g stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round">
+            <line x1="8" y1="1.5" x2="8" y2="14.5" />
+            <line x1="2.4" y1="4.75" x2="13.6" y2="11.25" />
+            <line x1="13.6" y1="4.75" x2="2.4" y2="11.25" />
+          </g>
+          <circle cx="8" cy="8" r="1.4" fill="#e0f2fe" />
+        </svg>
+      ))}
+
+      {/* Organic pillowy snow mound */}
       <svg
         viewBox={config.viewBox}
         preserveAspectRatio="none"
-        className="snow-cap-mound h-full w-full"
+        className="snow-cap-mound h-full w-full overflow-visible"
         style={{ '--snow-cap-delay': config.delay }}
       >
         <defs>
           <linearGradient id={capGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.98" />
-            <stop offset="55%" stopColor="#f0f9ff" stopOpacity="0.92" />
-            <stop offset="100%" stopColor="#dbeafe" stopOpacity="0.72" />
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="58%" stopColor="#f0f9ff" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.82" />
           </linearGradient>
-          <linearGradient id={highlightGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+          <linearGradient id={shadowGradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={config.path} fill={`url(#${capGradId})`} />
-        <path d={config.path} fill={`url(#${highlightGradId})`} opacity="0.5" />
-      </svg>
-
-      {config.drops.map((leftPos, index) => (
-        <span
-          key={leftPos}
-          className="snow-cap-drop"
-          style={{ left: leftPos, '--snow-drop-delay': `${index * 2.2}s` }}
+        <path
+          d={config.ridgePath}
+          fill="none"
+          stroke={`url(#${shadowGradId})`}
+          strokeWidth="1.6"
+          strokeLinecap="round"
         />
-      ))}
+      </svg>
     </span>
   );
 }
 
 /**
- * Festive Santa hat worn cleanly on top of profile avatars.
+ * Fitted 3D Santa hat curved to hug the circular profile avatar frame snugly.
  */
 export function SantaHat({ className = '' }) {
   const uid = useId().replace(/:/g, '');
@@ -246,37 +293,38 @@ export function SantaHat({ className = '' }) {
       aria-hidden="true"
       viewBox="0 0 64 46"
       fill="none"
-      className={`pointer-events-none absolute -top-[30%] -left-[12%] z-20 w-[92%] -rotate-[12deg] drop-shadow-[0_2px_3px_rgba(15,23,42,0.28)] select-none ${className}`}
+      className={`pointer-events-none absolute -top-[24%] left-[2%] z-20 w-[96%] -rotate-[6deg] drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
     >
       <defs>
-        <linearGradient id={redGradId} x1="12" y1="4" x2="48" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ef4444" />
-          <stop offset="55%" stopColor="#dc2626" />
-          <stop offset="100%" stopColor="#991b1b" />
+        <linearGradient id={redGradId} x1="14" y1="5" x2="50" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f87171" />
+          <stop offset="35%" stopColor="#dc2626" />
+          <stop offset="100%" stopColor="#7f1d1d" />
         </linearGradient>
-        <linearGradient id={furGradId} x1="0" y1="24" x2="0" y2="42" gradientUnits="userSpaceOnUse">
+        <linearGradient id={furGradId} x1="0" y1="22" x2="0" y2="39" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#e2e8f0" />
+          <stop offset="70%" stopColor="#f1f5f9" />
+          <stop offset="100%" stopColor="#cbd5e1" />
         </linearGradient>
       </defs>
 
-      {/* Main red conical hat curving down to the right */}
+      {/* Fitted red conical hat curving cleanly over the circular rim */}
       <path
-        d="M 10 31 C 12 13, 25 4, 39 7 C 48 9, 54 16, 56 24 C 52 22, 47 21, 44 23 C 42 18, 37 16, 33 17 C 37 21, 41 26, 44 31 Z"
+        d="M 10 29 C 12 13, 25 4, 40 7.5 C 49 9.5, 55 16, 56.5 23.5 C 52.5 21.8, 48 21.5, 45 23.5 C 43 18.5, 38.5 16.5, 34 17.5 C 39 21, 44 25.5, 48 29.5 Q 30 22, 10 29 Z"
         fill={`url(#${redGradId})`}
       />
-      {/* Subtle light highlight on the fold */}
+      {/* Soft 3D specular highlight on crown */}
       <path
-        d="M 16 25 C 18 14, 27 8, 38 10 C 31 11, 23 16, 20 26 Z"
-        fill="#fca5a5"
-        opacity="0.32"
+        d="M 16 24 C 19 13.5, 28 8, 39 10 C 31.5 11.2, 23.5 16, 20.5 24.5 Z"
+        fill="#fecaca"
+        opacity="0.34"
       />
       {/* Fluffy white pom-pom */}
-      <circle cx="56" cy="24.5" r="5.4" fill={`url(#${furGradId})`} />
-      <circle cx="54.4" cy="22.8" r="1.8" fill="#ffffff" opacity="0.85" />
-      {/* Scalloped white fur brim hugging the avatar rim */}
+      <circle cx="56.5" cy="24" r="5" fill={`url(#${furGradId})`} />
+      <circle cx="55" cy="22.4" r="1.6" fill="#ffffff" opacity="0.9" />
+      {/* Curved white fur trim matching the circular avatar arc */}
       <path
-        d="M 6 33.5 C 6 29.2, 10.2 27.5, 14.5 28.6 C 17.5 27.2, 22 27.2, 25.5 28.4 C 29.2 27.1, 34 27.2, 37.5 28.6 C 41.8 27.6, 46.8 29.4, 46.8 33.6 C 46.8 37.4, 42.5 39.2, 38.2 38.4 C 34.4 39.6, 29.5 39.4, 26 38.3 C 22 39.6, 17 39.5, 13.6 38.3 C 9.4 39.2, 6 37.2, 6 33.5 Z"
+        d="M 7.5 31.5 C 7 28, 10.5 25.5, 14.5 25.8 C 20 22.8, 26.5 21.6, 32 21.8 C 37.5 22, 43.5 23.4, 48.2 26.2 C 51.8 26, 54.5 28.4, 53.8 31.8 C 53.1 34.8, 49.5 35.8, 46.2 34.4 C 41.8 32.1, 36.8 30.8, 31.5 30.7 C 26 30.6, 20.4 31.8, 15.2 34.2 C 11.6 35.8, 8 34.8, 7.5 31.5 Z"
         fill={`url(#${furGradId})`}
       />
     </svg>
@@ -284,13 +332,20 @@ export function SantaHat({ className = '' }) {
 }
 
 /**
- * Festive winter header decoration: snowman (qorbola), alpine skis (chang'i),
- * and New Year gift boxes (yangi yil sovg'alari) resting on a subtle snow ledge.
+ * 3D Dental-themed festive header decoration:
+ * Snowman (qorbola) holding a toothbrush, alpine skis (chang'i),
+ * and 3D New Year gifts with a sparkling tooth emblem — positioned cleanly
+ * in the open gap to the left of the right-side header buttons.
  */
 export function HeaderWinterScene() {
   const uid = useId().replace(/:/g, '');
-  const snowGradId = `hdr-snow-${uid}`;
+  const snow3dId = `hdr-snow3d-${uid}`;
   const ledgeGradId = `hdr-ledge-${uid}`;
+  const toothGradId = `hdr-tooth-${uid}`;
+  const redBoxFrontId = `hdr-redf-${uid}`;
+  const redBoxSideId = `hdr-reds-${uid}`;
+  const greenBoxFrontId = `hdr-grnf-${uid}`;
+  const greenBoxSideId = `hdr-grns-${uid}`;
 
   return (
     <div
@@ -302,108 +357,153 @@ export function HeaderWinterScene() {
         <svg
           viewBox="0 0 420 12"
           preserveAspectRatio="none"
-          className="absolute inset-x-0 bottom-0 h-[8px] w-full opacity-85 dark:opacity-70"
+          className="absolute inset-x-0 bottom-0 h-[8px] w-full opacity-85 dark:opacity-75"
         >
           <defs>
             <linearGradient id={ledgeGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
-              <stop offset="100%" stopColor="#dbeafe" stopOpacity="0.55" />
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.58" />
             </linearGradient>
           </defs>
           <path
-            d="M 0 12 L 0 8 C 28 3, 62 9, 98 6 C 138 2.5, 178 8.5, 224 5.5 C 268 2.5, 314 8.5, 360 5 C 386 3, 405 5.5, 420 7.5 L 420 12 Z"
+            d="M 0 12 L 0 8.2 C 28 3.4, 62 9, 98 6.2 C 138 2.8, 178 8.5, 224 5.5 C 268 2.6, 314 8.5, 360 5 C 386 3, 405 5.6, 420 7.6 L 420 12 Z"
             fill={`url(#${ledgeGradId})`}
           />
         </svg>
 
-        {/* Snowman + Skis + New Year Gifts nestled cleanly between title and right buttons */}
+        {/* Positioned left of the Theme/Language/Refresh buttons so nothing overlaps */}
         <svg
-          viewBox="0 0 148 48"
+          viewBox="0 0 124 48"
           fill="none"
-          className="absolute right-[130px] bottom-[1px] h-[36px] w-auto opacity-95 drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)] sm:right-[138px] sm:h-[40px]"
+          className="absolute right-[168px] bottom-[1px] h-[35px] w-auto opacity-98 drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)] sm:right-[176px] sm:h-[39px]"
         >
           <defs>
-            <radialGradient id={snowGradId} cx="38%" cy="32%" r="68%">
+            <radialGradient id={snow3dId} cx="32%" cy="28%" r="72%">
               <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="72%" stopColor="#eff6ff" />
-              <stop offset="100%" stopColor="#bfdbfe" />
+              <stop offset="56%" stopColor="#eff6ff" />
+              <stop offset="86%" stopColor="#bfdbfe" />
+              <stop offset="100%" stopColor="#93c5fd" />
             </radialGradient>
+            <radialGradient id={toothGradId} cx="35%" cy="25%" r="75%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="65%" stopColor="#f0f9ff" />
+              <stop offset="100%" stopColor="#bae6fd" />
+            </radialGradient>
+            <linearGradient id={redBoxFrontId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f87171" />
+              <stop offset="100%" stopColor="#dc2626" />
+            </linearGradient>
+            <linearGradient id={redBoxSideId} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#b91c1c" />
+              <stop offset="100%" stopColor="#7f1d1d" />
+            </linearGradient>
+            <linearGradient id={greenBoxFrontId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#059669" />
+            </linearGradient>
+            <linearGradient id={greenBoxSideId} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#047857" />
+              <stop offset="100%" stopColor="#065f46" />
+            </linearGradient>
           </defs>
 
-          {/* === SKIS (Chang'i) leaning behind/beside snowman === */}
-          <g transform="translate(8, 5)">
-            {/* Back ski */}
+          {/* Ground contact shadows for 3D depth */}
+          <ellipse cx="22" cy="44.2" rx="11" ry="2.2" fill="#0f172a" opacity="0.18" />
+          <ellipse cx="56" cy="44.4" rx="13" ry="2.5" fill="#0f172a" opacity="0.22" />
+          <ellipse cx="96" cy="44.4" rx="18" ry="2.4" fill="#0f172a" opacity="0.2" />
+
+          {/* === 3D ALPINE SKIS (Chang'i) === */}
+          <g transform="translate(5, 5)">
             <path
-              d="M 10 38 L 22 6 C 23 3.5, 25.5 2.5, 27.5 3.5"
+              d="M 8 38 L 19 6.5 C 20 4, 22.4 3, 24.4 4"
               stroke="#0284c7"
-              strokeWidth="3.2"
+              strokeWidth="3.3"
               strokeLinecap="round"
             />
-            <path d="M 12.5 31 L 20.5 10" stroke="#bae6fd" strokeWidth="1" strokeLinecap="round" />
-            {/* Front ski */}
+            <path d="M 10.2 31.5 L 17.8 10.5" stroke="#e0f2fe" strokeWidth="1" strokeLinecap="round" />
             <path
-              d="M 16 39 L 28 7 C 29 4.5, 31.5 3.5, 33.5 4.5"
+              d="M 14 39 L 25 7.5 C 26 5, 28.4 4, 30.4 5"
               stroke="#ef4444"
-              strokeWidth="3.2"
+              strokeWidth="3.3"
               strokeLinecap="round"
             />
-            <path d="M 18.5 32 L 26.5 11" stroke="#fecaca" strokeWidth="1" strokeLinecap="round" />
+            <path d="M 16.2 32.5 L 23.8 11.5" stroke="#fee2e2" strokeWidth="1" strokeLinecap="round" />
             {/* Ski pole */}
-            <line x1="6" y1="38" x2="15" y2="11" stroke="#64748b" strokeWidth="1.2" strokeLinecap="round" />
-            <circle cx="8" cy="32.5" r="2.1" stroke="#38bdf8" strokeWidth="1" fill="none" />
+            <line x1="4.5" y1="38.5" x2="13" y2="12" stroke="#94a3b8" strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="6.2" cy="33.2" r="2" stroke="#38bdf8" strokeWidth="1" fill="none" />
           </g>
 
-          {/* === SNOWMAN (Qorbola) === */}
-          <g transform="translate(46, 3)">
-            {/* Twig arms */}
-            <path d="M 12 24 L 3 18 M 6 20 L 4 15.5" stroke="#78350f" strokeWidth="1.35" strokeLinecap="round" />
-            <path d="M 32 24 L 41 18.5 M 38 20.5 L 40 16" stroke="#78350f" strokeWidth="1.35" strokeLinecap="round" />
+          {/* === 3D DENTAL SNOWMAN (Qorbola + tish cho'tkasi) === */}
+          <g transform="translate(34, 3)">
+            {/* Left arm */}
+            <path d="M 13 24 L 5 18.5 M 8 20.5 L 6.2 16" stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
+            {/* Right arm holding a dental toothbrush */}
+            <path d="M 31 24 L 38 19.5" stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
+            {/* Cute mint-sky toothbrush */}
+            <line x1="35.5" y1="24.5" x2="43.5" y2="10.5" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" />
+            <line x1="36.2" y1="23.2" x2="41.5" y2="14" stroke="#e0f2fe" strokeWidth="0.7" strokeLinecap="round" />
+            <rect x="41.2" y="8.2" width="3.8" height="4.4" rx="1.1" transform="rotate(30 41.2 8.2)" fill="#ffffff" />
+            {/* Tiny toothpaste sparkle */}
+            <path d="M 45.2 8.2 L 45.8 6.4 L 46.4 8.2 L 48.2 8.8 L 46.4 9.4 L 45.8 11.2 L 45.2 9.4 L 43.4 8.8 Z" fill="#fef08a" />
 
-            {/* Bottom & middle & head snowballs */}
-            <circle cx="22" cy="34" r="10.5" fill={`url(#${snowGradId})`} stroke="#cbd5e1" strokeWidth="0.7" />
-            <circle cx="22" cy="22.5" r="7.5" fill={`url(#${snowGradId})`} stroke="#cbd5e1" strokeWidth="0.7" />
-            <circle cx="22" cy="13.2" r="5.6" fill={`url(#${snowGradId})`} stroke="#cbd5e1" strokeWidth="0.7" />
+            {/* 3D Snowballs with specular highlights */}
+            <circle cx="22" cy="33.5" r="10.2" fill={`url(#${snow3dId})`} />
+            <ellipse cx="18.5" cy="30" rx="3" ry="1.8" transform="rotate(-25 18.5 30)" fill="#ffffff" opacity="0.7" />
+            <circle cx="22" cy="22.2" r="7.4" fill={`url(#${snow3dId})`} />
+            <ellipse cx="19.5" cy="19.8" rx="2.1" ry="1.3" transform="rotate(-25 19.5 19.8)" fill="#ffffff" opacity="0.75" />
+            <circle cx="22" cy="13" r="5.6" fill={`url(#${snow3dId})`} />
+            <ellipse cx="20" cy="11" rx="1.6" ry="1" transform="rotate(-25 20 11)" fill="#ffffff" opacity="0.8" />
 
             {/* Buttons */}
             <circle cx="22" cy="21" r="1.1" fill="#1e293b" />
             <circle cx="22" cy="25" r="1.1" fill="#1e293b" />
             <circle cx="22" cy="32" r="1.1" fill="#1e293b" />
 
-            {/* Cozy red scarf */}
-            <path d="M 16.5 17.8 Q 22 19.6 27.5 17.8" stroke="#dc2626" strokeWidth="2.8" strokeLinecap="round" />
-            <path d="M 25.5 18.4 L 27.8 24.5" stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round" />
+            {/* Dental clinic sky-blue + white scarf */}
+            <path d="M 16.5 17.6 Q 22 19.8 27.5 17.6" stroke="#0284c7" strokeWidth="2.9" strokeLinecap="round" />
+            <path d="M 25.4 18.3 L 27.6 24.6" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
 
-            {/* Eyes & Carrot nose */}
-            <circle cx="20.1" cy="12.2" r="0.95" fill="#0f172a" />
-            <circle cx="23.9" cy="12.2" r="0.95" fill="#0f172a" />
-            <path d="M 22 13.5 L 27.5 14.3 L 22 15.1 Z" fill="#f97316" />
+            {/* Eyes, smile & 3D carrot nose */}
+            <circle cx="20.1" cy="12.1" r="0.95" fill="#0f172a" />
+            <circle cx="23.9" cy="12.1" r="0.95" fill="#0f172a" />
+            <path d="M 22 13.4 L 27.6 14.2 L 22 15.1 Z" fill="#f97316" />
 
-            {/* Cute winter beanie / hat */}
-            <path d="M 16.2 9.4 C 17 4.2, 27 4.2, 27.8 9.4 Z" fill="#0284c7" />
-            <rect x="15.4" y="8.4" width="13.2" height="2.4" rx="1.2" fill="#ffffff" stroke="#bae6fd" strokeWidth="0.5" />
-            <circle cx="22" cy="4.2" r="1.8" fill="#ffffff" />
+            {/* Cute winter beanie */}
+            <path d="M 16.2 9.4 C 17 4.2, 27 4.2, 27.8 9.4 Z" fill="#dc2626" />
+            <rect x="15.4" y="8.4" width="13.2" height="2.4" rx="1.2" fill="#ffffff" />
+            <circle cx="22" cy="4.2" r="1.9" fill="#ffffff" />
           </g>
 
-          {/* === NEW YEAR GIFTS (Yangi yil sovg'alari) === */}
-          <g transform="translate(96, 17)">
-            {/* Back-right tall emerald gift */}
-            <rect x="20" y="7" width="16" height="20" rx="2.2" fill="#10b981" />
-            <rect x="19" y="5" width="18" height="4.2" rx="1.3" fill="#059669" />
-            <rect x="26.5" y="5" width="3" height="22" fill="#fef08a" />
-            <path d="M 28 5 C 24 1, 21 3, 25 5.2 M 28 5 C 32 1, 35 3, 31 5.2" stroke="#facc15" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+          {/* === 3D NEW YEAR GIFTS + SPARKLING TOOTH EMBLEM === */}
+          <g transform="translate(80, 15)">
+            {/* Back-right 3D Emerald Gift (perspective front + darker right side + top) */}
+            <polygon points="18,9 30,9 30,27 18,27" fill={`url(#${greenBoxFrontId})`} />
+            <polygon points="30,9 36,6.5 36,24.5 30,27" fill={`url(#${greenBoxSideId})`} />
+            <polygon points="18,9 24,6.5 36,6.5 30,9" fill="#6ee7b7" />
+            {/* Ribbon */}
+            <polygon points="22.8,9 25.4,9 25.4,27 22.8,27" fill="#fef08a" />
+            <polygon points="22.8,9 28.8,6.5 31.4,6.5 25.4,9" fill="#fde047" />
+            <path d="M 27 7 C 24 3, 21.5 5, 25.2 7.2 M 27 7 C 30 3, 32.5 5, 28.8 7.2" stroke="#facc15" strokeWidth="1.4" strokeLinecap="round" fill="none" />
 
-            {/* Front-left festive red gift */}
-            <rect x="4" y="12" width="18" height="15" rx="2.2" fill="#ef4444" />
-            <rect x="3" y="10" width="20" height="4" rx="1.3" fill="#dc2626" />
-            <rect x="11.5" y="10" width="3" height="17" fill="#fde047" />
-            <rect x="4" y="18" width="18" height="2.5" fill="#fde047" />
-            <path d="M 13 10 C 9 5.8, 6.2 8.2, 10.5 10.2 M 13 10 C 17 5.8, 19.8 8.2, 15.5 10.2" stroke="#facc15" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+            {/* Front-left 3D Festive Red Gift */}
+            <polygon points="2,14 17,14 17,28 2,28" fill={`url(#${redBoxFrontId})`} />
+            <polygon points="17,14 23,11.5 23,25.5 17,28" fill={`url(#${redBoxSideId})`} />
+            <polygon points="2,14 8,11.5 23,11.5 17,14" fill="#fca5a5" />
+            {/* Gold Ribbon */}
+            <polygon points="8.2,14 11,14 11,28 8.2,28" fill="#fde047" />
+            <polygon points="8.2,14 14.2,11.5 17,11.5 11,14" fill="#fef08a" />
+            <path d="M 12.6 12 C 9.2 8, 6.8 10, 10.6 12.2 M 12.6 12 C 16 8, 18.4 10, 14.6 12.2" stroke="#facc15" strokeWidth="1.5" strokeLinecap="round" fill="none" />
 
-            {/* Small sky-blue gift in front */}
-            <rect x="31" y="17" width="12" height="10" rx="1.8" fill="#38bdf8" />
-            <rect x="30.2" y="15.5" width="13.6" height="3" rx="1" fill="#0284c7" />
-            <rect x="36" y="15.5" width="2.2" height="11.5" fill="#ffffff" />
-            <path d="M 37.1 15.5 C 34.5 12.8, 33 14.3, 35.6 15.6 M 37.1 15.5 C 39.7 12.8, 41.2 14.3, 38.6 15.6" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+            {/* Cute 3D pearly tooth charm resting on the front of the gifts */}
+            <path
+              d="M 27.5 18.5 C 25.2 18.5, 24.4 20.5, 25.1 23 C 25.6 25, 26.2 28.2, 27.6 28.2 C 28.6 28.2, 28.9 25.8, 29.8 25.8 C 30.7 25.8, 31 28.2, 32 28.2 C 33.4 28.2, 34 25, 34.5 23 C 35.2 20.5, 34.4 18.5, 32.1 18.5 C 31 18.5, 30.3 19.2, 29.8 19.2 C 29.3 19.2, 28.6 18.5, 27.5 18.5 Z"
+              fill={`url(#${toothGradId})`}
+              stroke="#7dd3fc"
+              strokeWidth="0.7"
+            />
+            <ellipse cx="27.4" cy="20.6" rx="1.1" ry="0.65" transform="rotate(-20 27.4 20.6)" fill="#ffffff" />
+            {/* Tooth sparkle */}
+            <path d="M 34.2 17 L 34.7 15.4 L 35.2 17 L 36.8 17.5 L 35.2 18 L 34.7 19.6 L 34.2 18 L 32.6 17.5 Z" fill="#fef08a" />
           </g>
         </svg>
       </div>

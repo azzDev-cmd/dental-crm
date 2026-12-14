@@ -475,7 +475,7 @@ export default function PatientPortal({
         {/* TAB 1: BOOK APPOINTMENT */}
         {activeTab === 'book' && (
           <div className="space-y-3">
-            <div className="glass-card relative overflow-hidden rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
+            <div className="glass-card relative overflow-visible rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
               <ButtonSnowCap variant="card" />
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -934,7 +934,7 @@ export default function PatientPortal({
         {/* TAB 3: BALANCE & TOPUP */}
         {activeTab === 'balance' && patient && (
           <div className="space-y-3">
-            <div className={`glass-card relative overflow-hidden rounded-3xl p-5 ${
+            <div className={`glass-card relative overflow-visible rounded-3xl p-5 ${
               Number(patient.balance_due || 0) < 0
                 ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
                 : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'

@@ -3726,8 +3726,9 @@ export default function App() {
         {activeTab === 'add' && (
           <form
             onSubmit={handleCreateAppointment}
-            className="glass-card appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/16 dark:bg-[#111827]/88"
+            className="appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3"
           >
+            <div className="glass-card box-border w-full min-w-0 max-w-full space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/16 dark:bg-[#111827]/88">
             <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
               <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
@@ -3869,12 +3870,13 @@ export default function App() {
                 />
               </div>
             </div>
+            </div>
 
             <div className="pt-1 pb-1">
               <button 
                 type="submit"
                 disabled={isCreatingAppointment}
-                className="relative box-border mt-1 flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
+                className="relative box-border flex min-h-[46px] w-full min-w-0 max-w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-sky-600/25 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
               >
                 <ButtonSnowCap />
                 {isCreatingAppointment
@@ -3913,9 +3915,9 @@ export default function App() {
               </div>
             )}
 
-            <div className="glass-card relative mb-3 overflow-hidden rounded-3xl">
+            <div className="glass-card relative mb-3 overflow-visible rounded-3xl">
               <ButtonSnowCap variant="card" />
-              <div className="bg-linear-to-br from-sky-500/90 to-blue-600/90 p-5 text-white backdrop-blur-md">
+              <div className="rounded-t-3xl bg-linear-to-br from-sky-500/90 to-blue-600/90 p-5 text-white backdrop-blur-md">
                 <div className="flex items-center gap-3.5">
                   <DoctorAvatar
                     name={doctorProfile.name}
