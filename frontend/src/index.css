@@ -544,28 +544,6 @@ body {
   }
 }
 
-@keyframes snowCapFlakeLand {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, -28px, 0) rotate(0deg) scale(0.7);
-  }
-  18% {
-    opacity: 0.92;
-  }
-  74% {
-    opacity: 0.9;
-    transform: translate3d(var(--snow-drop-drift, 3px), 2px, 0) rotate(135deg) scale(0.95);
-  }
-  88% {
-    opacity: 0.55;
-    transform: translate3d(var(--snow-drop-drift, 3px), 4px, 0) rotate(165deg) scale(1.08);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--snow-drop-drift, 3px), 5px, 0) rotate(180deg) scale(0.3);
-  }
-}
-
 .snow-cap-mound {
   transform-origin: center bottom;
   filter: drop-shadow(0 1.5px 2.5px rgba(15, 23, 42, 0.16));
@@ -574,14 +552,6 @@ body {
 
 .dark .snow-cap-mound {
   filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.42));
-}
-
-.snow-cap-flake {
-  position: absolute;
-  top: 2px;
-  pointer-events: none;
-  filter: drop-shadow(0 0 3px rgba(186, 230, 253, 0.75));
-  animation: snowCapFlakeLand var(--snow-drop-duration, 4.8s) ease-in var(--snow-drop-delay, 0s) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -635,14 +605,9 @@ body {
 
   .liquid-droplet-flowing,
   .revenue-bar-rise,
-  .snow-cap-mound,
-  .snow-cap-flake {
+  .snow-cap-mound {
     animation: none;
     transform: none;
-  }
-
-  .snow-cap-flake {
-    display: none;
   }
 
   .snow-cap-mound {

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import Snowfall from 'react-snowfall';
 
 const SNOWFALL_STYLE = {
@@ -9,6 +9,16 @@ const SNOWFALL_STYLE = {
   left: 0,
   pointerEvents: 'none',
   zIndex: 1,
+};
+
+const LANDING_CANVAS_STYLE = {
+  position: 'fixed',
+  width: '100vw',
+  height: '100vh',
+  top: 0,
+  left: 0,
+  pointerEvents: 'none',
+  zIndex: 45,
 };
 
 /**
@@ -68,7 +78,174 @@ function buildSnowflakeDataUrls(isDark) {
 }
 
 /**
- * Theme-aware background snowfall powered by react-snowfall with crisp snowflake crystal sprites.
+ * Lightweight foreground snow canvas sharing the exact same crystal sprites as react-snowfall.
+ * Snowflakes fall from the top of the screen and some naturally land & settle onto
+ * buttons, cards, and the bottom navigation bar marked with [data-snow-surface="true"].
+ */
+function LandingSnowCanvas({ images }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !images || images.length === 0) return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    let surfaces = [];
+    let lastSurfaceScan = 0;
+    const scanSurfaces = () => {
+      const nodes = document.querySelectorAll('[data-snow-surface="true"]');
+      const next = [];
+      nodes.forEach((node) => {
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 24 && rect.bottom > 56 && rect.top < height) {
+          next.push({
+            left: rect.left + 8,
+            right: rect.right - 8,
+            top: rect.top + 4,
+          });
+        }
+      });
+      surfaces = next;
+    };
+    scanSurfaces();
+
+    const makeFlake = (initialSpread = false) => ({
+      x: Math.random() * width,
+      y: initialSpread ? Math.random() * height : -18 - Math.random() * 60,
+      size: 8.5 + Math.random() * 8.5,
+      vy: 0.55 + Math.random() * 0.95,
+      vx: -0.18 + Math.random() * 0.65,
+      wobblePhase: Math.random() * Math.PI * 2,
+      wobbleSpeed: 0.015 + Math.random() * 0.02,
+      angle: Math.random() * Math.PI * 2,
+      vAngle: (Math.random() - 0.5) * 0.024,
+      opacity: 0.68 + Math.random() * 0.28,
+      imgIndex: Math.floor(Math.random() * images.length),
+      canLand: Math.random() < 0.78,
+      landed: false,
+      landedFrames: 0,
+      maxLandedFrames: 95 + Math.floor(Math.random() * 55),
+    });
+
+    const flakes = Array.from({ length: 15 }, () => makeFlake(true));
+
+    let rafId = 0;
+    const onScrollOrResize = () => {
+      lastSurfaceScan = 0;
+    };
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+
+    const tick = (now) => {
+      rafId = window.requestAnimationFrame(tick);
+      if (document.hidden) return;
+
+      if (now - lastSurfaceScan > 280) {
+        scanSurfaces();
+        lastSurfaceScan = now;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < flakes.length; i += 1) {
+        const f = flakes[i];
+
+        if (f.landed) {
+          f.landedFrames += 1;
+          const progress = f.landedFrames / f.maxLandedFrames;
+          if (progress >= 1) {
+            flakes[i] = makeFlake(false);
+            continue;
+          }
+          // Rest softly on the snow cap, then melt gently into the drift
+          const fade = progress < 0.45 ? 1 : 1 - (progress - 0.45) / 0.55;
+          const scale = progress < 0.45 ? 1 : 1 - (progress - 0.45) * 0.35;
+          const drawSize = f.size * scale;
+          const img = images[f.imgIndex % images.length];
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, f.opacity * fade);
+          ctx.translate(f.x, f.y + progress * 2.5);
+          ctx.rotate(f.angle);
+          ctx.drawImage(img, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+          ctx.restore();
+          continue;
+        }
+
+        const prevY = f.y;
+        f.wobblePhase += f.wobbleSpeed;
+        f.x += f.vx + Math.sin(f.wobblePhase) * 0.25;
+        f.y += f.vy;
+        f.angle += f.vAngle;
+
+        if (f.x > width + 20) f.x = -20;
+        if (f.x < -20) f.x = width + 20;
+
+        // Check if this falling snowflake lands on a snow-capped button / nav bar / card
+        if (f.canLand && surfaces.length > 0) {
+          for (let s = 0; s < surfaces.length; s += 1) {
+            const surf = surfaces[s];
+            if (
+              f.x >= surf.left &&
+              f.x <= surf.right &&
+              prevY <= surf.top + 3 &&
+              f.y >= surf.top - 1
+            ) {
+              f.y = surf.top + 1;
+              f.landed = true;
+              f.landedFrames = 0;
+              break;
+            }
+          }
+        }
+
+        if (f.y > height + 24) {
+          flakes[i] = makeFlake(false);
+          continue;
+        }
+
+        const img = images[f.imgIndex % images.length];
+        ctx.save();
+        ctx.globalAlpha = f.opacity;
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.angle);
+        ctx.drawImage(img, -f.size / 2, -f.size / 2, f.size, f.size);
+        ctx.restore();
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [images]);
+
+  return <canvas ref={canvasRef} aria-hidden="true" style={LANDING_CANVAS_STYLE} />;
+}
+
+/**
+ * Theme-aware background snowfall powered by react-snowfall with crisp snowflake crystal sprites,
+ * paired with a landing-aware foreground snow layer so falling flakes naturally settle on buttons & nav bar.
  * Automatically disabled when prefers-reduced-motion: reduce is active.
  */
 export function SnowEffect() {
@@ -140,16 +317,19 @@ export function SnowEffect() {
   if (prefersReducedMotion || snowflakeImages.length === 0) return null;
 
   return (
-    <Snowfall
-      images={snowflakeImages}
-      snowflakeCount={44}
-      radius={[8, 17]}
-      speed={[0.45, 1.5]}
-      wind={[-0.3, 0.8]}
-      rotationSpeed={[-0.7, 0.7]}
-      opacity={[0.62, 0.96]}
-      style={SNOWFALL_STYLE}
-    />
+    <>
+      <Snowfall
+        images={snowflakeImages}
+        snowflakeCount={34}
+        radius={[8, 17]}
+        speed={[0.45, 1.45]}
+        wind={[-0.25, 0.75]}
+        rotationSpeed={[-0.7, 0.7]}
+        opacity={[0.6, 0.94]}
+        style={SNOWFALL_STYLE}
+      />
+      <LandingSnowCanvas images={snowflakeImages} />
+    </>
   );
 }
 
@@ -157,17 +337,9 @@ const CAP_CONFIG = {
   wide: {
     wrapperClass: '-top-[6px] inset-x-1.5 h-[16px]',
     viewBox: '0 0 240 22',
-    // Pillowy, organic uneven snow mounds draping softly over the top rim
     path: 'M 4 12 C 12 6, 26 2.5, 44 4.8 C 58 6.5, 68 8.2, 82 5.2 C 98 1.8, 118 2.2, 134 5.8 C 148 8.8, 162 4.2, 180 3.2 C 198 2.2, 214 5.5, 226 9.5 C 232 11.4, 236 12, 236 13 C 224 14.5, 212 12.2, 198 15 C 182 18.2, 166 13.5, 148 15.2 C 130 16.8, 114 13, 96 15.8 C 78 18.4, 62 13.6, 44 15.2 C 28 16.6, 14 14, 4 12 Z',
     ridgePath: 'M 14 9.5 C 26 4.8, 42 5.2, 56 7.4 M 92 6.8 C 106 3.5, 122 4.2, 134 7.2 M 168 6.4 C 182 3.8, 198 4.6, 212 8.2',
     delay: '0s',
-    flakes: [
-      { left: '16%', delay: '0s', duration: '4.6s', size: 8, drift: '4px' },
-      { left: '38%', delay: '1.8s', duration: '5.2s', size: 7, drift: '-3px' },
-      { left: '54%', delay: '0.9s', duration: '4.9s', size: 9, drift: '3px' },
-      { left: '74%', delay: '2.7s', duration: '5.4s', size: 7.5, drift: '-4px' },
-      { left: '86%', delay: '3.6s', duration: '4.5s', size: 6.5, drift: '2px' },
-    ],
   },
   compact: {
     wrapperClass: '-top-[5px] inset-x-1 h-[14px]',
@@ -175,11 +347,6 @@ const CAP_CONFIG = {
     path: 'M 4 12 C 14 5.5, 28 3, 44 5.8 C 58 8.2, 72 3.2, 90 3.4 C 108 3.6, 124 6.8, 136 12 C 126 14.2, 112 12.6, 98 15.2 C 82 18, 66 13.4, 50 15.4 C 34 17.4, 18 13.6, 4 12 Z',
     ridgePath: 'M 14 9 C 26 5.2, 38 5.4, 48 7.5 M 78 6.2 C 92 4.4, 108 5.5, 122 9',
     delay: '1.8s',
-    flakes: [
-      { left: '24%', delay: '0.4s', duration: '4.7s', size: 7, drift: '3px' },
-      { left: '56%', delay: '2.1s', duration: '5.1s', size: 8, drift: '-3px' },
-      { left: '80%', delay: '3.4s', duration: '4.5s', size: 6.5, drift: '2px' },
-    ],
   },
   nav: {
     wrapperClass: '-top-[6px] inset-x-3 h-[15px]',
@@ -187,13 +354,6 @@ const CAP_CONFIG = {
     path: 'M 4 12 C 18 5.5, 38 2.8, 62 5.4 C 84 7.8, 104 8.5, 126 5 C 148 1.6, 174 2.4, 196 6.2 C 216 9.5, 236 4.2, 262 3.2 C 288 2.2, 314 5, 336 8.8 C 346 10.6, 353 11.4, 356 12.2 C 340 14.4, 322 12.2, 302 15.2 C 280 18.2, 258 13.4, 234 15.4 C 210 17.2, 186 13, 162 15.6 C 138 18, 114 13.4, 90 15.2 C 66 17, 42 13.2, 22 14.4 C 12 15, 7 13.4, 4 12 Z',
     ridgePath: 'M 22 8.8 C 38 4.8, 56 5, 72 7.2 M 136 6.4 C 156 3.5, 176 4.2, 192 7.2 M 248 6.4 C 270 3.8, 294 4.8, 316 8.2',
     delay: '1.1s',
-    flakes: [
-      { left: '12%', delay: '0.2s', duration: '4.8s', size: 8, drift: '4px' },
-      { left: '31%', delay: '1.9s', duration: '5.3s', size: 7, drift: '-3px' },
-      { left: '48%', delay: '0.8s', duration: '4.6s', size: 8.5, drift: '3px' },
-      { left: '68%', delay: '2.6s', duration: '5.1s', size: 7.5, drift: '-4px' },
-      { left: '84%', delay: '3.7s', duration: '4.7s', size: 7, drift: '3px' },
-    ],
   },
   card: {
     wrapperClass: '-top-[5px] inset-x-2 h-[15px]',
@@ -201,17 +361,13 @@ const CAP_CONFIG = {
     path: 'M 4 12 C 18 5.5, 38 3, 60 5.5 C 82 8, 102 4, 128 3.2 C 154 2.4, 178 7.5, 202 6.8 C 226 6, 248 2.8, 274 4.4 C 294 5.6, 308 8.6, 316 12 C 302 14.2, 286 12.2, 266 15 C 244 17.8, 222 13.2, 198 15.2 C 174 17, 150 13, 126 15.4 C 102 17.6, 78 13.4, 54 15 C 32 16.4, 16 13.6, 4 12 Z',
     ridgePath: 'M 20 8.8 C 36 5, 52 5.4, 66 7.4 M 116 6.2 C 134 3.8, 152 4.6, 168 7.2 M 238 6.6 C 258 4.2, 278 5, 294 8.2',
     delay: '2.4s',
-    flakes: [
-      { left: '18%', delay: '0.5s', duration: '5.0s', size: 7.5, drift: '3px' },
-      { left: '46%', delay: '2.2s', duration: '4.7s', size: 8, drift: '-3px' },
-      { left: '78%', delay: '3.5s', duration: '5.2s', size: 7, drift: '4px' },
-    ],
   },
 };
 
 /**
  * Natural 3D pillowy snow drift resting organically along the top rim of buttons,
- * cards, and bottom navigation bar, with visible crystal flakes landing and settling onto it.
+ * cards, and bottom navigation bar. Marked with data-snow-surface so falling snowflakes
+ * from the main snowfall naturally land and settle onto it.
  */
 export function ButtonSnowCap({ variant = 'wide' }) {
   const uid = useId().replace(/:/g, '');
@@ -222,34 +378,9 @@ export function ButtonSnowCap({ variant = 'wide' }) {
   return (
     <span
       aria-hidden="true"
+      data-snow-surface="true"
       className={`snow-button-cap pointer-events-none absolute z-20 block overflow-visible select-none ${config.wrapperClass}`}
     >
-      {/* Landing crystal snowflakes drifting down and settling into the snow mound */}
-      {config.flakes.map((flake) => (
-        <svg
-          key={flake.left}
-          viewBox="0 0 16 16"
-          fill="none"
-          className="snow-cap-flake"
-          style={{
-            left: flake.left,
-            width: `${flake.size}px`,
-            height: `${flake.size}px`,
-            '--snow-drop-delay': flake.delay,
-            '--snow-drop-duration': flake.duration,
-            '--snow-drop-drift': flake.drift,
-          }}
-        >
-          <g stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round">
-            <line x1="8" y1="1.5" x2="8" y2="14.5" />
-            <line x1="2.4" y1="4.75" x2="13.6" y2="11.25" />
-            <line x1="13.6" y1="4.75" x2="2.4" y2="11.25" />
-          </g>
-          <circle cx="8" cy="8" r="1.4" fill="#e0f2fe" />
-        </svg>
-      ))}
-
-      {/* Organic pillowy snow mound */}
       <svg
         viewBox={config.viewBox}
         preserveAspectRatio="none"
@@ -476,7 +607,7 @@ export function HeaderWinterScene() {
 
           {/* === 3D NEW YEAR GIFTS + SPARKLING TOOTH EMBLEM === */}
           <g transform="translate(80, 15)">
-            {/* Back-right 3D Emerald Gift (perspective front + darker right side + top) */}
+            {/* Back-right 3D Emerald Gift */}
             <polygon points="18,9 30,9 30,27 18,27" fill={`url(#${greenBoxFrontId})`} />
             <polygon points="30,9 36,6.5 36,24.5 30,27" fill={`url(#${greenBoxSideId})`} />
             <polygon points="18,9 24,6.5 36,6.5 30,9" fill="#6ee7b7" />
