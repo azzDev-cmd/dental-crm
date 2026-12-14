@@ -412,61 +412,105 @@ export function ButtonSnowCap({ variant = 'wide' }) {
 }
 
 /**
- * Fitted 3D Santa hat mathematically curved to hug the circular profile avatar frame (cx=50, cy=50, r=50).
+ * Soft, plush 3D Santa hat with natural velvet fold and fluffy faux-fur trim
+ * curved to sit naturally on the circular profile avatar frame (cx=50, cy=50, r=50).
  */
 export function SantaHat({ className = '' }) {
   const uid = useId().replace(/:/g, '');
-  const redGradId = `santa-red-${uid}`;
+  const velvetMainId = `santa-velvet-${uid}`;
+  const velvetTailId = `santa-tail-${uid}`;
   const furGradId = `santa-fur-${uid}`;
+  const pomGradId = `santa-pom-${uid}`;
 
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 -42 122 142"
+      viewBox="0 -44 126 144"
       fill="none"
-      style={{ top: '-42%', left: '0%', width: '122%', height: '142%' }}
-      className={`pointer-events-none absolute z-20 overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
+      style={{ top: '-44%', left: '0%', width: '126%', height: '144%' }}
+      className={`pointer-events-none absolute z-20 overflow-visible drop-shadow-[0_2px_3.5px_rgba(15,23,42,0.34)] select-none ${className}`}
     >
       <defs>
-        <linearGradient id={redGradId} x1="18" y1="-26" x2="88" y2="18" gradientUnits="userSpaceOnUse">
+        <radialGradient id={velvetMainId} cx="36%" cy="22%" r="78%">
           <stop offset="0%" stopColor="#f87171" />
-          <stop offset="38%" stopColor="#dc2626" />
+          <stop offset="42%" stopColor="#dc2626" />
+          <stop offset="82%" stopColor="#b91c1c" />
+          <stop offset="100%" stopColor="#7f1d1d" />
+        </radialGradient>
+        <linearGradient id={velvetTailId} x1="56" y1="-26" x2="98" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ef4444" />
+          <stop offset="52%" stopColor="#b91c1c" />
           <stop offset="100%" stopColor="#7f1d1d" />
         </linearGradient>
-        <linearGradient id={furGradId} x1="50" y1="-8" x2="50" y2="24" gradientUnits="userSpaceOnUse">
+        <linearGradient id={furGradId} x1="50" y1="-6" x2="50" y2="26" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="72%" stopColor="#f8fafc" />
-          <stop offset="100%" stopColor="#e2e8f0" />
+          <stop offset="62%" stopColor="#f8fafc" />
+          <stop offset="100%" stopColor="#cbd5e1" />
         </linearGradient>
+        <radialGradient id={pomGradId} cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="68%" stopColor="#f1f5f9" />
+          <stop offset="100%" stopColor="#cbd5e1" />
+        </radialGradient>
       </defs>
 
-      <g transform="rotate(18 50 50)">
-        {/* Red hat body rising cleanly from the circular upper arc and drooping to the right */}
+      <g transform="rotate(16 50 50)">
+        {/* Subtle cast shadow from the fur brim onto the avatar top rim */}
         <path
-          d="M 11 17 C 16 -12, 36 -30, 62 -25 C 79 -21, 90 -10, 95 4 C 88 2, 82 2, 77 6 C 74 -3, 66 -8, 57 -7 C 66 0, 74 7, 84 15 A 50 50 0 0 0 11 17 Z"
-          fill={`url(#${redGradId})`}
+          d="M 11 23 A 46 46 0 0 1 89 23"
+          stroke="rgba(15, 23, 42, 0.24)"
+          strokeWidth="4.5"
+          strokeLinecap="round"
         />
-        {/* Soft 3D crown highlight */}
+
+        {/* Main plush red velvet crown */}
         <path
-          d="M 22 7 C 28 -11, 42 -22, 60 -20 C 48 -17, 36 -8, 30 6 Z"
+          d="M 12 16 C 14 -6, 30 -27, 54 -27 C 70 -27, 81 -18, 86 -5 C 79 4, 82 11, 86 15 A 50 50 0 0 0 12 16 Z"
+          fill={`url(#${velvetMainId})`}
+        />
+
+        {/* Soft fabric fold shadow beneath the drooping tail */}
+        <path
+          d="M 52 -13 C 64 -15, 76 -9, 82 3 C 75 -1, 65 -4, 54 -4 Z"
+          fill="#450a0a"
+          opacity="0.28"
+        />
+
+        {/* Natural drooping velvet tail curving softly to the right */}
+        <path
+          d="M 50 -27 C 70 -29, 90 -15, 96 6 C 91 3.5, 85 3.2, 81 6 C 78 -5, 69 -13, 55 -13 C 51 -13, 48 -19, 50 -27 Z"
+          fill={`url(#${velvetTailId})`}
+        />
+
+        {/* Soft velvety sheen highlight on the upper-left dome */}
+        <path
+          d="M 21 6 C 25 -10, 38 -21, 54 -22 C 42 -18, 32 -8, 28 5 Z"
           fill="#fecaca"
-          opacity="0.34"
+          opacity="0.32"
         />
-        {/* Fluffy white pom-pom at the drooping tip */}
-        <circle cx="95.5" cy="5.5" r="8.5" fill={`url(#${furGradId})`} />
-        <circle cx="93" cy="2.8" r="2.7" fill="#ffffff" opacity="0.92" />
-        {/* White fur brim following the exact circular arc (r=55 outer, r=45 inner) of the avatar frame */}
+
+        {/* Fluffy multi-puff cotton pom-pom */}
+        <g>
+          <circle cx="96" cy="7.5" r="7.2" fill={`url(#${pomGradId})`} />
+          <circle cx="91.8" cy="5.8" r="4.6" fill={`url(#${pomGradId})`} />
+          <circle cx="99.6" cy="5.6" r="4.4" fill={`url(#${pomGradId})`} />
+          <circle cx="95.4" cy="11.2" r="4.4" fill={`url(#${pomGradId})`} />
+          <circle cx="95.8" cy="3.8" r="4.2" fill="#ffffff" opacity="0.92" />
+        </g>
+
+        {/* Fluffy cloud-like faux-fur cuff hugging the avatar's circular arc */}
         <path
-          d="M 7.2 16.4 A 55 55 0 0 1 92.8 16.4 C 95.8 19.6, 93.4 25.4, 88.4 24.4 A 45 45 0 0 0 11.6 24.4 C 6.6 25.4, 4.2 19.6, 7.2 16.4 Z"
+          d="M 8 17.5 C 6.8 13.8, 10.5 10.2, 15 10.4 C 19.2 6.2, 26.2 3.8, 32 4.8 C 37.8 1.2, 45.8 0.2, 51.5 2.4 C 57.5 0.4, 65.4 1.6, 70.2 5.4 C 76.2 4.6, 82.8 7.2, 86.2 11.4 C 90.6 11.2, 93.8 14.8, 92.2 18.8 C 90.8 22.4, 86.2 23.6, 82.4 21.4 C 77.6 17.6, 71.2 14.8, 65 13.8 C 59.8 12.2, 54.6 11.6, 50 11.8 C 45.2 11.6, 39.8 12.2, 34.4 13.8 C 28 15, 21.8 17.8, 17 21.4 C 13.2 23.6, 9 21.8, 8 17.5 Z"
           fill={`url(#${furGradId})`}
         />
-        {/* Subtle pure-white crest sheen on the fur trim */}
+
+        {/* Delicate fluffy fur highlight puffs */}
         <path
-          d="M 15 12 A 51 51 0 0 1 85 12"
+          d="M 19 11 C 28 6.4, 39 4.5, 50 4.6 C 61 4.7, 72 6.6, 81 11.2"
           stroke="#ffffff"
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           strokeLinecap="round"
-          opacity="0.85"
+          opacity="0.82"
         />
       </g>
     </svg>
