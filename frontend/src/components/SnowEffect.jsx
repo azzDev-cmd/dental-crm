@@ -422,9 +422,10 @@ export function SantaHat({ className = '' }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 100 100"
+      viewBox="0 -42 110 142"
       fill="none"
-      className={`pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
+      style={{ top: '-42%', left: '0%', width: '110%', height: '142%' }}
+      className={`pointer-events-none absolute z-20 overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.3)] select-none ${className}`}
     >
       <defs>
         <linearGradient id={redGradId} x1="18" y1="-26" x2="88" y2="18" gradientUnits="userSpaceOnUse">
