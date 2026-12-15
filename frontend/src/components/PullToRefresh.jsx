@@ -105,6 +105,7 @@ const hasScrollableParentNotAtTop = (target) => {
 export default function PullToRefresh({ onRefresh, isRefreshing = false, disabled = false }) {
   const [pullDistance, setPullDistance] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
+  const [headerBottom, setHeaderBottom] = useState(null);
 
   const startYRef = useRef(0);
   const pullingRef = useRef(false);
@@ -140,6 +141,10 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       pullingRef.current = true;
       pullDistanceRef.current = 0;
       hapticFiredRef.current = false;
+      const headerEl = document.querySelector('.app-header');
+      if (headerEl) {
+        setHeaderBottom(Math.round(headerEl.getBoundingClientRect().bottom));
+      }
       setIsPulling(true);
     };
 
@@ -160,6 +165,11 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
         pullDistanceRef.current = 0;
         setPullDistance(0);
         return;
+      }
+
+      // Prevent native iOS/WebView rubber-band overscroll so the app & header stay pinned at top
+      if (event.cancelable) {
+        event.preventDefault();
       }
 
       const resisted = Math.min(MAX_PULL, Math.round(deltaY * 0.48));
@@ -190,7 +200,7 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
     };
 
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
-    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
     window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
@@ -223,7 +233,9 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       aria-hidden={!active}
       className="pointer-events-none fixed inset-x-0 z-40 flex justify-center"
       style={{
-        top: 'calc(var(--tg-header-pad, 12px) + 46px)',
+        top: headerBottom !== null
+          ? `${headerBottom}px`
+          : 'calc(var(--tg-header-pad, 12px) + 52px)',
       }}
     >
       <div
