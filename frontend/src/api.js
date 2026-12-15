@@ -465,6 +465,41 @@ export const dentalApi = {
         signal: config.signal,
       }
     ),
+  getOverdueAppointments: async (config = {}) => {
+    try {
+      return await withRetry(
+        (attemptSignal) =>
+          api.get('/appointments/overdue/', noCacheParams({}, config, attemptSignal)),
+        {
+          retries: config.retries ?? 0,
+          delayMs: config.retryDelayMs,
+          maxDurationMs: config.maxDurationMs,
+          signal: config.signal,
+        }
+      );
+    } catch (error) {
+      if (error?.response?.status !== 404) {
+        throw error;
+      }
+      const fallbackRes = await api.get('/appointments/', noCacheParams({}, config, config.signal));
+      const all = Array.isArray(fallbackRes.data)
+        ? fallbackRes.data
+        : fallbackRes.data?.results || [];
+      const nowMs = Date.now();
+      const overdue = all
+        .filter((item) => {
+          if (!item?.appointment_time) return false;
+          if (item.status === 'COMPLETED' || item.status === 'CANCELLED') return false;
+          const ts = new Date(item.appointment_time).getTime();
+          return !Number.isNaN(ts) && ts < nowMs;
+        })
+        .sort((a, b) => new Date(b.appointment_time).getTime() - new Date(a.appointment_time).getTime());
+      return {
+        ...fallbackRes,
+        data: { count: overdue.length, results: overdue },
+      };
+    }
+  },
 
   // Qabul holatini o'zgartirish (PENDING, CONFIRMED, COMPLETED, CANCELLED)
   updateAppointmentStatus: (id, status, config = {}) =>

@@ -399,6 +399,21 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=False, methods=['get'])
+    def overdue(self, request):
+        """Vaqti o'tib ketgan, lekin yakunlanmagan yoki bekor qilinmagan barcha qabullar"""
+        now = timezone.now()
+        overdue_appointments = self.get_queryset().filter(
+            appointment_time__lt=now,
+        ).exclude(
+            status__in=[Appointment.Status.COMPLETED, Appointment.Status.CANCELLED]
+        ).order_by('-appointment_time')
+        data = self.get_serializer(overdue_appointments, many=True).data
+        return Response({
+            'count': len(data),
+            'results': data,
+        })
+
+    @action(detail=False, methods=['get'])
     def this_week(self, request):
         """Joriy haftadagi (dushanbadan yakshanbagacha) qabullar ro'yxati"""
         today = timezone.localdate()

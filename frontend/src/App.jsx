@@ -720,6 +720,8 @@ export default function App() {
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
+  const [overdueAppointments, setOverdueAppointments] = useState([]);
+  const [showOverdueAppointments, setShowOverdueAppointments] = useState(false);
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
   const [patientFilter, setPatientFilter] = useState('all');
   const [showPaymentHistory, setShowPaymentHistory] = useState(false);
@@ -850,9 +852,10 @@ export default function App() {
         ...(retries !== undefined ? { retries } : background ? { retries: 0 } : {}),
         ...(timeout !== undefined ? { timeout } : {}),
       };
-      const [appointmentsResult, statsResult] = await Promise.allSettled([
+      const [appointmentsResult, statsResult, overdueResult] = await Promise.allSettled([
         dentalApi.getAppointmentsForDate(date, requestConfig),
         dentalApi.getStats(date, requestConfig),
+        dentalApi.getOverdueAppointments(requestConfig),
       ]);
 
       if (requestId === dashboardRequestId.current) {
@@ -889,6 +892,13 @@ export default function App() {
           console.error('Stats request failed:', statsResult.reason);
           if (cachedDashboard?.stats) {
             setStats((current) => current || cachedDashboard.stats);
+          }
+        }
+
+        if (overdueResult.status === 'fulfilled') {
+          const overdueList = overdueResult.value?.data?.results || overdueResult.value?.data || [];
+          if (Array.isArray(overdueList)) {
+            setOverdueAppointments(overdueList);
           }
         }
 
@@ -3074,7 +3084,7 @@ export default function App() {
     </div>
   );
 
-  const renderTodayAppointmentCard = (item) => {
+  const renderTodayAppointmentCard = (item, { showDate = false, keyPrefix = '' } = {}) => {
     const statusBadge = getAppointmentStatusBadge(item.status, t, item.appointment_time);
     const activeTreatments = (item.treatments || []).filter((tr) => tr.status !== 'CANCELLED');
     const allTreatmentsPaid = activeTreatments.length > 0 && activeTreatments.every((tr) => tr.is_paid);
@@ -3138,23 +3148,25 @@ export default function App() {
 
     return (
       <div
-        key={item.id}
+        key={`${keyPrefix}${item.id}`}
         className={`glass-card relative space-y-2.5 rounded-3xl p-4 transition-all duration-200 ${
           isMenuOpen ? 'z-30' : 'z-0 active:scale-[0.99]'
         } ${
           item.status === 'CANCELLED' ? 'opacity-65' : ''
         }`}
       >
-        <div className="flex items-start justify-between">
-          <div>
-            <h3 className="text-base leading-snug font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base leading-snug font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
             <div className="mt-0.5 flex items-center text-sm leading-snug text-slate-600 dark:text-slate-300">
               <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-              {formatUzbekPhoneDisplay(item.patient?.phone)}
+              <span className="whitespace-nowrap">{formatUzbekPhoneDisplay(item.patient?.phone)}</span>
             </div>
           </div>
-          <span className="rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-sm font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
-            {new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+          <span className="shrink-0 whitespace-nowrap rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-sm font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
+            {showDate
+              ? `${new Date(item.appointment_time).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })} • ${new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+              : new Date(item.appointment_time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
 
@@ -3643,6 +3655,43 @@ export default function App() {
               </p>
             </div>
           </div>
+        )}
+
+        {/* MUDDATI O'TGAN QABULLAR (BARCHA KUNLAR BO'YICHA) */}
+        {activeTab === 'today' && overdueAppointments.length > 0 && (
+          <section className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setShowOverdueAppointments((prev) => !prev)}
+              className="glass-card flex w-full items-center justify-between gap-3 rounded-3xl border border-rose-300/70 bg-rose-500/10 px-4 py-3 text-left transition hover:bg-rose-500/15 active:scale-[0.99] dark:border-rose-400/25 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:bg-rose-400/20 dark:text-rose-300">
+                  <AlertCircle className="h-4.5 w-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-rose-700 dark:text-rose-300">
+                    {t('overdueAppointmentsCount', { count: overdueAppointments.length })}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-rose-600/85 dark:text-rose-300/80">
+                    {t('overdueAppointmentsHint')}
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-rose-600 transition-transform dark:text-rose-300 ${
+                  showOverdueAppointments ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            {showOverdueAppointments && (
+              <div className="space-y-2.5">
+                {overdueAppointments.map((item) =>
+                  renderTodayAppointmentCard(item, { showDate: true, keyPrefix: 'overdue-' })
+                )}
+              </div>
+            )}
+          </section>
         )}
 
         {/* EKRAN 1: BUGUNGI QABULLAR */}
