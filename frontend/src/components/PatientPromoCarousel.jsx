@@ -229,6 +229,7 @@ export default function PatientPromoCarousel({
   return (
     <section
       aria-roledescription="carousel"
+      data-no-ptr="true"
       onMouseEnter={pauseTemporarily}
       onMouseLeave={resumeAfterDelay}
       className="relative -mx-1"

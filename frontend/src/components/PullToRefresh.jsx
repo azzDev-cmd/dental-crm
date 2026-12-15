@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 
 const PULL_THRESHOLD = 62;
 const MAX_PULL = 96;
+const START_DEADZONE = 18;
 const RESTING_DROP_Y = 36;
 const DROP_RADIUS = 22;
 
@@ -76,10 +77,10 @@ export function ToothSpinner({ spinning = false, rotationDeg = 0, className = 'h
   );
 }
 
-const hasScrollableParentNotAtTop = (target) => {
+const shouldIgnorePullTarget = (target) => {
   let node = target;
   while (node && node !== document.body && node !== document.documentElement) {
-    if (node.getAttribute?.('role') === 'dialog') {
+    if (node.getAttribute?.('role') === 'dialog' || node.getAttribute?.('data-no-ptr') === 'true') {
       return true;
     }
     if (node instanceof HTMLElement) {
@@ -127,7 +128,9 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
 
+  const startXRef = useRef(0);
   const startYRef = useRef(0);
+  const gestureLockRef = useRef(null); // null | 'vertical' | 'ignore'
   const pullingRef = useRef(false);
   const pullDistanceRef = useRef(0);
   const hapticFiredRef = useRef(false);
@@ -162,12 +165,14 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       if (isRefreshingRef.current) return;
       if (event.touches.length !== 1) return;
       if (getScrollTop() > 2) return;
-      if (hasScrollableParentNotAtTop(event.target)) return;
+      if (shouldIgnorePullTarget(event.target)) return;
 
       const tag = event.target?.tagName?.toUpperCase?.();
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      startXRef.current = event.touches[0].clientX;
       startYRef.current = event.touches[0].clientY;
+      gestureLockRef.current = null;
       pullingRef.current = true;
       pullDistanceRef.current = 0;
       hapticFiredRef.current = false;
@@ -175,23 +180,51 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       if (headerEl) {
         setHeaderBottom(Math.round(headerEl.getBoundingClientRect().bottom));
       }
-      setIsPulling(true);
     };
 
     const handleTouchMove = (event) => {
       if (!pullingRef.current || isRefreshingRef.current) return;
+      if (gestureLockRef.current === 'ignore') return;
       if (event.touches.length !== 1) return;
 
       if (getScrollTop() > 2) {
         pullingRef.current = false;
+        gestureLockRef.current = 'ignore';
         pullDistanceRef.current = 0;
         setIsPulling(false);
         setPullDistance(0);
         return;
       }
 
+      const deltaX = event.touches[0].clientX - startXRef.current;
       const deltaY = event.touches[0].clientY - startYRef.current;
-      if (deltaY <= 0) {
+
+      if (gestureLockRef.current === null) {
+        // Horizontal or upward gesture -> let native scroll/carousels handle it
+        if (Math.abs(deltaX) > 8 && Math.abs(deltaX) >= Math.abs(deltaY) * 0.85) {
+          gestureLockRef.current = 'ignore';
+          pullingRef.current = false;
+          return;
+        }
+        if (deltaY < -6) {
+          gestureLockRef.current = 'ignore';
+          pullingRef.current = false;
+          return;
+        }
+        // Wait until finger pulls deliberately downward past deadzone
+        if (deltaY < START_DEADZONE) {
+          return;
+        }
+        if (deltaY <= Math.abs(deltaX) * 1.6) {
+          gestureLockRef.current = 'ignore';
+          pullingRef.current = false;
+          return;
+        }
+        gestureLockRef.current = 'vertical';
+        setIsPulling(true);
+      }
+
+      if (deltaY <= START_DEADZONE) {
         pullDistanceRef.current = 0;
         setPullDistance(0);
         return;
@@ -201,7 +234,7 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
         event.preventDefault();
       }
 
-      const resisted = Math.min(MAX_PULL, Math.round(deltaY * 0.5));
+      const resisted = Math.min(MAX_PULL, Math.round((deltaY - START_DEADZONE) * 0.48));
       pullDistanceRef.current = resisted;
       setPullDistance(resisted);
 
@@ -219,6 +252,7 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       if (!pullingRef.current) return;
       const finalDistance = pullDistanceRef.current;
       pullingRef.current = false;
+      gestureLockRef.current = null;
       pullDistanceRef.current = 0;
       setIsPulling(false);
       setPullDistance(0);
