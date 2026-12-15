@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
+import PatientPromoCarousel from './PatientPromoCarousel';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
 import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
 import PullToRefresh from './PullToRefresh';
@@ -470,6 +471,18 @@ export default function PatientPortal({
         {/* TAB 1: BOOK APPOINTMENT */}
         {activeTab === 'book' && (
           <div className="space-y-3">
+            <PatientPromoCarousel
+              t={t}
+              services={services}
+              onSelectService={(service) => {
+                if (service?.key) {
+                  setSelectedServiceKey(service.key);
+                  setBookingSuccess('');
+                }
+              }}
+              onOpenBalance={() => setActiveTab('balance')}
+            />
+
             <div className="glass-card relative overflow-visible rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
               <ButtonSnowCap variant="card" />
               <div className="flex items-center justify-between gap-3">
