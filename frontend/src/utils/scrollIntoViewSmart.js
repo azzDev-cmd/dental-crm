@@ -16,55 +16,28 @@ function findScrollContainer(el) {
 }
 
 /**
- * Computes the element's final expanded height immediately on frame 1,
- * even while a CSS grid-template-rows accordion transition is still starting.
+ * Computes the desired scrollTop for the window or nearest scroll container
+ * so the element is fully visible between the sticky header and bottom nav bar.
  */
-function getExpandedHeight(el) {
+function computeTargetScrollTop(el, container) {
   const rect = el.getBoundingClientRect();
-  const accordionBody = el.querySelector?.('.profile-accordion-body');
-  if (accordionBody) {
-    const triggerBtn = el.firstElementChild;
-    const headerH = triggerBtn ? triggerBtn.getBoundingClientRect().height : 64;
-    return Math.max(rect.height, headerH + accordionBody.scrollHeight);
-  }
-  return Math.max(rect.height, el.scrollHeight || 0);
-}
+  if (rect.width === 0 || rect.height === 0) return null;
 
-/**
- * Smoothly scrolls the window (or nearest modal scroll container) so an expanded
- * section, accordion, or inline editor is completely visible without clipping
- * under the sticky top header or bottom floating navigation bar.
- */
-export function scrollExpandedElementIntoView(el, { behavior = 'smooth' } = {}) {
-  if (!el || typeof window === 'undefined') return;
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0) return;
-
-  const finalHeight = getExpandedHeight(el);
-  if (finalHeight === 0) return;
-  const finalBottom = rect.top + finalHeight;
-
-  const container = findScrollContainer(el);
   if (container) {
     const cRect = container.getBoundingClientRect();
     const topPad = 14;
     const bottomPad = 18;
     const visibleHeight = cRect.height - topPad - bottomPad;
     const relTop = rect.top - cRect.top;
-    const relBottom = finalBottom - cRect.top;
+    const relBottom = rect.bottom - cRect.top;
 
-    if (finalHeight >= visibleHeight || relTop < topPad) {
-      container.scrollTo({
-        top: Math.max(0, container.scrollTop + relTop - topPad),
-        behavior,
-      });
-    } else if (relBottom > cRect.height - bottomPad) {
-      container.scrollTo({
-        top: Math.max(0, container.scrollTop + (relBottom - (cRect.height - bottomPad))),
-        behavior,
-      });
+    if (rect.height >= visibleHeight || relTop < topPad) {
+      return Math.max(0, container.scrollTop + relTop - topPad);
     }
-    return;
+    if (relBottom > cRect.height - bottomPad) {
+      return Math.max(0, container.scrollTop + (relBottom - (cRect.height - bottomPad)));
+    }
+    return null;
   }
 
   const headerEl = document.querySelector('.app-header');
@@ -79,25 +52,76 @@ export function scrollExpandedElementIntoView(el, { behavior = 'smooth' } = {}) 
   const bottomLimit = Math.min(window.innerHeight, bottomNavTop) - 14;
   const visibleHeight = Math.max(120, bottomLimit - topLimit);
 
-  if (finalHeight >= visibleHeight || rect.top < topLimit) {
-    const targetTop = Math.max(0, window.scrollY + rect.top - topLimit);
-    window.scrollTo({ top: targetTop, behavior });
-  } else if (finalBottom > bottomLimit) {
-    const delta = finalBottom - bottomLimit;
-    window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior });
+  if (rect.height >= visibleHeight || rect.top < topLimit) {
+    return Math.max(0, window.scrollY + rect.top - topLimit);
   }
+  if (rect.bottom > bottomLimit) {
+    return Math.max(0, window.scrollY + (rect.bottom - bottomLimit));
+  }
+  return null;
 }
 
 /**
- * Starts a single uninterrupted smooth scroll immediately on the next animation frame
- * (0ms wait) using the element's exact final expanded height.
+ * Continuously glides scroll position at 60fps alongside a CSS expand transition:
+ * - Starts immediately on frame 1 (0ms wait)
+ * - Tracks the growing document height smoothly without clamping or stop-start
+ * - Cancels immediately if the user starts manually scrolling/touching
  */
-export function scheduleScrollExpandedIntoView(el) {
+export function scheduleScrollExpandedIntoView(el, durationMs = 460) {
   if (!el || typeof window === 'undefined') return () => {};
-  const rafId = window.requestAnimationFrame(() => {
-    scrollExpandedElementIntoView(el, { behavior: 'smooth' });
-  });
-  return () => {
+
+  const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const container = findScrollContainer(el);
+
+  if (prefersReducedMotion) {
+    const rafId = window.requestAnimationFrame(() => {
+      const target = computeTargetScrollTop(el, container);
+      if (target === null) return;
+      if (container) container.scrollTop = target;
+      else window.scrollTo(0, target);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }
+
+  let rafId = 0;
+  let cancelled = false;
+  const startTime = performance.now();
+
+  const stop = () => {
+    cancelled = true;
     window.cancelAnimationFrame(rafId);
+    window.removeEventListener('touchstart', stop);
+    window.removeEventListener('wheel', stop);
   };
+
+  window.addEventListener('touchstart', stop, { passive: true });
+  window.addEventListener('wheel', stop, { passive: true });
+
+  const step = (now) => {
+    if (cancelled) return;
+    const elapsed = now - startTime;
+
+    const target = computeTargetScrollTop(el, container);
+    if (target !== null) {
+      const current = container ? container.scrollTop : window.scrollY;
+      const diff = target - current;
+      if (Math.abs(diff) > 0.75) {
+        const next = elapsed >= durationMs - 20 ? target : current + diff * 0.2;
+        if (container) {
+          container.scrollTop = next;
+        } else {
+          window.scrollTo(0, next);
+        }
+      }
+    }
+
+    if (elapsed < durationMs) {
+      rafId = window.requestAnimationFrame(step);
+    } else {
+      stop();
+    }
+  };
+
+  rafId = window.requestAnimationFrame(step);
+  return stop;
 }
