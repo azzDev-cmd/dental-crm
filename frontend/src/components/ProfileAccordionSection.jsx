@@ -20,7 +20,7 @@ export default function ProfileAccordionSection({
 
   useEffect(() => {
     if (!isOpen || !sectionRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(sectionRef.current, 350);
+    return scheduleScrollExpandedIntoView(sectionRef.current);
   }, [isOpen]);
 
   const toneClasses = {
