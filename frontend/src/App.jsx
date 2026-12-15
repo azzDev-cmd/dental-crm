@@ -541,7 +541,7 @@ function AppointmentActionsMenu({
   };
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div ref={containerRef} onClick={(e) => e.stopPropagation()} className="relative shrink-0">
       <button
         ref={buttonRef}
         type="button"
@@ -3317,10 +3317,36 @@ export default function App() {
       });
     }
 
+    const canOpenPatient = Boolean(item.patient?.id);
+    const handleOpenPatientFromCard = () => {
+      if (!canOpenPatient) return;
+      if (isMenuOpen) {
+        setOpenAppointmentMenuId(null);
+        return;
+      }
+      const listPatient = patients.find((p) => p.id === item.patient.id);
+      openPatientDetails(listPatient || item.patient);
+    };
+
     return (
       <div
         key={`${keyPrefix}${item.id}`}
+        role={canOpenPatient ? 'button' : undefined}
+        tabIndex={canOpenPatient ? 0 : undefined}
+        onClick={handleOpenPatientFromCard}
+        onKeyDown={
+          canOpenPatient
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleOpenPatientFromCard();
+                }
+              }
+            : undefined
+        }
         className={`glass-card relative space-y-2.5 rounded-3xl p-4 transition-all duration-200 ${
+          canOpenPatient ? 'cursor-pointer' : ''
+        } ${
           isMenuOpen ? 'z-30' : 'z-0 active:scale-[0.99]'
         } ${
           item.status === 'CANCELLED' ? 'opacity-65' : ''
