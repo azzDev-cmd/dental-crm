@@ -519,19 +519,14 @@ export function SantaHat({ className = '' }) {
 
 /**
  * 3D Dental-themed festive header decoration:
- * Snowman (qorbola) holding a toothbrush, alpine skis (chang'i),
- * and 3D New Year gifts with a sparkling tooth emblem — positioned cleanly
- * in the open gap to the left of the right-side header buttons.
+ * Cute Tooth Family (Dad, Baby, and Mom teeth) bundled in striped New Year scarves,
+ * centered symmetrically on the crisp white snow ledge along the bottom of the header.
  */
 export function HeaderWinterScene() {
   const uid = useId().replace(/:/g, '');
-  const snow3dId = `hdr-snow3d-${uid}`;
   const ledgeGradId = `hdr-ledge-${uid}`;
   const toothGradId = `hdr-tooth-${uid}`;
-  const redBoxFrontId = `hdr-redf-${uid}`;
-  const redBoxSideId = `hdr-reds-${uid}`;
-  const greenBoxFrontId = `hdr-grnf-${uid}`;
-  const greenBoxSideId = `hdr-grns-${uid}`;
+  const toothShadowId = `hdr-tooth-sh-${uid}`;
 
   return (
     <div
@@ -558,140 +553,138 @@ export function HeaderWinterScene() {
           />
         </svg>
 
-        {/* Positioned left of the Theme/Language/Refresh buttons so nothing overlaps */}
+        {/* Centered Tooth Family (Dad, Baby, Mom) in New Year scarves */}
         <svg
           viewBox="0 0 124 48"
           fill="none"
-          className="absolute bottom-[1px] left-1/2 h-[35px] w-auto -translate-x-1/2 opacity-98 drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)] sm:h-[38px]"
+          className="absolute bottom-[1px] left-1/2 h-[37px] w-auto -translate-x-1/2 opacity-98 drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)] sm:h-[40px]"
         >
           <defs>
-            <radialGradient id={snow3dId} cx="32%" cy="28%" r="72%">
+            <radialGradient id={toothGradId} cx="32%" cy="24%" r="76%">
               <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="56%" stopColor="#eff6ff" />
-              <stop offset="86%" stopColor="#bfdbfe" />
-              <stop offset="100%" stopColor="#93c5fd" />
-            </radialGradient>
-            <radialGradient id={toothGradId} cx="35%" cy="25%" r="75%">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="65%" stopColor="#f0f9ff" />
+              <stop offset="56%" stopColor="#f8fafc" />
+              <stop offset="86%" stopColor="#e0f2fe" />
               <stop offset="100%" stopColor="#bae6fd" />
             </radialGradient>
-            <linearGradient id={redBoxFrontId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f87171" />
-              <stop offset="100%" stopColor="#dc2626" />
-            </linearGradient>
-            <linearGradient id={redBoxSideId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#b91c1c" />
-              <stop offset="100%" stopColor="#7f1d1d" />
-            </linearGradient>
-            <linearGradient id={greenBoxFrontId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#34d399" />
-              <stop offset="100%" stopColor="#059669" />
-            </linearGradient>
-            <linearGradient id={greenBoxSideId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#047857" />
-              <stop offset="100%" stopColor="#065f46" />
+            <linearGradient id={toothShadowId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#94a3b8" stopOpacity="0" />
+              <stop offset="100%" stopColor="#64748b" stopOpacity="0.24" />
             </linearGradient>
           </defs>
 
           {/* Ground contact shadows for 3D depth */}
-          <ellipse cx="22" cy="44.2" rx="11" ry="2.2" fill="#0f172a" opacity="0.18" />
-          <ellipse cx="56" cy="44.4" rx="13" ry="2.5" fill="#0f172a" opacity="0.22" />
-          <ellipse cx="96" cy="44.4" rx="18" ry="2.4" fill="#0f172a" opacity="0.2" />
+          <ellipse cx="30" cy="44.5" rx="13.5" ry="2.2" fill="#0f172a" opacity="0.2" />
+          <ellipse cx="94" cy="44.5" rx="12.5" ry="2.1" fill="#0f172a" opacity="0.2" />
+          <ellipse cx="62" cy="45.2" rx="10.5" ry="2.1" fill="#0f172a" opacity="0.22" />
 
-          {/* === 3D ALPINE SKIS (Chang'i) === */}
-          <g transform="translate(5, 5)">
+          {/* === DAD TOOTH (Ota — left, tallest, red & gold New Year scarf) === */}
+          <g transform="translate(12, 4)">
+            {/* 3D Tooth silhouette */}
             <path
-              d="M 8 38 L 19 6.5 C 20 4, 22.4 3, 24.4 4"
-              stroke="#0284c7"
-              strokeWidth="3.3"
-              strokeLinecap="round"
-            />
-            <path d="M 10.2 31.5 L 17.8 10.5" stroke="#e0f2fe" strokeWidth="1" strokeLinecap="round" />
-            <path
-              d="M 14 39 L 25 7.5 C 26 5, 28.4 4, 30.4 5"
-              stroke="#ef4444"
-              strokeWidth="3.3"
-              strokeLinecap="round"
-            />
-            <path d="M 16.2 32.5 L 23.8 11.5" stroke="#fee2e2" strokeWidth="1" strokeLinecap="round" />
-            {/* Ski pole */}
-            <line x1="4.5" y1="38.5" x2="13" y2="12" stroke="#94a3b8" strokeWidth="1.2" strokeLinecap="round" />
-            <circle cx="6.2" cy="33.2" r="2" stroke="#38bdf8" strokeWidth="1" fill="none" />
-          </g>
-
-          {/* === 3D DENTAL SNOWMAN (Qorbola + tish cho'tkasi) === */}
-          <g transform="translate(34, 3)">
-            {/* Left arm */}
-            <path d="M 13 24 L 5 18.5 M 8 20.5 L 6.2 16" stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
-            {/* Right arm holding a dental toothbrush */}
-            <path d="M 31 24 L 38 19.5" stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
-            {/* Cute mint-sky toothbrush */}
-            <line x1="35.5" y1="24.5" x2="43.5" y2="10.5" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" />
-            <line x1="36.2" y1="23.2" x2="41.5" y2="14" stroke="#e0f2fe" strokeWidth="0.7" strokeLinecap="round" />
-            <rect x="41.2" y="8.2" width="3.8" height="4.4" rx="1.1" transform="rotate(30 41.2 8.2)" fill="#ffffff" />
-            {/* Tiny toothpaste sparkle */}
-            <path d="M 45.2 8.2 L 45.8 6.4 L 46.4 8.2 L 48.2 8.8 L 46.4 9.4 L 45.8 11.2 L 45.2 9.4 L 43.4 8.8 Z" fill="#fef08a" />
-
-            {/* 3D Snowballs with specular highlights */}
-            <circle cx="22" cy="33.5" r="10.2" fill={`url(#${snow3dId})`} />
-            <ellipse cx="18.5" cy="30" rx="3" ry="1.8" transform="rotate(-25 18.5 30)" fill="#ffffff" opacity="0.7" />
-            <circle cx="22" cy="22.2" r="7.4" fill={`url(#${snow3dId})`} />
-            <ellipse cx="19.5" cy="19.8" rx="2.1" ry="1.3" transform="rotate(-25 19.5 19.8)" fill="#ffffff" opacity="0.75" />
-            <circle cx="22" cy="13" r="5.6" fill={`url(#${snow3dId})`} />
-            <ellipse cx="20" cy="11" rx="1.6" ry="1" transform="rotate(-25 20 11)" fill="#ffffff" opacity="0.8" />
-
-            {/* Buttons */}
-            <circle cx="22" cy="21" r="1.1" fill="#1e293b" />
-            <circle cx="22" cy="25" r="1.1" fill="#1e293b" />
-            <circle cx="22" cy="32" r="1.1" fill="#1e293b" />
-
-            {/* Dental clinic sky-blue + white scarf */}
-            <path d="M 16.5 17.6 Q 22 19.8 27.5 17.6" stroke="#0284c7" strokeWidth="2.9" strokeLinecap="round" />
-            <path d="M 25.4 18.3 L 27.6 24.6" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
-
-            {/* Eyes, smile & 3D carrot nose */}
-            <circle cx="20.1" cy="12.1" r="0.95" fill="#0f172a" />
-            <circle cx="23.9" cy="12.1" r="0.95" fill="#0f172a" />
-            <path d="M 22 13.4 L 27.6 14.2 L 22 15.1 Z" fill="#f97316" />
-
-            {/* Cute winter beanie */}
-            <path d="M 16.2 9.4 C 17 4.2, 27 4.2, 27.8 9.4 Z" fill="#dc2626" />
-            <rect x="15.4" y="8.4" width="13.2" height="2.4" rx="1.2" fill="#ffffff" />
-            <circle cx="22" cy="4.2" r="1.9" fill="#ffffff" />
-          </g>
-
-          {/* === 3D NEW YEAR GIFTS + SPARKLING TOOTH EMBLEM === */}
-          <g transform="translate(80, 15)">
-            {/* Back-right 3D Emerald Gift */}
-            <polygon points="18,9 30,9 30,27 18,27" fill={`url(#${greenBoxFrontId})`} />
-            <polygon points="30,9 36,6.5 36,24.5 30,27" fill={`url(#${greenBoxSideId})`} />
-            <polygon points="18,9 24,6.5 36,6.5 30,9" fill="#6ee7b7" />
-            {/* Ribbon */}
-            <polygon points="22.8,9 25.4,9 25.4,27 22.8,27" fill="#fef08a" />
-            <polygon points="22.8,9 28.8,6.5 31.4,6.5 25.4,9" fill="#fde047" />
-            <path d="M 27 7 C 24 3, 21.5 5, 25.2 7.2 M 27 7 C 30 3, 32.5 5, 28.8 7.2" stroke="#facc15" strokeWidth="1.4" strokeLinecap="round" fill="none" />
-
-            {/* Front-left 3D Festive Red Gift */}
-            <polygon points="2,14 17,14 17,28 2,28" fill={`url(#${redBoxFrontId})`} />
-            <polygon points="17,14 23,11.5 23,25.5 17,28" fill={`url(#${redBoxSideId})`} />
-            <polygon points="2,14 8,11.5 23,11.5 17,14" fill="#fca5a5" />
-            {/* Gold Ribbon */}
-            <polygon points="8.2,14 11,14 11,28 8.2,28" fill="#fde047" />
-            <polygon points="8.2,14 14.2,11.5 17,11.5 11,14" fill="#fef08a" />
-            <path d="M 12.6 12 C 9.2 8, 6.8 10, 10.6 12.2 M 12.6 12 C 16 8, 18.4 10, 14.6 12.2" stroke="#facc15" strokeWidth="1.5" strokeLinecap="round" fill="none" />
-
-            {/* Cute 3D pearly tooth charm resting on the front of the gifts */}
-            <path
-              d="M 27.5 18.5 C 25.2 18.5, 24.4 20.5, 25.1 23 C 25.6 25, 26.2 28.2, 27.6 28.2 C 28.6 28.2, 28.9 25.8, 29.8 25.8 C 30.7 25.8, 31 28.2, 32 28.2 C 33.4 28.2, 34 25, 34.5 23 C 35.2 20.5, 34.4 18.5, 32.1 18.5 C 31 18.5, 30.3 19.2, 29.8 19.2 C 29.3 19.2, 28.6 18.5, 27.5 18.5 Z"
+              d="M 10.5 6 C 4.5 6, 1.8 11, 3 17.5 C 4 22.5, 5.8 25.5, 6.6 31 C 7.4 36.2, 9.2 40.2, 12 40.2 C 14.3 40.2, 15.2 35, 16.8 32.2 C 17.5 31, 19.5 31, 20.2 32.2 C 21.8 35, 22.7 40.2, 25 40.2 C 27.8 40.2, 29.6 36.2, 30.4 31 C 31.2 25.5, 33 22.5, 34 17.5 C 35.2 11, 32.5 6, 26.5 6 C 23 6, 20.8 8.2, 18.5 8.2 C 16.2 8.2, 14 6, 10.5 6 Z"
               fill={`url(#${toothGradId})`}
               stroke="#7dd3fc"
-              strokeWidth="0.7"
+              strokeWidth="0.9"
+              strokeLinejoin="round"
             />
-            <ellipse cx="27.4" cy="20.6" rx="1.1" ry="0.65" transform="rotate(-20 27.4 20.6)" fill="#ffffff" />
-            {/* Tooth sparkle */}
-            <path d="M 34.2 17 L 34.7 15.4 L 35.2 17 L 36.8 17.5 L 35.2 18 L 34.7 19.6 L 34.2 18 L 32.6 17.5 Z" fill="#fef08a" />
+            {/* Enamel gloss highlight */}
+            <ellipse cx="10.2" cy="11.2" rx="3.1" ry="1.6" transform="rotate(-24 10.2 11.2)" fill="#ffffff" opacity="0.95" />
+            {/* Cute winter beanie */}
+            <path d="M 8 7.5 C 10.5 1.2, 24.5 1.2, 27 7.5 Z" fill="#dc2626" />
+            <rect x="6.8" y="6.2" width="21.4" height="3.1" rx="1.5" fill="#ffffff" />
+            <circle cx="17.5" cy="1.8" r="2.2" fill="#ffffff" />
+            {/* Dad face: happy eyes, blush, neat mustache & smile */}
+            <circle cx="13.5" cy="15.8" r="1.45" fill="#0f172a" />
+            <circle cx="13" cy="15.3" r="0.45" fill="#ffffff" />
+            <circle cx="23.5" cy="15.8" r="1.45" fill="#0f172a" />
+            <circle cx="23" cy="15.3" r="0.45" fill="#ffffff" />
+            <ellipse cx="10.4" cy="18.2" rx="1.8" ry="1" fill="#fda4af" opacity="0.65" />
+            <ellipse cx="26.6" cy="18.2" rx="1.8" ry="1" fill="#fda4af" opacity="0.65" />
+            {/* Mustache */}
+            <path d="M 18.5 18.7 C 16.8 17.7, 14.8 18.2, 14.3 19.3 C 16 19.6, 17.5 19.5, 18.5 19 Z" fill="#475569" />
+            <path d="M 18.5 18.7 C 20.2 17.7, 22.2 18.2, 22.7 19.3 C 21 19.6, 19.5 19.5, 18.5 19 Z" fill="#475569" />
+            <path d="M 16.2 20.6 Q 18.5 22.2 20.8 20.6" stroke="#0f172a" strokeWidth="1.15" strokeLinecap="round" fill="none" />
+            {/* Festive Red & Gold New Year Scarf */}
+            <path d="M 5.4 24.4 Q 18.5 28.4 31.6 24.4" stroke="#dc2626" strokeWidth="4.4" strokeLinecap="round" />
+            <path d="M 9.5 25.4 L 11.4 26.8 M 16.2 26.3 L 18.4 27.2 M 23.6 26 L 25.4 25.2" stroke="#fde047" strokeWidth="1.5" strokeLinecap="round" />
+            {/* Scarf tail */}
+            <path d="M 9.6 26 L 7.2 34.4" stroke="#ef4444" strokeWidth="3.6" strokeLinecap="round" />
+            <path d="M 8.7 29.4 L 10.4 30 M 7.8 32.4 L 9.5 33" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
           </g>
+
+          {/* === MOM TOOTH (Ona — right, graceful, emerald & red New Year scarf) === */}
+          <g transform="translate(76, 6)">
+            {/* 3D Tooth silhouette */}
+            <path
+              d="M 10 5.5 C 4.4 5.5, 2 10.2, 3.1 16.2 C 4 21, 5.7 24, 6.4 29.2 C 7.2 34.2, 8.9 38, 11.5 38 C 13.7 38, 14.6 33.2, 16.1 30.6 C 16.8 29.5, 18.6 29.5, 19.3 30.6 C 20.8 33.2, 21.7 38, 23.9 38 C 26.5 38, 28.2 34.2, 29 29.2 C 29.7 24, 31.4 21, 32.3 16.2 C 33.4 10.2, 31 5.5, 25.4 5.5 C 22.1 5.5, 19.9 7.6, 17.7 7.6 C 15.5 7.6, 13.3 5.5, 10 5.5 Z"
+              fill={`url(#${toothGradId})`}
+              stroke="#7dd3fc"
+              strokeWidth="0.9"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="9.8" cy="10.4" rx="2.9" ry="1.5" transform="rotate(-24 9.8 10.4)" fill="#ffffff" opacity="0.95" />
+            {/* Festive red bow with golden center on Mom's crown */}
+            <path d="M 24.5 6.2 C 21.5 2.4, 19.5 6.2, 23.5 7.2 Z" fill="#ef4444" />
+            <path d="M 24.5 6.2 C 27.8 2.4, 30.2 5.8, 25.6 7.4 Z" fill="#dc2626" />
+            <circle cx="24.5" cy="6.6" r="1.45" fill="#fde047" />
+            {/* Mom face: eyes with cute lashes, blush & sweet smile */}
+            <circle cx="13" cy="15" r="1.35" fill="#0f172a" />
+            <circle cx="12.5" cy="14.5" r="0.45" fill="#ffffff" />
+            <path d="M 11.4 13.8 L 10.4 13" stroke="#0f172a" strokeWidth="0.9" strokeLinecap="round" />
+            <circle cx="22.4" cy="15" r="1.35" fill="#0f172a" />
+            <circle cx="21.9" cy="14.5" r="0.45" fill="#ffffff" />
+            <path d="M 24 13.8 L 25 13" stroke="#0f172a" strokeWidth="0.9" strokeLinecap="round" />
+            <ellipse cx="9.8" cy="17.3" rx="1.9" ry="1.05" fill="#fb7185" opacity="0.65" />
+            <ellipse cx="25.6" cy="17.3" rx="1.9" ry="1.05" fill="#fb7185" opacity="0.65" />
+            <path d="M 15.2 18.6 Q 17.7 20.8 20.2 18.6" stroke="#0f172a" strokeWidth="1.15" strokeLinecap="round" fill="none" />
+            {/* Festive Emerald & Red New Year Scarf */}
+            <path d="M 5.4 23 Q 17.7 26.8 30 23" stroke="#059669" strokeWidth="4.2" strokeLinecap="round" />
+            <path d="M 9.6 24 L 11.4 25.2 M 16.2 24.8 L 18.2 25.4 M 22.8 24.5 L 24.6 23.8" stroke="#f87171" strokeWidth="1.5" strokeLinecap="round" />
+            {/* Scarf tail */}
+            <path d="M 25.6 24.5 L 28 32.5" stroke="#10b981" strokeWidth="3.4" strokeLinecap="round" />
+            <path d="M 25.5 27.8 L 27.3 27.3 M 26.6 30.6 L 28.4 30.1" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+
+          {/* === BABY TOOTH (Bola — center foreground, chubby & joyful, sky-blue & gold New Year scarf) === */}
+          <g transform="translate(47, 15)">
+            {/* 3D Baby Tooth silhouette */}
+            <path
+              d="M 8.5 5 C 3.8 5, 1.8 8.8, 2.8 13.8 C 3.6 17.6, 5 20.2, 5.6 24.2 C 6.2 27.8, 7.6 30.5, 9.8 30.5 C 11.6 30.5, 12.3 26.8, 13.6 24.8 C 14.2 24, 15.8 24, 16.4 24.8 C 17.7 26.8, 18.4 30.5, 20.2 30.5 C 22.4 30.5, 23.8 27.8, 24.4 24.2 C 25 20.2, 26.4 17.6, 27.2 13.8 C 28.2 8.8, 26.2 5, 21.5 5 C 18.8 5, 17 6.8, 15 6.8 C 13 6.8, 11.2 5, 8.5 5 Z"
+              fill={`url(#${toothGradId})`}
+              stroke="#38bdf8"
+              strokeWidth="0.95"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="8.4" cy="9" rx="2.4" ry="1.25" transform="rotate(-22 8.4 9)" fill="#ffffff" opacity="0.95" />
+            {/* Mini Santa/winter hat */}
+            <path d="M 8.5 6.2 C 10.5 1.4, 19.5 1.4, 21.5 6.2 Z" fill="#0284c7" />
+            <rect x="7.6" y="5.2" width="14.8" height="2.4" rx="1.2" fill="#ffffff" />
+            <circle cx="15" cy="1.8" r="1.8" fill="#fde047" />
+            {/* Baby face: big sparkly eyes, rosy cheeks & joyful smile */}
+            <circle cx="11.1" cy="12.8" r="1.35" fill="#0f172a" />
+            <circle cx="10.6" cy="12.3" r="0.45" fill="#ffffff" />
+            <circle cx="18.9" cy="12.8" r="1.35" fill="#0f172a" />
+            <circle cx="18.4" cy="12.3" r="0.45" fill="#ffffff" />
+            <ellipse cx="8.2" cy="14.9" rx="1.65" ry="0.95" fill="#fda4af" opacity="0.8" />
+            <ellipse cx="21.8" cy="14.9" rx="1.65" ry="0.95" fill="#fda4af" opacity="0.8" />
+            <path d="M 12.6 15.6 Q 15 18 17.4 15.6" stroke="#0f172a" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+            {/* Festive Sky-Blue & Gold New Year Scarf */}
+            <path d="M 4.8 19.6 Q 15 22.8 25.2 19.6" stroke="#0284c7" strokeWidth="3.6" strokeLinecap="round" />
+            <path d="M 9 20.5 L 10.6 21.5 M 14.2 21.2 L 15.8 21.5 M 19.6 20.8 L 21.2 20.2" stroke="#fde047" strokeWidth="1.35" strokeLinecap="round" />
+            {/* Mini scarf tail */}
+            <path d="M 18.8 21.1 L 20.6 27.2" stroke="#38bdf8" strokeWidth="2.9" strokeLinecap="round" />
+            <path d="M 18.6 23.8 L 20.2 23.4" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
+          </g>
+
+          {/* Festive golden sparkle above the Tooth Family */}
+          <path
+            d="M 62 6.5 L 62.8 4 L 63.6 6.5 L 66.1 7.3 L 63.6 8.1 L 62.8 10.6 L 62 8.1 L 59.5 7.3 Z"
+            fill="#fef08a"
+          />
+          <path
+            d="M 111 11 L 111.5 9.4 L 112 11 L 113.6 11.5 L 112 12 L 111.5 13.6 L 111 12 L 109.4 11.5 Z"
+            fill="#bae6fd"
+          />
         </svg>
       </div>
     </div>
