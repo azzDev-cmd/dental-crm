@@ -6,7 +6,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search
 } from 'lucide-react';
 import {
   dentalApi,
@@ -29,6 +29,7 @@ import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
 import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
+import CommandPaletteSearch from './components/CommandPaletteSearch';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -717,6 +718,7 @@ export default function App() {
   const [patientsLoadError, setPatientsLoadError] = useState('');
   const [patientsLoadErrorDetail, setPatientsLoadErrorDetail] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchPaletteOpen, setIsSearchPaletteOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -3632,13 +3634,16 @@ export default function App() {
         {activeTab === 'patients' && (
           <div className="flex items-center gap-3">
             <div className="relative min-w-0 flex-1">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('searchPatients')}
-                className="patients-search box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-sm shadow-sky-950/5 backdrop-blur-md placeholder:text-slate-500 focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-500/30 dark:border-white/16 dark:bg-[#111827]/86 dark:text-white dark:placeholder:text-slate-400"
-              />
+              <button
+                type="button"
+                onClick={() => setIsSearchPaletteOpen(true)}
+                className="patients-search box-border flex w-full min-w-0 max-w-full items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 text-left text-[15px] shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:border-sky-400/70 active:scale-[0.99] dark:border-white/16 dark:bg-[#111827]/86 dark:hover:border-sky-400/40"
+              >
+                <Search className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span className={`min-w-0 flex-1 truncate ${searchQuery ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {searchQuery || t('searchPatients')}
+                </span>
+              </button>
               {searchQuery && (
                 <button
                   type="button"
@@ -6031,6 +6036,18 @@ export default function App() {
             ),
           },
         ]}
+      />
+      <CommandPaletteSearch
+        isOpen={isSearchPaletteOpen}
+        onClose={() => setIsSearchPaletteOpen(false)}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+        patients={searchedPatients}
+        onSelectPatient={openPatientDetails}
+        onAddPatient={openPatientModal}
+        formatBalance={formatBalance}
+        language={language}
+        t={t}
       />
       </div>
       {onboardingOverlay}
