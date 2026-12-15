@@ -128,12 +128,21 @@ const formatPaymentErrorMessage = (err, fallbackMessage) => {
 
   return detail ? `${fallbackMessage} (${detail})` : fallbackMessage;
 };
-const getAppointmentStatusBadge = (appointmentStatus, t) => {
+const isAppointmentOverdue = (appointmentStatus, appointmentTime) => {
+  if (!appointmentTime) return false;
+  if (appointmentStatus === 'COMPLETED' || appointmentStatus === 'CANCELLED') return false;
+  const parsedTime = new Date(appointmentTime).getTime();
+  return !Number.isNaN(parsedTime) && parsedTime < Date.now();
+};
+const getAppointmentStatusBadge = (appointmentStatus, t, appointmentTime = null) => {
   if (appointmentStatus === 'COMPLETED') {
     return { className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', label: t('completed') };
   }
   if (appointmentStatus === 'CANCELLED') {
     return { className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', label: t('cancelled') };
+  }
+  if (isAppointmentOverdue(appointmentStatus, appointmentTime)) {
+    return { className: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', label: t('overdue') };
   }
   if (appointmentStatus === 'CONFIRMED') {
     return { className: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', label: t('confirmed') };
@@ -3066,7 +3075,7 @@ export default function App() {
   );
 
   const renderTodayAppointmentCard = (item) => {
-    const statusBadge = getAppointmentStatusBadge(item.status, t);
+    const statusBadge = getAppointmentStatusBadge(item.status, t, item.appointment_time);
     const activeTreatments = (item.treatments || []).filter((tr) => tr.status !== 'CANCELLED');
     const allTreatmentsPaid = activeTreatments.length > 0 && activeTreatments.every((tr) => tr.is_paid);
     const isMenuOpen = openAppointmentMenuId === item.id;
@@ -3206,7 +3215,7 @@ export default function App() {
   };
 
   const renderPatientAppointmentCard = (appointment) => {
-    const statusBadge = getAppointmentStatusBadge(appointment.status, t);
+    const statusBadge = getAppointmentStatusBadge(appointment.status, t, appointment.appointment_time);
     const isReminded = Boolean(appointment.reminder_sent_at || appointment.is_reminded);
     const isTelegramLinked = Boolean(
       appointment.patient?.telegram_linked ?? patientDetails?.telegram_linked

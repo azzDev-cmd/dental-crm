@@ -831,7 +831,7 @@ export default function PatientPortal({
                 </div>
               ) : (
                 upcomingAppointments.map((appt) => {
-                  const badge = getAppointmentStatusBadge(appt.status, t);
+                  const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
                   return (
                     <article key={appt.id} className="glass-card space-y-2 rounded-3xl p-4">
                       <div className="flex items-start justify-between gap-2">
@@ -876,7 +876,7 @@ export default function PatientPortal({
                   {t('portalPastAppointments')} ({pastAppointments.length})
                 </h3>
                 {pastAppointments.map((appt) => {
-                  const badge = getAppointmentStatusBadge(appt.status, t);
+                  const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
                   return (
                     <article key={appt.id} className={`glass-card space-y-2 rounded-3xl p-4 ${appt.status === 'CANCELLED' ? 'opacity-65' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
