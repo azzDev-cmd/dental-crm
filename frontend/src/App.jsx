@@ -4210,9 +4210,9 @@ export default function App() {
 
             {/* Shifokor ish vaqti va bo'sh soatlari */}
             <WorkingHoursCard
-              profile={clinicProfile}
+              profile={sharedProfile}
               onUpdated={(updated) => {
-                setClinicProfile(updated);
+                setSharedProfile(updated);
                 saveCachedProfile(updated);
               }}
               t={t}
