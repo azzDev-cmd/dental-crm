@@ -105,12 +105,12 @@ export function scheduleScrollExpandedIntoView(el, durationMs = 460) {
     if (target !== null) {
       const current = container ? container.scrollTop : window.scrollY;
       const diff = target - current;
-      if (Math.abs(diff) > 0.75) {
-        const next = elapsed >= durationMs - 20 ? target : current + diff * 0.2;
+      if (Math.abs(diff) > 0.5) {
+        const next = elapsed >= durationMs - 20 ? target : current + diff * 0.28;
         if (container) {
-          container.scrollTop = next;
+          container.scrollTo({ top: next, behavior: 'instant' });
         } else {
-          window.scrollTo(0, next);
+          window.scrollTo({ top: next, behavior: 'instant' });
         }
       }
     }
