@@ -39,6 +39,7 @@ export default function RevenueChartCard({
   formatMoney,
   fallbackMonthlyRevenue = 0,
   refreshTrigger = 0,
+  embedded = false,
 }) {
   const [period, setPeriod] = useState('monthly');
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthValue);
@@ -208,7 +209,7 @@ export default function RevenueChartCard({
   const isDense = normalizedItems.length > 8;
 
   return (
-    <div className="glass-card mb-3 space-y-3.5 rounded-3xl p-4">
+    <div className={embedded ? 'space-y-3.5' : 'glass-card mb-3 space-y-3.5 rounded-3xl p-4'}>
       {/* Header: Title + Total Revenue */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">

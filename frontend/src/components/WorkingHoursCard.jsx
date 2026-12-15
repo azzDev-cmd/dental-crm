@@ -39,7 +39,7 @@ const getInitialSchedule = (profile) => {
   };
 };
 
-export default function WorkingHoursCard({ profile, onUpdated, t }) {
+export default function WorkingHoursCard({ profile, onUpdated, t, embedded = false }) {
   const [draft, setDraft] = useState(() => getInitialSchedule(profile));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -105,16 +105,21 @@ export default function WorkingHoursCard({ profile, onUpdated, t }) {
   };
 
   return (
-    <form onSubmit={handleSave} className="glass-card mb-3 space-y-3.5 rounded-3xl p-4">
-      <div>
-        <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-900 dark:text-white">
-          <Clock className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-          <span>{t('workingHoursTitle')}</span>
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-          {t('workingHoursSubtitle')}
-        </p>
-      </div>
+    <form
+      onSubmit={handleSave}
+      className={embedded ? 'space-y-3.5' : 'glass-card mb-3 space-y-3.5 rounded-3xl p-4'}
+    >
+      {!embedded && (
+        <div>
+          <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-900 dark:text-white">
+            <Clock className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+            <span>{t('workingHoursTitle')}</span>
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+            {t('workingHoursSubtitle')}
+          </p>
+        </div>
+      )}
 
       {notice && (
         <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
