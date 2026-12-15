@@ -572,18 +572,37 @@ body {
   }
 }
 
-@keyframes ptrDropletBounce {
+@keyframes gooDropJelly {
   0% {
-    border-radius: 46% 54% 52% 48% / 56% 56% 44% 44%;
+    transform: scale(0.84, 1.24);
+    border-radius: 44% 56% 52% 48% / 60% 60% 40% 40%;
   }
-  40% {
-    border-radius: 54% 46% 48% 52% / 44% 46% 54% 56%;
+  35% {
+    transform: scale(1.14, 0.86);
+    border-radius: 56% 44% 48% 52% / 42% 44% 56% 58%;
   }
-  75% {
-    border-radius: 49% 51% 50% 50% / 52% 52% 48% 48%;
+  65% {
+    transform: scale(0.95, 1.06);
+    border-radius: 48% 52% 50% 50% / 53% 53% 47% 47%;
   }
   100% {
+    transform: scale(1, 1);
     border-radius: 9999px;
+  }
+}
+
+@keyframes gooNeckRecoil {
+  0% {
+    opacity: 0.95;
+    transform: scaleY(1.2);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scaleY(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0);
   }
 }
 
@@ -594,11 +613,16 @@ body {
 .ptr-droplet-spring {
   transition:
     transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 260ms ease-out;
+    opacity 240ms ease-out;
 }
 
-.ptr-droplet-bounce {
-  animation: ptrDropletBounce 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+.goo-drop-jelly {
+  animation: gooDropJelly 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.goo-neck-recoil {
+  transform-origin: center top;
+  animation: gooNeckRecoil 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes cmdPaletteBackdropIn {
@@ -779,7 +803,8 @@ body {
   .liquid-droplet-flowing,
   .revenue-bar-rise,
   .tooth-spin,
-  .ptr-droplet-bounce,
+  .goo-drop-jelly,
+  .goo-neck-recoil,
   .cmd-palette-backdrop,
   .cmd-palette-panel,
   .cmd-palette-item,
