@@ -31,6 +31,7 @@ import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './compon
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
+import WorkingHoursCard from './components/WorkingHoursCard';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -4206,6 +4207,16 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* Shifokor ish vaqti va bo'sh soatlari */}
+            <WorkingHoursCard
+              profile={clinicProfile}
+              onUpdated={(updated) => {
+                setClinicProfile(updated);
+                saveCachedProfile(updated);
+              }}
+              t={t}
+            />
 
             {/* Xizmatlar va Patient Portal narxlari katalogi */}
             <div className="glass-card mb-3 space-y-3 rounded-3xl p-4">

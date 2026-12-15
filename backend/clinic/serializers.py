@@ -717,9 +717,33 @@ class ClinicProfileSerializer(serializers.ModelSerializer):
             'phone',
             'telegram_username',
             'avatar_data',
+            'work_start_time',
+            'work_end_time',
+            'break_start_time',
+            'break_end_time',
+            'working_days',
+            'slot_step_minutes',
             'updated_at',
         ]
         read_only_fields = ['id', 'full_name', 'updated_at']
+
+    @staticmethod
+    def _parse_hhmm(raw_value, field_label, allow_blank=False):
+        cleaned = str(raw_value or '').strip()
+        if not cleaned:
+            if allow_blank:
+                return ''
+            raise serializers.ValidationError(f"{field_label} HH:MM formatida bo'lishi kerak.")
+        parts = cleaned.split(':')
+        if len(parts) != 2:
+            raise serializers.ValidationError(f"{field_label} HH:MM formatida bo'lishi kerak.")
+        try:
+            hh, mm = int(parts[0]), int(parts[1])
+        except ValueError:
+            raise serializers.ValidationError(f"{field_label} HH:MM formatida bo'lishi kerak.")
+        if hh < 0 or hh > 23 or mm < 0 or mm > 59:
+            raise serializers.ValidationError(f"{field_label} noto'g'ri vaqt.")
+        return f"{hh:02d}:{mm:02d}"
 
     def to_internal_value(self, data):
         if isinstance(data, dict):
@@ -752,3 +776,60 @@ class ClinicProfileSerializer(serializers.ModelSerializer):
 
     def validate_specialty(self, value):
         return value.strip() or 'Stomatolog-terapevt'
+
+    def validate_work_start_time(self, value):
+        return self._parse_hhmm(value, "Ish boshlanish vaqti", allow_blank=False)
+
+    def validate_work_end_time(self, value):
+        return self._parse_hhmm(value, "Ish tugash vaqti", allow_blank=False)
+
+    def validate_break_start_time(self, value):
+        return self._parse_hhmm(value, "Tanaffus boshlanishi", allow_blank=True)
+
+    def validate_break_end_time(self, value):
+        return self._parse_hhmm(value, "Tanaffus tugashi", allow_blank=True)
+
+    def validate_working_days(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Ish kunlari ro'yxat ko'rinishida bo'lishi kerak.")
+        cleaned = []
+        for item in value:
+            try:
+                day_num = int(item)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= day_num <= 6 and day_num not in cleaned:
+                cleaned.append(day_num)
+        cleaned.sort()
+        return cleaned
+
+    def validate_slot_step_minutes(self, value):
+        if value not in (15, 30, 45, 60):
+            raise serializers.ValidationError("Vaqt oralig'i 15, 30, 45 yoki 60 daqiqa bo'lishi kerak.")
+        return value
+
+    def validate(self, attrs):
+        instance = getattr(self, 'instance', None)
+        work_start = attrs.get('work_start_time', getattr(instance, 'work_start_time', '09:00'))
+        work_end = attrs.get('work_end_time', getattr(instance, 'work_end_time', '19:00'))
+        break_start = attrs.get('break_start_time', getattr(instance, 'break_start_time', '13:00'))
+        break_end = attrs.get('break_end_time', getattr(instance, 'break_end_time', '14:00'))
+
+        if work_start >= work_end:
+            raise serializers.ValidationError({
+                'work_end_time': "Ish tugash vaqti boshlanish vaqtidan kechroq bo'lishi kerak.",
+            })
+        if bool(break_start) != bool(break_end):
+            raise serializers.ValidationError({
+                'break_end_time': "Tanaffusning ham boshlanish, ham tugash vaqtini kiriting (yoki ikkalasini bo'sh qoldiring).",
+            })
+        if break_start and break_end:
+            if break_start >= break_end:
+                raise serializers.ValidationError({
+                    'break_end_time': "Tanaffus tugash vaqti boshlanishidan kechroq bo'lishi kerak.",
+                })
+            if break_start < work_start or break_end > work_end:
+                raise serializers.ValidationError({
+                    'break_start_time': "Tanaffus ish vaqti oralig'ida bo'lishi kerak.",
+                })
+        return attrs

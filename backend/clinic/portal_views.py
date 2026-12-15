@@ -261,23 +261,99 @@ def _build_portal_payload(patient):
     }
 
 
+def _parse_hhmm_to_time(raw_value, fallback_hour, fallback_minute=0):
+    cleaned = str(raw_value or '').strip()
+    if not cleaned:
+        return None
+    parts = cleaned.split(':')
+    if len(parts) == 2:
+        try:
+            hh, mm = int(parts[0]), int(parts[1])
+            if 0 <= hh <= 23 and 0 <= mm <= 59:
+                return time(hh, mm)
+        except ValueError:
+            pass
+    return time(fallback_hour, fallback_minute)
+
+
+def _get_clinic_schedule():
+    clinic = ClinicProfile.get_solo()
+    default_start_h = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
+    default_end_h = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
+    default_break_start_h = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
+    default_break_end_h = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
+
+    work_start = _parse_hhmm_to_time(clinic.work_start_time, default_start_h) or time(default_start_h, 0)
+    work_end = _parse_hhmm_to_time(clinic.work_end_time, default_end_h) or time(default_end_h, 0)
+    if work_start >= work_end:
+        work_start = time(default_start_h, 0)
+        work_end = time(default_end_h, 0)
+
+    has_break = bool((clinic.break_start_time or '').strip()) and bool((clinic.break_end_time or '').strip())
+    break_start = _parse_hhmm_to_time(clinic.break_start_time, default_break_start_h) if has_break else None
+    break_end = _parse_hhmm_to_time(clinic.break_end_time, default_break_end_h) if has_break else None
+    if break_start and break_end and break_start >= break_end:
+        break_start = None
+        break_end = None
+
+    raw_days = clinic.working_days
+    if isinstance(raw_days, list):
+        working_days = [int(d) for d in raw_days if isinstance(d, (int, str)) and str(d).isdigit() and 0 <= int(d) <= 6]
+    else:
+        working_days = [0, 1, 2, 3, 4, 5]
+
+    step_minutes = clinic.slot_step_minutes if clinic.slot_step_minutes in (15, 30, 45, 60) else 30
+
+    return {
+        'work_start': work_start,
+        'work_end': work_end,
+        'break_start': break_start,
+        'break_end': break_end,
+        'working_days': working_days,
+        'step_minutes': step_minutes,
+    }
+
+
 def _compute_slots_for_date(target_date, duration_minutes=30):
     tz = timezone.get_current_timezone()
-    work_start_hour = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
-    work_end_hour = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
-    break_start_hour = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
-    break_end_hour = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
-    step_minutes = 30
+    schedule = _get_clinic_schedule()
+    work_start_t = schedule['work_start']
+    work_end_t = schedule['work_end']
+    break_start_t = schedule['break_start']
+    break_end_t = schedule['break_end']
+    working_days = schedule['working_days']
+    step_minutes = schedule['step_minutes']
 
-    day_start = timezone.make_aware(datetime.combine(target_date, time(work_start_hour, 0)), tz)
-    day_end = timezone.make_aware(datetime.combine(target_date, time(work_end_hour, 0)), tz)
-    break_start = timezone.make_aware(datetime.combine(target_date, time(break_start_hour, 0)), tz)
-    break_end = timezone.make_aware(datetime.combine(target_date, time(break_end_hour, 0)), tz)
+    work_hours_str = f"{work_start_t.strftime('%H:%M')}-{work_end_t.strftime('%H:%M')}"
+    break_hours_str = (
+        f"{break_start_t.strftime('%H:%M')}-{break_end_t.strftime('%H:%M')}"
+        if break_start_t and break_end_t
+        else ''
+    )
+
+    if target_date.weekday() not in working_days:
+        return {
+            'date': target_date.isoformat(),
+            'duration': duration_minutes,
+            'work_hours': work_hours_str,
+            'break_hours': break_hours_str,
+            'is_day_off': True,
+            'slots': [],
+        }
+
+    day_start = timezone.make_aware(datetime.combine(target_date, work_start_t), tz)
+    day_end = timezone.make_aware(datetime.combine(target_date, work_end_t), tz)
+    break_start = timezone.make_aware(datetime.combine(target_date, break_start_t), tz) if break_start_t else None
+    break_end = timezone.make_aware(datetime.combine(target_date, break_end_t), tz) if break_end_t else None
+
+    calendar_day_start = timezone.make_aware(datetime.combine(target_date, time(0, 0)), tz)
+    calendar_day_end = calendar_day_start + timedelta(days=1)
 
     busy_intervals = []
     appointments = (
         Appointment.objects.filter(
-            appointment_time__date=target_date,
+            appointment_time__gte=calendar_day_start,
+            appointment_time__lt=calendar_day_end,
         )
         .exclude(status=Appointment.Status.CANCELLED)
         .only('id', 'appointment_time', 'duration_minutes')
@@ -295,7 +371,7 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
 
     while cursor + slot_delta <= day_end:
         slot_end = cursor + slot_delta
-        overlaps_break = cursor < break_end and break_start < slot_end
+        overlaps_break = bool(break_start and break_end and cursor < break_end and break_start < slot_end)
         if not overlaps_break:
             is_past = cursor <= now
             is_busy = any(cursor < busy_end and busy_start < slot_end for busy_start, busy_end in busy_intervals)
@@ -313,8 +389,9 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
     return {
         'date': target_date.isoformat(),
         'duration': duration_minutes,
-        'work_hours': f"{work_start_hour:02d}:00-{work_end_hour:02d}:00",
-        'break_hours': f"{break_start_hour:02d}:00-{break_end_hour:02d}:00",
+        'work_hours': work_hours_str,
+        'break_hours': break_hours_str,
+        'is_day_off': False,
         'slots': slots,
     }
 
@@ -605,16 +682,23 @@ def portal_book_view(request):
             service_price = Decimal('0.00')
 
     slot_end = slot_start + timedelta(minutes=duration_minutes)
-    work_start_hour = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
-    work_end_hour = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
-    break_start_hour = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
-    break_end_hour = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
+    schedule = _get_clinic_schedule()
+    work_start_t = schedule['work_start']
+    work_end_t = schedule['work_end']
+    break_start_t = schedule['break_start']
+    break_end_t = schedule['break_end']
 
     slot_date = slot_start.date()
-    day_start = timezone.make_aware(datetime.combine(slot_date, time(work_start_hour, 0)), tz)
-    day_end = timezone.make_aware(datetime.combine(slot_date, time(work_end_hour, 0)), tz)
-    break_start = timezone.make_aware(datetime.combine(slot_date, time(break_start_hour, 0)), tz)
-    break_end = timezone.make_aware(datetime.combine(slot_date, time(break_end_hour, 0)), tz)
+    if slot_date.weekday() not in schedule['working_days']:
+        return Response(
+            {'error': "Tanlangan kun dam olish kuni. Boshqa ish kunini tanlang."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    day_start = timezone.make_aware(datetime.combine(slot_date, work_start_t), tz)
+    day_end = timezone.make_aware(datetime.combine(slot_date, work_end_t), tz)
+    break_start = timezone.make_aware(datetime.combine(slot_date, break_start_t), tz) if break_start_t else None
+    break_end = timezone.make_aware(datetime.combine(slot_date, break_end_t), tz) if break_end_t else None
 
     if slot_start <= timezone.now():
         return Response(
@@ -623,12 +707,12 @@ def portal_book_view(request):
         )
     if slot_start < day_start or slot_end > day_end:
         return Response(
-            {'error': f"Ish vaqti {work_start_hour:02d}:00 dan {work_end_hour:02d}:00 gacha."},
+            {'error': f"Ish vaqti {work_start_t.strftime('%H:%M')} dan {work_end_t.strftime('%H:%M')} gacha."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if slot_start < break_end and break_start < slot_end:
+    if break_start and break_end and slot_start < break_end and break_start < slot_end:
         return Response(
-            {'error': f"{break_start_hour:02d}:00–{break_end_hour:02d}:00 tushlik tanaffusi vaqtiga yozilib bo'lmaydi."},
+            {'error': f"{break_start_t.strftime('%H:%M')}–{break_end_t.strftime('%H:%M')} tushlik tanaffusi vaqtiga yozilib bo'lmaydi."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

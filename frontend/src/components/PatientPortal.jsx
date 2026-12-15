@@ -625,7 +625,11 @@ export default function PatientPortal({
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 p-3 text-center text-xs text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-300">
-                    {slotsLoading ? t('loading') : t('portalNoFreeSlots')}
+                    {slotsLoading
+                      ? t('loading')
+                      : slotsData?.is_day_off
+                        ? t('portalDayOffNotice')
+                        : t('portalNoFreeSlots')}
                   </div>
                 )}
               </div>

@@ -487,6 +487,10 @@ class Payment(models.Model):
         return f"{self.patient.full_name} - {self.amount_paid:,.0f} so'm ({self.get_payment_method_display()})"
 
 
+def default_working_days():
+    return [0, 1, 2, 3, 4, 5]
+
+
 class ClinicProfile(models.Model):
     """
     Shifokor va klinika profili: barcha qurilmalar uchun umumiy yagona profil sozlamalari.
@@ -519,6 +523,36 @@ class ClinicProfile(models.Model):
     avatar_data = models.TextField(
         blank=True,
         verbose_name="Profil rasmi",
+    )
+    work_start_time = models.CharField(
+        max_length=5,
+        default='09:00',
+        verbose_name="Ish boshlanish vaqti",
+    )
+    work_end_time = models.CharField(
+        max_length=5,
+        default='19:00',
+        verbose_name="Ish tugash vaqti",
+    )
+    break_start_time = models.CharField(
+        max_length=5,
+        default='13:00',
+        blank=True,
+        verbose_name="Tanaffus boshlanishi",
+    )
+    break_end_time = models.CharField(
+        max_length=5,
+        default='14:00',
+        blank=True,
+        verbose_name="Tanaffus tugashi",
+    )
+    working_days = models.JSONField(
+        default=default_working_days,
+        verbose_name="Ish kunlari (0=Du ... 6=Ya)",
+    )
+    slot_step_minutes = models.PositiveSmallIntegerField(
+        default=30,
+        verbose_name="Vaqt oralig'i (daqiqa)",
     )
     updated_at = models.DateTimeField(auto_now=True, verbose_name="O‘zgartirilgan vaqt")
 
