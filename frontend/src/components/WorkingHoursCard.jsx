@@ -87,7 +87,7 @@ export default function WorkingHoursCard({ profile, onUpdated, t }) {
         working_days: draft.working_days,
         slot_step_minutes: draft.slot_step_minutes,
       };
-      const response = await dentalApi.updateClinicProfile(payload);
+      const response = await dentalApi.updateProfile(payload);
       if (response?.data) {
         onUpdated?.(response.data);
       }
@@ -158,52 +158,56 @@ export default function WorkingHoursCard({ profile, onUpdated, t }) {
 
       {/* Ish boshlanish va tugash soatlari */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="work-start-time"
             className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
           >
             {t('workStartLabel')}
           </label>
-          <input
-            id="work-start-time"
-            type="time"
-            value={draft.work_start_time}
-            onChange={(e) => {
-              setError('');
-              setNotice('');
-              setDraft((prev) => ({ ...prev, work_start_time: e.target.value }));
-            }}
-            disabled={isSaving}
-            className="box-border block min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-            required
-          />
+          <div className="min-w-0 overflow-hidden rounded-xl">
+            <input
+              id="work-start-time"
+              type="time"
+              value={draft.work_start_time}
+              onChange={(e) => {
+                setError('');
+                setNotice('');
+                setDraft((prev) => ({ ...prev, work_start_time: e.target.value }));
+              }}
+              disabled={isSaving}
+              className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+              required
+            />
+          </div>
         </div>
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="work-end-time"
             className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
           >
             {t('workEndLabel')}
           </label>
-          <input
-            id="work-end-time"
-            type="time"
-            value={draft.work_end_time}
-            onChange={(e) => {
-              setError('');
-              setNotice('');
-              setDraft((prev) => ({ ...prev, work_end_time: e.target.value }));
-            }}
-            disabled={isSaving}
-            className="box-border block min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-            required
-          />
+          <div className="min-w-0 overflow-hidden rounded-xl">
+            <input
+              id="work-end-time"
+              type="time"
+              value={draft.work_end_time}
+              onChange={(e) => {
+                setError('');
+                setNotice('');
+                setDraft((prev) => ({ ...prev, work_end_time: e.target.value }));
+              }}
+              disabled={isSaving}
+              className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+              required
+            />
+          </div>
         </div>
       </div>
 
       {/* Tushlik tanaffusi */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white/55 p-3 dark:border-white/12 dark:bg-slate-950/50">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/55 p-3 dark:border-white/12 dark:bg-slate-950/50">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
             {t('breakTimeLabel')}
@@ -225,32 +229,36 @@ export default function WorkingHoursCard({ profile, onUpdated, t }) {
         </div>
         {draft.has_break && (
           <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-            <input
-              type="time"
-              aria-label={t('workStartLabel')}
-              value={draft.break_start_time}
-              onChange={(e) => {
-                setError('');
-                setNotice('');
-                setDraft((prev) => ({ ...prev, break_start_time: e.target.value }));
-              }}
-              disabled={isSaving}
-              className="box-border block min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-              required
-            />
-            <input
-              type="time"
-              aria-label={t('workEndLabel')}
-              value={draft.break_end_time}
-              onChange={(e) => {
-                setError('');
-                setNotice('');
-                setDraft((prev) => ({ ...prev, break_end_time: e.target.value }));
-              }}
-              disabled={isSaving}
-              className="box-border block min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-              required
-            />
+            <div className="min-w-0 overflow-hidden rounded-xl">
+              <input
+                type="time"
+                aria-label={t('workStartLabel')}
+                value={draft.break_start_time}
+                onChange={(e) => {
+                  setError('');
+                  setNotice('');
+                  setDraft((prev) => ({ ...prev, break_start_time: e.target.value }));
+                }}
+                disabled={isSaving}
+                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                required
+              />
+            </div>
+            <div className="min-w-0 overflow-hidden rounded-xl">
+              <input
+                type="time"
+                aria-label={t('workEndLabel')}
+                value={draft.break_end_time}
+                onChange={(e) => {
+                  setError('');
+                  setNotice('');
+                  setDraft((prev) => ({ ...prev, break_end_time: e.target.value }));
+                }}
+                disabled={isSaving}
+                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                required
+              />
+            </div>
           </div>
         )}
       </div>
