@@ -1260,14 +1260,26 @@ export default function App() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const results = await Promise.all([
-        fetchPatients(''),
-        fetchDashboardData(selectedDate),
-        fetchClinicProfile(),
-        fetchCatalogServices(),
-        selectedPatient ? refreshPatientDetails(selectedPatient.id) : Promise.resolve(true),
-      ]);
-      if (results.some((result) => result === false)) {
+      const tasks = [];
+      if (selectedPatient) {
+        tasks.push(refreshPatientDetails(selectedPatient.id));
+      } else if (activeTab === 'today') {
+        tasks.push(fetchDashboardData(selectedDate, { background: true, retries: 0 }));
+      } else if (activeTab === 'patients') {
+        tasks.push(fetchPatients(searchQuery, { silent: true, background: true, retries: 0 }));
+      } else if (activeTab === 'add') {
+        tasks.push(
+          fetchPatients('', { silent: true, background: true, retries: 0 }),
+          fetchCatalogServices()
+        );
+      } else if (activeTab === 'profile') {
+        tasks.push(fetchClinicProfile(), fetchCatalogServices());
+        setRevenueRefreshTick((prev) => prev + 1);
+      } else {
+        tasks.push(fetchDashboardData(selectedDate, { background: true, retries: 0 }));
+      }
+      const results = await Promise.allSettled(tasks);
+      if (results.some((result) => result.status === 'rejected' || result.value === false)) {
         console.error('Refresh did not complete successfully for all data sources.');
       }
     } catch (error) {

@@ -195,10 +195,11 @@ export default function PatientPortal({
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([
-        fetchPortalMe({ background: true }),
-        fetchAvailableSlots(selectedDate, slotDuration),
-      ]);
+      const tasks = [fetchPortalMe({ background: true })];
+      if (activeTab === 'book') {
+        tasks.push(fetchAvailableSlots(selectedDate, slotDuration));
+      }
+      await Promise.allSettled(tasks);
     } finally {
       setIsRefreshing(false);
     }
