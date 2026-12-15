@@ -70,17 +70,15 @@ export function scrollExpandedElementIntoView(el, { behavior = 'smooth' } = {}) 
 }
 
 /**
- * Schedules smart scroll passes after an expand animation starts and settles.
- * Returns a cleanup function that cancels pending timers.
+ * Schedules a single uninterrupted smooth scroll once the element's expanded
+ * layout height has settled (avoiding choppy multi-step scrolling).
  */
-export function scheduleScrollExpandedIntoView(el, delays = [140, 360]) {
+export function scheduleScrollExpandedIntoView(el, delayMs = 60) {
   if (!el || typeof window === 'undefined') return () => {};
-  const timers = delays.map((ms) =>
-    window.setTimeout(() => {
-      scrollExpandedElementIntoView(el);
-    }, ms)
-  );
+  const timerId = window.setTimeout(() => {
+    scrollExpandedElementIntoView(el, { behavior: 'smooth' });
+  }, delayMs);
   return () => {
-    timers.forEach((id) => window.clearTimeout(id));
+    window.clearTimeout(timerId);
   };
 }

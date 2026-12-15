@@ -121,7 +121,7 @@ export default function ToothChart({
 
   useEffect(() => {
     if (!selectedTooth || !editorRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(editorRef.current, [80, 240]);
+    return scheduleScrollExpandedIntoView(editorRef.current, 60);
   }, [selectedTooth]);
 
   const teethMap = useMemo(() => {

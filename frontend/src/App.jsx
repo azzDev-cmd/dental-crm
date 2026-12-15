@@ -3143,32 +3143,32 @@ export default function App() {
 
   useEffect(() => {
     if (!showPaymentHistory || !paymentHistoryRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(paymentHistoryRef.current, [100, 260]);
+    return scheduleScrollExpandedIntoView(paymentHistoryRef.current, 240);
   }, [showPaymentHistory]);
 
   useEffect(() => {
     if (!showOverdueAppointments || !overdueSectionRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(overdueSectionRef.current, [80, 220]);
+    return scheduleScrollExpandedIntoView(overdueSectionRef.current, 60);
   }, [showOverdueAppointments]);
 
   useEffect(() => {
     if (!showCancelledToday || !cancelledTodayRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(cancelledTodayRef.current, [80, 220]);
+    return scheduleScrollExpandedIntoView(cancelledTodayRef.current, 60);
   }, [showCancelledToday]);
 
   useEffect(() => {
     if (!showCancelledPatient || !cancelledPatientRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(cancelledPatientRef.current, [80, 220]);
+    return scheduleScrollExpandedIntoView(cancelledPatientRef.current, 60);
   }, [showCancelledPatient]);
 
   useEffect(() => {
     if (!isAddingServiceOpen || !addServiceFormRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(addServiceFormRef.current, [80, 220]);
+    return scheduleScrollExpandedIntoView(addServiceFormRef.current, 60);
   }, [isAddingServiceOpen]);
 
   useEffect(() => {
     if (!editingServiceId || !editServiceFormRef.current) return undefined;
-    return scheduleScrollExpandedIntoView(editServiceFormRef.current, [80, 220]);
+    return scheduleScrollExpandedIntoView(editServiceFormRef.current, 60);
   }, [editingServiceId]);
 
   const patientSearchSource = searchQuery.trim()
