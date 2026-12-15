@@ -30,6 +30,7 @@ import RevenueChartCard from './components/RevenueChartCard';
 import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
+import SaveActionButton from './components/SaveActionButton';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -4097,17 +4098,16 @@ export default function App() {
             </div>
 
             <div className="pt-1 pb-1">
-              <button 
+              <SaveActionButton
                 type="submit"
-                disabled={isCreatingAppointment}
-                className="relative box-border flex min-h-[46px] w-full min-w-0 max-w-full scroll-mb-6 items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-sky-600/25 backdrop-blur-md transition-all hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:hover:bg-sky-600"
-              >
-                <ButtonSnowCap />
-                {isCreatingAppointment
-                  ? <RefreshCw className="h-4 w-4 animate-spin text-white" />
-                  : <CalendarPlus className="h-4 w-4 text-white" />}
-                {isCreatingAppointment ? t('saving') : t('saveAppointment')}
-              </button>
+                isLoading={isCreatingAppointment}
+                label={t('saveAppointment')}
+                loadingLabel={t('saving')}
+                doneLabel={t('saved')}
+                icon={<CalendarPlus className="h-4 w-4 text-white" />}
+                prefix={<ButtonSnowCap />}
+                className="relative box-border flex min-h-[46px] w-full min-w-0 max-w-full scroll-mb-6 items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-sky-600/25 backdrop-blur-md hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600"
+              />
             </div>
           </form>
         )}
@@ -4319,14 +4319,16 @@ export default function App() {
                     >
                       {t('cancel')}
                     </button>
-                    <button
+                    <SaveActionButton
                       type="submit"
-                      disabled={isCreatingService}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                    >
-                      {isCreatingService && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                      <span>{isCreatingService ? t('saving') : t('save')}</span>
-                    </button>
+                      isLoading={isCreatingService}
+                      hasError={Boolean(serviceCatalogError)}
+                      label={t('save')}
+                      loadingLabel={t('saving')}
+                      doneLabel={t('saved')}
+                      spinnerClassName="h-3.5 w-3.5"
+                      className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                    />
                   </div>
                 </form>
               )}
@@ -4413,14 +4415,16 @@ export default function App() {
                             >
                               {t('cancel')}
                             </button>
-                            <button
+                            <SaveActionButton
                               type="submit"
-                              disabled={isSavingThis}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                            >
-                              {isSavingThis && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                              <span>{isSavingThis ? t('saving') : t('save')}</span>
-                            </button>
+                              isLoading={isSavingThis}
+                              hasError={Boolean(serviceCatalogError)}
+                              label={t('save')}
+                              loadingLabel={t('saving')}
+                              doneLabel={t('saved')}
+                              spinnerClassName="h-3.5 w-3.5"
+                              className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                            />
                           </div>
                         </form>
                       ) : (
@@ -5223,14 +5227,15 @@ export default function App() {
                   {appointmentEditError}
                 </p>
               )}
-              <button
+              <SaveActionButton
                 type="submit"
-                disabled={isSavingAppointment}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
-              >
-                {isSavingAppointment && <RefreshCw className="h-4 w-4 animate-spin" />}
-                {isSavingAppointment ? t('saving') : t('save')}
-              </button>
+                isLoading={isSavingAppointment}
+                hasError={Boolean(appointmentEditError)}
+                label={t('save')}
+                loadingLabel={t('saving')}
+                doneLabel={t('saved')}
+                className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+              />
             </form>
         </Modal>
       )}
@@ -5672,14 +5677,16 @@ export default function App() {
                   >
                     {t('cancel')}
                   </button>
-                  <button
+                  <SaveActionButton
                     type="submit"
-                    disabled={isSavingDiscount || !Number.isFinite(parsedFinal)}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                  >
-                    {isSavingDiscount && <RefreshCw className="h-4 w-4 animate-spin" />}
-                    <span>{isSavingDiscount ? t('saving') : t('save')}</span>
-                  </button>
+                    disabled={!Number.isFinite(parsedFinal)}
+                    isLoading={isSavingDiscount}
+                    hasError={Boolean(discountError)}
+                    label={t('save')}
+                    loadingLabel={t('saving')}
+                    doneLabel={t('saved')}
+                    className="relative flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                  />
                 </div>
               </form>
             );
@@ -5823,14 +5830,15 @@ export default function App() {
                 >
                   {t('cancel')}
                 </button>
-                <button
+                <SaveActionButton
                   type="submit"
-                  disabled={isCreatingPatient}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
-                >
-                  {isCreatingPatient && <RefreshCw className="h-4 w-4 animate-spin" />}
-                  {isCreatingPatient ? t('saving') : t('save')}
-                </button>
+                  isLoading={isCreatingPatient}
+                  hasError={Boolean(createPatientError)}
+                  label={t('save')}
+                  loadingLabel={t('saving')}
+                  doneLabel={t('saved')}
+                  className="relative flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                />
               </div>
             </form>
         </Modal>
@@ -6000,14 +6008,15 @@ export default function App() {
                 >
                   {t('cancel')}
                 </button>
-                <button
+                <SaveActionButton
                   type="submit"
-                  disabled={isSavingProfile}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
-                >
-                  {isSavingProfile && <RefreshCw className="h-4 w-4 animate-spin" />}
-                  {isSavingProfile ? t('saving') : t('save')}
-                </button>
+                  isLoading={isSavingProfile}
+                  hasError={Boolean(profileEditError)}
+                  label={t('save')}
+                  loadingLabel={t('saving')}
+                  doneLabel={t('saved')}
+                  className="relative flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                />
               </div>
             </form>
         </Modal>

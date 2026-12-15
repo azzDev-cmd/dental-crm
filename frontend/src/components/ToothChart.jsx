@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
+import SaveActionButton from './SaveActionButton';
 
 const FDI_UPPER_RIGHT = [18, 17, 16, 15, 14, 13, 12, 11];
 const FDI_UPPER_LEFT = [21, 22, 23, 24, 25, 26, 27, 28];
@@ -314,23 +315,17 @@ export default function ToothChart({
             >
               {t('cancel')}
             </button>
-            <button
+            <SaveActionButton
               type="submit"
-              disabled={savingToothNumber === selectedTooth}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600/95 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {savingToothNumber === selectedTooth ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>{t('saving')}</span>
-                </>
-              ) : (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>{t('save')}</span>
-                </>
-              )}
-            </button>
+              isLoading={savingToothNumber === selectedTooth}
+              hasError={Boolean(error)}
+              label={t('save')}
+              loadingLabel={t('saving')}
+              doneLabel={t('saved')}
+              icon={<Check className="h-3.5 w-3.5" />}
+              spinnerClassName="h-3.5 w-3.5"
+              className="relative inline-flex flex-1 items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-sky-600/95 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
+            />
           </div>
         </form>
       ) : (

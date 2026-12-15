@@ -649,6 +649,74 @@ body {
   animation: cmdPaletteItemIn 220ms cubic-bezier(0.22, 1, 0.36, 1) var(--cmd-item-delay, 0ms) both;
 }
 
+@keyframes saveStageIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes saveBtnDonePop {
+  0% {
+    transform: scale(0.95);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes saveCheckDraw {
+  0% {
+    stroke-dashoffset: 28;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes saveBtnShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.save-btn-stage-in {
+  animation: saveStageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.save-btn-done-pop {
+  animation: saveBtnDonePop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.save-check-path {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  animation: saveCheckDraw 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.save-btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 80%
+  );
+  animation: saveBtnShimmer 1.2s ease-in-out infinite;
+}
+
 .snow-cap-mound {
   transform-origin: center bottom;
   filter: drop-shadow(0 1.5px 2.5px rgba(15, 23, 42, 0.16));
@@ -715,6 +783,10 @@ body {
   .cmd-palette-backdrop,
   .cmd-palette-panel,
   .cmd-palette-item,
+  .save-btn-stage-in,
+  .save-btn-done-pop,
+  .save-check-path,
+  .save-btn-shimmer::after,
   .snow-cap-mound {
     animation: none;
     transform: none;

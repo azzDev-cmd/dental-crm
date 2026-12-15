@@ -22,6 +22,7 @@ import FloatingTabBar from './FloatingTabBar';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
 import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
 import PullToRefresh from './PullToRefresh';
+import SaveActionButton from './SaveActionButton';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -701,17 +702,18 @@ export default function PatientPortal({
               )}
 
               <div className="pt-1 pb-1">
-                <button
+                <SaveActionButton
                   type="submit"
-                  disabled={isBooking || !selectedSlotTime}
-                  className="relative box-border flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                >
-                  <ButtonSnowCap />
-                  {isBooking
-                    ? <RefreshCw className="h-4 w-4 animate-spin" />
-                    : <CalendarPlus className="h-4 w-4" />}
-                  {isBooking ? t('saving') : t('portalBookNow')}
-                </button>
+                  disabled={!selectedSlotTime}
+                  isLoading={isBooking}
+                  hasError={Boolean(bookingError)}
+                  label={t('portalBookNow')}
+                  loadingLabel={t('saving')}
+                  doneLabel={t('saved')}
+                  icon={<CalendarPlus className="h-4 w-4" />}
+                  prefix={<ButtonSnowCap />}
+                  className="relative box-border flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                />
               </div>
             </form>
           </div>
@@ -802,15 +804,17 @@ export default function PatientPortal({
                 {profileSuccess && (
                   <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
                 )}
-                <button
+                <SaveActionButton
                   type="submit"
-                  disabled={isSavingProfile}
-                  className="relative mt-1 flex w-full items-center justify-center gap-2 overflow-visible rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-                >
-                  <ButtonSnowCap variant="compact" />
-                  {isSavingProfile && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                  {isSavingProfile ? t('saving') : t('portalSaveProfile')}
-                </button>
+                  isLoading={isSavingProfile}
+                  hasError={Boolean(profileError)}
+                  label={t('portalSaveProfile')}
+                  loadingLabel={t('saving')}
+                  doneLabel={t('saved')}
+                  spinnerClassName="h-3.5 w-3.5"
+                  prefix={<ButtonSnowCap variant="compact" />}
+                  className="relative mt-1 flex w-full items-center justify-center gap-2 overflow-visible rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+                />
               </form>
             )}
 
@@ -1096,17 +1100,17 @@ export default function PatientPortal({
                 </p>
               )}
 
-              <button
+              <SaveActionButton
                 type="submit"
-                disabled={isToppingUp}
-                className="relative mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-              >
-                <ButtonSnowCap />
-                {isToppingUp
-                  ? <RefreshCw className="h-4 w-4 animate-spin" />
-                  : <Wallet className="h-4 w-4" />}
-                {isToppingUp ? t('saving') : t('portalTopUpSubmit')}
-              </button>
+                isLoading={isToppingUp}
+                hasError={Boolean(topUpError)}
+                label={t('portalTopUpSubmit')}
+                loadingLabel={t('saving')}
+                doneLabel={t('saved')}
+                icon={<Wallet className="h-4 w-4" />}
+                prefix={<ButtonSnowCap />}
+                className="relative mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+              />
             </form>
 
             <section className="glass-card space-y-3 rounded-3xl p-4">
