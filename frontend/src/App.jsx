@@ -4053,38 +4053,65 @@ export default function App() {
                   onSubmit={handleCreateCatalogService}
                   className="space-y-2.5 rounded-2xl border border-sky-200/80 bg-white/75 p-3 dark:border-white/15 dark:bg-slate-950/65"
                 >
-                  <input
-                    type="text"
-                    value={newServiceDraft.name}
-                    onChange={(e) => setNewServiceDraft({ ...newServiceDraft, name: e.target.value })}
-                    placeholder={t('serviceName')}
-                    disabled={isCreatingService}
-                    className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-                    required
-                  />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div>
                     <input
-                      type="number"
-                      min="15"
-                      max="240"
-                      step="5"
-                      value={newServiceDraft.duration_minutes}
-                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, duration_minutes: e.target.value })}
-                      placeholder={t('serviceDurationMinutes')}
-                      disabled={isCreatingService}
-                      className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-                      required
-                    />
-                    <input
+                      id="new-catalog-service-name"
                       type="text"
-                      inputMode="decimal"
-                      value={newServiceDraft.price}
-                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, price: e.target.value })}
-                      placeholder={t('servicePrice')}
+                      value={newServiceDraft.name}
+                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, name: e.target.value })}
+                      placeholder={t('serviceName')}
                       disabled={isCreatingService}
                       className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
                       required
                     />
+                    <label
+                      htmlFor="new-catalog-service-name"
+                      className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                    >
+                      {t('serviceName')}
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <input
+                        id="new-catalog-service-duration"
+                        type="number"
+                        min="15"
+                        max="240"
+                        step="5"
+                        value={newServiceDraft.duration_minutes}
+                        onChange={(e) => setNewServiceDraft({ ...newServiceDraft, duration_minutes: e.target.value })}
+                        placeholder={t('serviceDurationMinutes')}
+                        disabled={isCreatingService}
+                        className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                        required
+                      />
+                      <label
+                        htmlFor="new-catalog-service-duration"
+                        className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                      >
+                        {t('serviceDurationMinutes')}
+                      </label>
+                    </div>
+                    <div>
+                      <input
+                        id="new-catalog-service-price"
+                        type="text"
+                        inputMode="decimal"
+                        value={newServiceDraft.price}
+                        onChange={(e) => setNewServiceDraft({ ...newServiceDraft, price: e.target.value })}
+                        placeholder={t('servicePrice')}
+                        disabled={isCreatingService}
+                        className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                        required
+                      />
+                      <label
+                        htmlFor="new-catalog-service-price"
+                        className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                      >
+                        {t('servicePrice')}
+                      </label>
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2">
                     <button
@@ -4120,38 +4147,65 @@ export default function App() {
                     >
                       {isEditingThis ? (
                         <form onSubmit={(e) => handleSaveCatalogService(e, service)} className="space-y-2">
-                          <input
-                            type="text"
-                            value={serviceDraft.name}
-                            onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })}
-                            placeholder={t('serviceName')}
-                            disabled={isSavingThis}
-                            className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-                            required
-                          />
-                          <div className="grid grid-cols-2 gap-2">
+                          <div>
                             <input
-                              type="number"
-                              min="15"
-                              max="240"
-                              step="5"
-                              value={serviceDraft.duration_minutes}
-                              onChange={(e) => setServiceDraft({ ...serviceDraft, duration_minutes: e.target.value })}
-                              placeholder={t('serviceDurationMinutes')}
-                              disabled={isSavingThis}
-                              className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-                              required
-                            />
-                            <input
+                              id={`edit-catalog-service-name-${service.id}`}
                               type="text"
-                              inputMode="decimal"
-                              value={serviceDraft.price}
-                              onChange={(e) => setServiceDraft({ ...serviceDraft, price: e.target.value })}
-                              placeholder={t('servicePrice')}
+                              value={serviceDraft.name}
+                              onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })}
+                              placeholder={t('serviceName')}
                               disabled={isSavingThis}
                               className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
                               required
                             />
+                            <label
+                              htmlFor={`edit-catalog-service-name-${service.id}`}
+                              className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                            >
+                              {t('serviceName')}
+                            </label>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <input
+                                id={`edit-catalog-service-duration-${service.id}`}
+                                type="number"
+                                min="15"
+                                max="240"
+                                step="5"
+                                value={serviceDraft.duration_minutes}
+                                onChange={(e) => setServiceDraft({ ...serviceDraft, duration_minutes: e.target.value })}
+                                placeholder={t('serviceDurationMinutes')}
+                                disabled={isSavingThis}
+                                className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+                                required
+                              />
+                              <label
+                                htmlFor={`edit-catalog-service-duration-${service.id}`}
+                                className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                              >
+                                {t('serviceDurationMinutes')}
+                              </label>
+                            </div>
+                            <div>
+                              <input
+                                id={`edit-catalog-service-price-${service.id}`}
+                                type="text"
+                                inputMode="decimal"
+                                value={serviceDraft.price}
+                                onChange={(e) => setServiceDraft({ ...serviceDraft, price: e.target.value })}
+                                placeholder={t('servicePrice')}
+                                disabled={isSavingThis}
+                                className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
+                                required
+                              />
+                              <label
+                                htmlFor={`edit-catalog-service-price-${service.id}`}
+                                className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+                              >
+                                {t('servicePrice')}
+                              </label>
+                            </div>
                           </div>
                           <div className="flex justify-end gap-1.5">
                             <button
