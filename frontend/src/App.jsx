@@ -3702,30 +3702,40 @@ export default function App() {
                   type="button"
                   key={p.id}
                   onClick={() => openPatientDetails(p)}
-                  className="glass-card flex w-full items-center justify-between rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
+                  className="glass-card flex w-full flex-col rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
                 >
-                  <div>
-                    <p className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{p.full_name}</p>
-                    <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">{formatUzbekPhoneDisplay(p.phone)}</p>
+                  <div className="flex w-full items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
+                        {p.full_name}
+                      </p>
+                      <p className="mt-1 whitespace-nowrap text-sm leading-snug text-slate-600 dark:text-slate-300">
+                        {formatUzbekPhoneDisplay(p.phone)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end text-right">
+                      <span className="mb-1 text-xs leading-none text-slate-500 dark:text-slate-400">
+                        {t('balance')}
+                      </span>
+                      <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold ${
+                        Number(p.balance_due || 0) < 0
+                          ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
+                      }`}>
+                        {formatBalance(p.balance_due, language, t('currency'))}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span className="mb-1 block text-xs text-slate-600 dark:text-slate-300">{t('balance')}</span>
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ${
-                      Number(p.balance_due || 0) < 0
-                        ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
-                        : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
-                    }`}>
-                      {formatBalance(p.balance_due, language, t('currency'))}
-                    </span>
-                    {Number(p.unpaid_services_count || 0) > 0 && (
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/15 dark:text-amber-300">
-                        <AlertCircle className="h-3 w-3" />
+                  {Number(p.unpaid_services_count || 0) > 0 && (
+                    <div className="mt-2.5 flex w-full items-center border-t border-slate-200/70 pt-2 dark:border-white/10">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/15 dark:text-amber-300">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                         {language === 'en' && Number(p.unpaid_services_count) === 1
                           ? t('unpaidService')
                           : t('unpaidServices', { count: p.unpaid_services_count })}
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </button>
               ))}
           </div>
