@@ -16,6 +16,25 @@ function findScrollContainer(el) {
 }
 
 /**
+ * Estimates the final expanded height of an element even on frame 1 of a CSS
+ * grid-template-rows (0fr -> 1fr) animation, so scrolling starts immediately
+ * instead of waiting until the animating bottom edge crosses the viewport.
+ */
+function getProjectedHeight(el, currentRectHeight) {
+  let extra = 0;
+  const expandingInners = el.querySelectorAll(
+    '.profile-accordion-open > *, .payment-history-collapse > *'
+  );
+  for (const inner of expandingInners) {
+    const diff = inner.scrollHeight - inner.clientHeight;
+    if (diff > 1) {
+      extra += diff;
+    }
+  }
+  return currentRectHeight + extra;
+}
+
+/**
  * Computes the desired scrollTop for the window or nearest scroll container
  * so the element is fully visible between the sticky header and bottom nav bar.
  */
@@ -23,15 +42,18 @@ function computeTargetScrollTop(el, container) {
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) return null;
 
+  const projectedHeight = getProjectedHeight(el, rect.height);
+  const projectedBottom = rect.top + projectedHeight;
+
   if (container) {
     const cRect = container.getBoundingClientRect();
     const topPad = 14;
     const bottomPad = 18;
     const visibleHeight = cRect.height - topPad - bottomPad;
     const relTop = rect.top - cRect.top;
-    const relBottom = rect.bottom - cRect.top;
+    const relBottom = projectedBottom - cRect.top;
 
-    if (rect.height >= visibleHeight || relTop < topPad) {
+    if (projectedHeight >= visibleHeight || relTop < topPad) {
       return Math.max(0, container.scrollTop + relTop - topPad);
     }
     if (relBottom > cRect.height - bottomPad) {
@@ -52,11 +74,11 @@ function computeTargetScrollTop(el, container) {
   const bottomLimit = Math.min(window.innerHeight, bottomNavTop) - 14;
   const visibleHeight = Math.max(120, bottomLimit - topLimit);
 
-  if (rect.height >= visibleHeight || rect.top < topLimit) {
+  if (projectedHeight >= visibleHeight || rect.top < topLimit) {
     return Math.max(0, window.scrollY + rect.top - topLimit);
   }
-  if (rect.bottom > bottomLimit) {
-    return Math.max(0, window.scrollY + (rect.bottom - bottomLimit));
+  if (projectedBottom > bottomLimit) {
+    return Math.max(0, window.scrollY + (projectedBottom - bottomLimit));
   }
   return null;
 }
