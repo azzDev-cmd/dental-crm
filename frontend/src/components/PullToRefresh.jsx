@@ -1,48 +1,81 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 
-const PULL_THRESHOLD = 60;
-const MAX_PULL = 92;
-const RESTING_HEIGHT = 54;
+const PULL_THRESHOLD = 62;
+const MAX_PULL = 96;
+const RESTING_OFFSET = 14;
 
 /**
- * Glossy 3D-styled dental tooth icon that rotates during pull-to-refresh.
+ * Natural anatomical 3D pearly tooth icon that rotates smoothly during pull-to-refresh.
  */
 export function ToothSpinner({ spinning = false, rotationDeg = 0, className = 'h-6 w-6' }) {
   const uid = useId().replace(/:/g, '');
-  const gradId = `ptr-tooth-${uid}`;
+  const enamelId = `ptr-enamel-${uid}`;
+  const rootShadeId = `ptr-root-${uid}`;
+  const grooveId = `ptr-groove-${uid}`;
 
   return (
     <svg
-      viewBox="0 0 36 36"
+      viewBox="0 0 40 40"
       fill="none"
       aria-hidden="true"
       className={`${className} ${spinning ? 'tooth-spin' : ''}`}
       style={spinning ? undefined : { transform: `rotate(${rotationDeg}deg)` }}
     >
       <defs>
-        <radialGradient id={gradId} cx="35%" cy="24%" r="76%">
+        <radialGradient id={enamelId} cx="34%" cy="22%" r="78%">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="58%" stopColor="#e0f2fe" />
-          <stop offset="100%" stopColor="#7dd3fc" />
+          <stop offset="52%" stopColor="#f8fafc" />
+          <stop offset="84%" stopColor="#e2e8f0" />
+          <stop offset="100%" stopColor="#cbd5e1" />
         </radialGradient>
+        <linearGradient id={rootShadeId} x1="20" y1="20" x2="20" y2="35" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e2e8f0" stopOpacity="0" />
+          <stop offset="100%" stopColor="#94a3b8" stopOpacity="0.34" />
+        </linearGradient>
+        <linearGradient id={grooveId} x1="20" y1="7" x2="20" y2="16" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#cbd5e1" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
       </defs>
-      {/* Natural pearly human tooth silhouette */}
+
+      {/* Natural human molar/premolar silhouette with soft crown cusps & tapered roots */}
       <path
-        d="M 11.4 6.5 C 7.6 6.5, 5.5 9.8, 6.4 14.2 C 7.2 18.2, 8.6 21.8, 9.6 26.8 C 10.2 29.8, 12.1 30.8, 13.7 29.8 C 15.1 28.9, 15.8 25.4, 18 25.4 C 20.2 25.4, 20.9 28.9, 22.3 29.8 C 23.9 30.8, 25.8 29.8, 26.4 26.8 C 27.4 21.8, 28.8 18.2, 29.6 14.2 C 30.5 9.8, 28.4 6.5, 24.6 6.5 C 21.8 6.5, 20 8.2, 18 8.2 C 16 8.2, 14.2 6.5, 11.4 6.5 Z"
-        fill={`url(#${gradId})`}
-        stroke="#0284c7"
-        strokeWidth="1.6"
+        d="M 13.2 7.2 C 9.2 7.2, 6.8 10.6, 7.6 15.2 C 8.2 18.4, 9.6 20.6, 10.2 24.4 C 10.8 28.4, 12.1 33.4, 14.3 33.4 C 16.1 33.4, 16.9 29.2, 18.1 26.8 C 18.7 25.6, 21.3 25.6, 21.9 26.8 C 23.1 29.2, 23.9 33.4, 25.7 33.4 C 27.9 33.4, 29.2 28.4, 29.8 24.4 C 30.4 20.6, 31.8 18.4, 32.4 15.2 C 33.2 10.6, 30.8 7.2, 26.8 7.2 C 24.1 7.2, 22.1 8.8, 20 8.8 C 17.9 8.8, 15.9 7.2, 13.2 7.2 Z"
+        fill={`url(#${enamelId})`}
+        stroke="rgba(148, 163, 184, 0.55)"
+        strokeWidth="0.9"
         strokeLinejoin="round"
       />
-      {/* Enamel sheen highlight */}
+      {/* Soft root depth shading */}
       <path
-        d="M 10.4 10.6 C 11.1 9.1, 12.8 8.8, 14.3 9.4"
-        stroke="#ffffff"
-        strokeWidth="2"
+        d="M 10.4 24 C 11 28.2, 12.2 33, 14.3 33 C 16 33, 16.9 29, 18.1 26.6 C 18.7 25.4, 21.3 25.4, 21.9 26.6 C 23.1 29, 24 33, 25.7 33 C 27.8 33, 29 28.2, 29.6 24 Z"
+        fill={`url(#${rootShadeId})`}
+      />
+      {/* Gentle anatomical cusp dimple */}
+      <path
+        d="M 16.2 9.4 C 17.8 11.4, 22.2 11.4, 23.8 9.4"
+        stroke={`url(#${grooveId})`}
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
-      {/* Tiny sparkle on crown */}
-      <circle cx="24.2" cy="11.2" r="1.2" fill="#ffffff" opacity="0.92" />
+      {/* Glossy enamel specular highlight on left cusp */}
+      <path
+        d="M 11.4 11.6 C 11.8 9.8, 13.6 9.3, 15.1 9.9"
+        stroke="#ffffff"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        opacity="0.95"
+      />
+      {/* Subtle secondary right cusp sheen */}
+      <ellipse
+        cx="27.2"
+        cy="12.5"
+        rx="1.6"
+        ry="2.6"
+        transform="rotate(14 27.2 12.5)"
+        fill="#ffffff"
+        opacity="0.65"
+      />
     </svg>
   );
 }
@@ -66,7 +99,8 @@ const hasScrollableParentNotAtTop = (target) => {
 };
 
 /**
- * Modern touch Pull-to-Refresh indicator with a spinning tooth icon.
+ * Liquid-droplet Pull-to-Refresh that emerges from behind the top header,
+ * bounces softly like a water drop while spinning a natural tooth, and tucks back into the header.
  */
 export default function PullToRefresh({ onRefresh, isRefreshing = false, disabled = false }) {
   const [pullDistance, setPullDistance] = useState(0);
@@ -168,34 +202,44 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
     };
   }, [disabled]);
 
-  const effectiveDistance = isRefreshing ? RESTING_HEIGHT : pullDistance;
-  const visible = isRefreshing || pullDistance > 6;
-  const progress = Math.min(1, effectiveDistance / PULL_THRESHOLD);
+  const active = isRefreshing || pullDistance > 4;
+  const progress = Math.min(1, pullDistance / PULL_THRESHOLD);
   const rotationDeg = Math.round(pullDistance * 4.2);
+
+  // Droplet emerges from behind header (y = -58px) and stretches softly while pulling
+  let transformValue = 'translate3d(0, -58px, 0) scale(0.55, 0.72)';
+  if (isRefreshing) {
+    transformValue = `translate3d(0, ${RESTING_OFFSET}px, 0) scale(1, 1)`;
+  } else if (pullDistance > 4) {
+    const y = -48 + Math.min(82, pullDistance * 0.88);
+    const stretch = Math.min(1, pullDistance / MAX_PULL);
+    const scaleX = (0.76 + progress * 0.24 - stretch * 0.06).toFixed(3);
+    const scaleY = (0.82 + progress * 0.18 + stretch * 0.12).toFixed(3);
+    transformValue = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${scaleX}, ${scaleY})`;
+  }
 
   return (
     <div
-      aria-hidden={!visible}
+      aria-hidden={!active}
       className="pointer-events-none fixed inset-x-0 z-40 flex justify-center"
       style={{
-        top: 'calc(var(--tg-header-pad, 12px) + 52px)',
+        top: 'calc(var(--tg-header-pad, 12px) + 46px)',
       }}
     >
       <div
-        className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/85 bg-white/90 shadow-lg shadow-sky-950/15 backdrop-blur-xl dark:border-white/20 dark:bg-[#0F172A]/92 dark:shadow-[0_10px_28px_rgb(0,0,0,0.55)] ${
-          isPulling ? '' : 'transition-[transform,opacity] duration-250 ease-out'
-        }`}
+        className={`relative flex h-12 w-12 items-center justify-center rounded-full border border-white/90 bg-white/92 shadow-lg shadow-sky-950/18 backdrop-blur-xl dark:border-white/22 dark:bg-[#0F172A]/95 dark:shadow-[0_12px_28px_rgb(0,0,0,0.6)] ${
+          isPulling ? '' : 'ptr-droplet-spring'
+        } ${isRefreshing ? 'ptr-droplet-bounce' : ''}`}
         style={{
-          opacity: visible ? Math.min(1, progress * 1.15) : 0,
-          transform: visible
-            ? `translate3d(0, ${Math.max(0, effectiveDistance - 38)}px, 0) scale(${0.72 + progress * 0.28})`
-            : 'translate3d(0, -18px, 0) scale(0.6)',
+          opacity: active ? (isRefreshing ? 1 : Math.min(1, 0.25 + progress * 0.85)) : 0,
+          transform: transformValue,
+          transformOrigin: 'center top',
         }}
       >
         <ToothSpinner
           spinning={isRefreshing}
           rotationDeg={rotationDeg}
-          className="h-6 w-6"
+          className="h-7 w-7"
         />
       </div>
     </div>

@@ -557,8 +557,33 @@ body {
   }
 }
 
+@keyframes ptrDropletBounce {
+  0% {
+    border-radius: 46% 54% 52% 48% / 56% 56% 44% 44%;
+  }
+  40% {
+    border-radius: 54% 46% 48% 52% / 44% 46% 54% 56%;
+  }
+  75% {
+    border-radius: 49% 51% 50% 50% / 52% 52% 48% 48%;
+  }
+  100% {
+    border-radius: 9999px;
+  }
+}
+
 .tooth-spin {
   animation: toothSpin 0.85s linear infinite;
+}
+
+.ptr-droplet-spring {
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 260ms ease-out;
+}
+
+.ptr-droplet-bounce {
+  animation: ptrDropletBounce 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .snow-cap-mound {
@@ -623,6 +648,7 @@ body {
   .liquid-droplet-flowing,
   .revenue-bar-rise,
   .tooth-spin,
+  .ptr-droplet-bounce,
   .snow-cap-mound {
     animation: none;
     transform: none;
