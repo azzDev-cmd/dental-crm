@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import SaveActionButton from './SaveActionButton';
+import { scheduleScrollExpandedIntoView } from '../utils/scrollIntoViewSmart';
 
 const FDI_UPPER_RIGHT = [18, 17, 16, 15, 14, 13, 12, 11];
 const FDI_UPPER_LEFT = [21, 22, 23, 24, 25, 26, 27, 28];
@@ -116,6 +117,12 @@ export default function ToothChart({
   const [selectedTooth, setSelectedTooth] = useState(null);
   const [draftStatus, setDraftStatus] = useState('healthy');
   const [draftNote, setDraftNote] = useState('');
+  const editorRef = useRef(null);
+
+  useEffect(() => {
+    if (!selectedTooth || !editorRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(editorRef.current, [80, 240]);
+  }, [selectedTooth]);
 
   const teethMap = useMemo(() => {
     const map = {};
@@ -252,6 +259,7 @@ export default function ToothChart({
 
       {selectedTooth ? (
         <form
+          ref={editorRef}
           onSubmit={handleConfirmSave}
           className="mt-3 rounded-2xl border border-sky-200/80 bg-white/75 p-3 backdrop-blur-md dark:border-sky-400/20 dark:bg-slate-900/70"
         >

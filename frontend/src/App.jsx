@@ -33,6 +33,7 @@ import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
 import WorkingHoursCard from './components/WorkingHoursCard';
 import ProfileAccordionSection from './components/ProfileAccordionSection';
+import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
 import { compressProfileImage, getInitials } from './utils/imageUtils';
@@ -795,10 +796,15 @@ export default function App() {
   const [showCancelledToday, setShowCancelledToday] = useState(false);
   const [overdueAppointments, setOverdueAppointments] = useState([]);
   const [showOverdueAppointments, setShowOverdueAppointments] = useState(false);
-  const [openProfileSections, setOpenProfileSections] = useState({});
+  const [openProfileSection, setOpenProfileSection] = useState(null);
   const toggleProfileSection = (sectionKey) => {
-    setOpenProfileSections((prev) => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
+    setOpenProfileSection((prev) => (prev === sectionKey ? null : sectionKey));
   };
+  const overdueSectionRef = useRef(null);
+  const cancelledTodayRef = useRef(null);
+  const cancelledPatientRef = useRef(null);
+  const addServiceFormRef = useRef(null);
+  const editServiceFormRef = useRef(null);
   const [showCancelledPatient, setShowCancelledPatient] = useState(false);
   const [patientFilter, setPatientFilter] = useState('all');
   const [showPaymentHistory, setShowPaymentHistory] = useState(false);
@@ -3136,18 +3142,34 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!showPaymentHistory) return undefined;
-    const rafId = window.requestAnimationFrame(() => {
-      paymentHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-    const timerId = window.setTimeout(() => {
-      paymentHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 210);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
-    };
+    if (!showPaymentHistory || !paymentHistoryRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(paymentHistoryRef.current, [100, 260]);
   }, [showPaymentHistory]);
+
+  useEffect(() => {
+    if (!showOverdueAppointments || !overdueSectionRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(overdueSectionRef.current, [80, 220]);
+  }, [showOverdueAppointments]);
+
+  useEffect(() => {
+    if (!showCancelledToday || !cancelledTodayRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(cancelledTodayRef.current, [80, 220]);
+  }, [showCancelledToday]);
+
+  useEffect(() => {
+    if (!showCancelledPatient || !cancelledPatientRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(cancelledPatientRef.current, [80, 220]);
+  }, [showCancelledPatient]);
+
+  useEffect(() => {
+    if (!isAddingServiceOpen || !addServiceFormRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(addServiceFormRef.current, [80, 220]);
+  }, [isAddingServiceOpen]);
+
+  useEffect(() => {
+    if (!editingServiceId || !editServiceFormRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(editServiceFormRef.current, [80, 220]);
+  }, [editingServiceId]);
 
   const patientSearchSource = searchQuery.trim()
     ? Array.from(
@@ -3804,7 +3826,7 @@ export default function App() {
 
         {/* MUDDATI O'TGAN QABULLAR (BARCHA KUNLAR BO'YICHA) */}
         {activeTab === 'today' && overdueAppointments.length > 0 && (
-          <section className="space-y-2.5">
+          <section ref={overdueSectionRef} className="space-y-2.5">
             <button
               type="button"
               onClick={() => setShowOverdueAppointments((prev) => !prev)}
@@ -3857,7 +3879,7 @@ export default function App() {
               activeTodayAppointments.map((item) => renderTodayAppointmentCard(item))
             )}
             {cancelledTodayAppointments.length > 0 && (
-              <div className="pt-1">
+              <div ref={cancelledTodayRef} className="pt-1">
                 <button
                   type="button"
                   onClick={() => setShowCancelledToday((prev) => !prev)}
@@ -4220,7 +4242,7 @@ export default function App() {
               icon={<Clock className="h-4.5 w-4.5" />}
               iconTone="sky"
               badge={`${sharedProfile?.work_start_time || '09:00'}–${sharedProfile?.work_end_time || '19:00'}`}
-              isOpen={Boolean(openProfileSections.hours)}
+              isOpen={openProfileSection === 'hours'}
               onToggle={() => toggleProfileSection('hours')}
             >
               <WorkingHoursCard
@@ -4241,7 +4263,7 @@ export default function App() {
               icon={<ClipboardList className="h-4.5 w-4.5" />}
               iconTone="indigo"
               badge={String(catalogServices.length)}
-              isOpen={Boolean(openProfileSections.services)}
+              isOpen={openProfileSection === 'services'}
               onToggle={() => toggleProfileSection('services')}
             >
               <div className="space-y-3">
@@ -4274,6 +4296,7 @@ export default function App() {
 
               {isAddingServiceOpen && (
                 <form
+                  ref={addServiceFormRef}
                   onSubmit={handleCreateCatalogService}
                   className="space-y-2.5 rounded-2xl border border-sky-200/80 bg-white/75 p-3 dark:border-white/15 dark:bg-slate-950/65"
                 >
@@ -4372,7 +4395,7 @@ export default function App() {
                       className="rounded-2xl border border-slate-200/90 bg-white/80 px-3.5 py-2.5 dark:border-white/14 dark:bg-slate-900/70"
                     >
                       {isEditingThis ? (
-                        <form onSubmit={(e) => handleSaveCatalogService(e, service)} className="space-y-2">
+                        <form ref={editServiceFormRef} onSubmit={(e) => handleSaveCatalogService(e, service)} className="space-y-2">
                           <div>
                             <input
                               id={`edit-catalog-service-name-${service.id}`}
@@ -4507,7 +4530,7 @@ export default function App() {
               icon={<Wallet className="h-4.5 w-4.5" />}
               iconTone="emerald"
               badge={stats?.monthly_revenue ? formatMoney(stats.monthly_revenue) : null}
-              isOpen={Boolean(openProfileSections.revenue)}
+              isOpen={openProfileSection === 'revenue'}
               onToggle={() => toggleProfileSection('revenue')}
             >
               <RevenueChartCard
@@ -4524,7 +4547,7 @@ export default function App() {
               subtitle={t('appVersion', { version: APP_VERSION })}
               icon={<Sparkles className="h-4.5 w-4.5" />}
               iconTone="slate"
-              isOpen={Boolean(openProfileSections.about)}
+              isOpen={openProfileSection === 'about'}
               onToggle={() => toggleProfileSection('about')}
             >
               <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -4805,7 +4828,7 @@ export default function App() {
                   )}
                   {activePatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
                   {cancelledPatientAppointments.length > 0 && (
-                    <div className="pt-1">
+                    <div ref={cancelledPatientRef} className="pt-1">
                       <button
                         type="button"
                         onClick={() => setShowCancelledPatient((prev) => !prev)}

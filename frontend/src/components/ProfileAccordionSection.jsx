@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { scheduleScrollExpandedIntoView } from '../utils/scrollIntoViewSmart';
 
 /**
  * Collapsible Apple Liquid Glass accordion card for Dentist Profile sections.
@@ -15,6 +16,13 @@ export default function ProfileAccordionSection({
   onToggle,
   children,
 }) {
+  const sectionRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen || !sectionRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(sectionRef.current, [160, 380]);
+  }, [isOpen]);
+
   const toneClasses = {
     sky: 'bg-sky-500/12 text-sky-600 dark:bg-sky-400/16 dark:text-sky-300',
     emerald: 'bg-emerald-500/12 text-emerald-600 dark:bg-emerald-400/16 dark:text-emerald-300',
@@ -32,7 +40,7 @@ export default function ProfileAccordionSection({
   };
 
   return (
-    <div className="glass-card mb-3 overflow-hidden rounded-3xl">
+    <div ref={sectionRef} className="glass-card mb-3 overflow-hidden rounded-3xl">
       <button
         type="button"
         onClick={handleClick}
