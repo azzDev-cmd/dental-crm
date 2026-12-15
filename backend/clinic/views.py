@@ -234,7 +234,14 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         patient_param = self.request.query_params.get('patient')
 
         if date_param:
-            queryset = queryset.filter(appointment_time__date=date_param)
+            parsed_date = parse_date(date_param)
+            if parsed_date is not None:
+                tz = timezone.get_current_timezone()
+                day_start = _aware_day_start(parsed_date, tz)
+                day_end = _aware_day_start(parsed_date + timedelta(days=1), tz)
+                queryset = queryset.filter(appointment_time__gte=day_start, appointment_time__lt=day_end)
+            else:
+                queryset = queryset.filter(appointment_time__date=date_param)
         if status_param:
             queryset = queryset.filter(status=status_param.upper())
         if patient_param:
@@ -431,18 +438,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             'results': data,
         })
 
-    @action(detail=False, methods=['get'])
-    def stats(self, request):
-        """Shifokor boshqaruv paneli (Dashboard) uchun tezkor statistika"""
+    def _build_stats_payload(self, selected_date):
         now = timezone.now()
-        today = timezone.localdate()
-        selected_date_param = request.query_params.get('date')
-        selected_date = parse_date(selected_date_param) if selected_date_param else today
-        if selected_date is None:
-            return Response(
-                {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
-                status=status.HTTP_400_BAD_REQUEST
-            )
         tz = timezone.get_current_timezone()
         local_now = timezone.localtime(now, tz)
         month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -450,7 +447,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         selected_day_end = _aware_day_start(selected_date + timedelta(days=1), tz)
 
         appt_counts = Appointment.objects.filter(
-            appointment_time__date=selected_date
+            appointment_time__gte=selected_day_start,
+            appointment_time__lt=selected_day_end,
         ).exclude(
             status=Appointment.Status.CANCELLED
         ).aggregate(
@@ -471,13 +469,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             ),
         )
 
-        # Umumiy ko'rsatkichlar
         total_patients = Patient.objects.count()
         total_appointments = Appointment.objects.exclude(
             status=Appointment.Status.CANCELLED
         ).count()
 
-        return Response({
+        return {
             'today': {
                 'date': selected_date,
                 'total_appointments': appt_counts['total'] or 0,
@@ -489,8 +486,72 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             'all_time': {
                 'total_patients': total_patients,
                 'total_appointments': total_appointments,
-            }
+            },
+        }
+
+    @action(detail=False, methods=['get'])
+    def dashboard(self, request):
+        """
+        Yagona tezkor Dashboard endpointi (1 ta HTTP so'rovda):
+        tanlangan kun qabullari + statistika + muddati o'tgan qabullar.
+        """
+        today = timezone.localdate()
+        selected_date_param = request.query_params.get('date')
+        selected_date = parse_date(selected_date_param) if selected_date_param else today
+        if selected_date is None:
+            return Response(
+                {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        now = timezone.now()
+        tz = timezone.get_current_timezone()
+        day_start = _aware_day_start(selected_date, tz)
+        day_end = _aware_day_start(selected_date + timedelta(days=1), tz)
+
+        base_qs = Appointment.objects.select_related('patient').prefetch_related(
+            'treatments__payments'
+        )
+        day_appointments = base_qs.filter(
+            appointment_time__gte=day_start,
+            appointment_time__lt=day_end,
+        ).order_by('appointment_time')
+        overdue_appointments = base_qs.filter(
+            appointment_time__lt=now,
+        ).exclude(
+            status__in=[Appointment.Status.COMPLETED, Appointment.Status.CANCELLED]
+        ).order_by('-appointment_time')
+
+        day_data = self.get_serializer(day_appointments, many=True).data
+        overdue_data = self.get_serializer(overdue_appointments, many=True).data
+        stats_data = self._build_stats_payload(selected_date)
+
+        return Response({
+            'date': selected_date,
+            'appointments': {
+                'date': selected_date,
+                'count': len(day_data),
+                'results': day_data,
+            },
+            'stats': stats_data,
+            'overdue': {
+                'count': len(overdue_data),
+                'results': overdue_data,
+            },
         })
+
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        """Shifokor boshqaruv paneli (Dashboard) uchun tezkor statistika"""
+        today = timezone.localdate()
+        selected_date_param = request.query_params.get('date')
+        selected_date = parse_date(selected_date_param) if selected_date_param else today
+        if selected_date is None:
+            return Response(
+                {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(self._build_stats_payload(selected_date))
 
     @action(detail=True, methods=['patch', 'post'], url_path='status')
     @transaction.atomic

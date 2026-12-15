@@ -350,6 +350,7 @@ const noCacheParams = (params = {}, config = {}, attemptSignal) => {
 };
 
 let overdueEndpointSupported = true;
+let dashboardEndpointSupported = true;
 
 export const dentalApi = {
   // Statistika
@@ -467,6 +468,39 @@ export const dentalApi = {
         signal: config.signal,
       }
     ),
+  getDashboard: async (date, config = {}) => {
+    if (dashboardEndpointSupported) {
+      try {
+        const response = await withRetry(
+          (attemptSignal) =>
+            api.get(
+              '/appointments/dashboard/',
+              noCacheParams(date ? { date } : {}, config, attemptSignal)
+            ),
+          {
+            retries: config.retries ?? 1,
+            delayMs: config.retryDelayMs,
+            maxDurationMs: config.maxDurationMs,
+            signal: config.signal,
+          }
+        );
+        const payload = response?.data;
+        if (date && payload) {
+          saveCachedDashboard(date, {
+            todayData: payload.appointments || null,
+            stats: payload.stats || null,
+          });
+        }
+        return response;
+      } catch (error) {
+        if (error?.response?.status !== 404) {
+          throw error;
+        }
+        dashboardEndpointSupported = false;
+      }
+    }
+    return null;
+  },
   getOverdueAppointments: async (config = {}) => {
     if (overdueEndpointSupported) {
       try {

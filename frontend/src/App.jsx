@@ -853,6 +853,66 @@ export default function App() {
         ...(retries !== undefined ? { retries } : background ? { retries: 0 } : {}),
         ...(timeout !== undefined ? { timeout } : {}),
       };
+
+      // Yagona tezkor /appointments/dashboard/ endpointidan foydalanish (3 so'rov o'rniga 1 ta)
+      let unifiedResponse = null;
+      let unifiedError = null;
+      try {
+        unifiedResponse = await dentalApi.getDashboard(date, requestConfig);
+      } catch (err) {
+        unifiedError = err;
+      }
+
+      if (unifiedResponse?.data) {
+        if (requestId === dashboardRequestId.current) {
+          const payload = unifiedResponse.data;
+          const appts = payload.appointments?.results || [];
+          const nextTodayData = {
+            date,
+            count: payload.appointments?.count ?? appts.length,
+            results: appts,
+          };
+          setTodayData(nextTodayData);
+          if (payload.stats) {
+            setStats(payload.stats);
+            setRevenueRefreshTick((prev) => prev + 1);
+          }
+          if (Array.isArray(payload.overdue?.results)) {
+            setOverdueAppointments(payload.overdue.results);
+          }
+          saveCachedDashboard(date, {
+            todayData: nextTodayData,
+            stats: payload.stats || null,
+          });
+          setDashboardLoadError('');
+          setDashboardLoadErrorDetail('');
+        }
+        return true;
+      }
+
+      if (unifiedError) {
+        if (requestId === dashboardRequestId.current) {
+          const cachedDashboard = getCachedDashboard(date);
+          console.error('Dashboard request failed:', unifiedError);
+          if (cachedDashboard?.todayData) {
+            setTodayData((current) =>
+              current.date === date && current.results?.length > 0 ? current : cachedDashboard.todayData
+            );
+          }
+          if (cachedDashboard?.stats) {
+            setStats((current) => current || cachedDashboard.stats);
+          }
+          const status = unifiedError?.response?.status;
+          setDashboardLoadError(t('dashboardLoadFailed', {
+            status: status ? ` (${status})` : '',
+          }));
+          setDashboardLoadErrorDetail(
+            background && cachedDashboard?.todayData ? '' : formatErrorDetail(unifiedError)
+          );
+        }
+        return false;
+      }
+
       const [appointmentsResult, statsResult, overdueResult] = await Promise.allSettled([
         dentalApi.getAppointmentsForDate(date, requestConfig),
         dentalApi.getStats(date, requestConfig),

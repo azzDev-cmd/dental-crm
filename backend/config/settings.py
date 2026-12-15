@@ -66,6 +66,7 @@ UNFOLD = {
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # CorsMiddleware must be at the top
+    'django.middleware.gzip.GZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -99,15 +100,16 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 if DATABASE_URL:
+    uses_transaction_pooler = 'pooler.supabase.com' in DATABASE_URL or ':6543/' in DATABASE_URL
     DATABASES = {
         'default': dj_database_url.config(
             default=DATABASE_URL,
-            conn_max_age=0,
+            conn_max_age=0 if uses_transaction_pooler else 600,
             conn_health_checks=True,
             ssl_require=True,
         )
     }
-    if 'pooler.supabase.com' in DATABASE_URL:
+    if uses_transaction_pooler:
         DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 else:
     DATABASES = {
