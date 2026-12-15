@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Gift, Percent, ShieldCheck, Sparkles } from 'lucide-react';
 
 const AUTO_ROTATE_MS = 4500;
-const SWIPE_THRESHOLD_PX = 36;
 
 /**
- * Auto-rotating & touch-swipeable news/discounts banner carousel
- * for the top of the Patient Portal online booking tab.
+ * Smooth Scroll Slider Variant for Patient Portal news & discounts:
+ * - Native horizontal scroll-snap track with peeking neighbor cards
+ * - Continuous 60fps scroll-driven scale, depth opacity, and inner parallax
+ * - 1:1 finger tracking with momentum + auto-scroll and tappable pill dots
  */
 export default function PatientPromoCarousel({
   t,
@@ -16,8 +17,15 @@ export default function PatientPromoCarousel({
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const touchStartXRef = useRef(null);
-  const touchStartYRef = useRef(null);
+
+  const trackRef = useRef(null);
+  const cardRefs = useRef([]);
+  const parallaxRefs = useRef([]);
+  const rafIdRef = useRef(0);
+  const activeIndexRef = useRef(0);
+  const resumeTimerRef = useRef(null);
+  const pointerDownXRef = useRef(null);
+  const didDragRef = useRef(false);
 
   const slides = useMemo(
     () => [
@@ -85,6 +93,79 @@ export default function PatientPromoCarousel({
     [t]
   );
 
+  /**
+   * Computes continuous per-slide proximity to the track center and applies
+   * GPU-accelerated scale, opacity, and inner parallax transforms directly.
+   */
+  const syncScrollVisuals = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const trackWidth = track.clientWidth || 1;
+    const viewportCenter = track.scrollLeft + trackWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Infinity;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+    for (let i = 0; i < slides.length; i += 1) {
+      const card = cardRefs.current[i];
+      if (!card) continue;
+
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const delta = (cardCenter - viewportCenter) / Math.max(1, card.offsetWidth);
+      const absDelta = Math.min(1.25, Math.abs(delta));
+
+      if (absDelta < closestDist) {
+        closestDist = absDelta;
+        closestIdx = i;
+      }
+
+      if (!reducedMotion) {
+        const scale = 1 - Math.min(1, absDelta) * 0.055;
+        const opacity = 1 - Math.min(1, absDelta) * 0.22;
+        card.style.transform = `scale3d(${scale.toFixed(4)}, ${scale.toFixed(4)}, 1)`;
+        card.style.opacity = opacity.toFixed(3);
+
+        const parallaxEl = parallaxRefs.current[i];
+        if (parallaxEl) {
+          const shiftX = Math.max(-14, Math.min(14, delta * 14));
+          parallaxEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, 0, 0)`;
+        }
+      }
+    }
+
+    if (closestIdx !== activeIndexRef.current) {
+      activeIndexRef.current = closestIdx;
+      setActiveIndex(closestIdx);
+    }
+  }, [slides.length]);
+
+  const scrollToSlide = useCallback((index, behavior = 'smooth') => {
+    const track = trackRef.current;
+    const card = cardRefs.current[index];
+    if (!track || !card) return;
+
+    const targetLeft = Math.max(
+      0,
+      card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2
+    );
+    track.scrollTo({ left: targetLeft, behavior });
+  }, []);
+
+  useEffect(() => {
+    syncScrollVisuals();
+    const handleResize = () => syncScrollVisuals();
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.cancelAnimationFrame(rafIdRef.current);
+      window.clearTimeout(resumeTimerRef.current);
+    };
+  }, [syncScrollVisuals]);
+
   useEffect(() => {
     if (isPaused || slides.length <= 1) return undefined;
     if (
@@ -95,13 +176,36 @@ export default function PatientPromoCarousel({
     }
 
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % slides.length);
+      const next = (activeIndexRef.current + 1) % slides.length;
+      scrollToSlide(next, 'smooth');
     }, AUTO_ROTATE_MS);
 
     return () => window.clearInterval(timer);
-  }, [isPaused, slides.length]);
+  }, [isPaused, scrollToSlide, slides.length]);
+
+  const handleTrackScroll = () => {
+    window.cancelAnimationFrame(rafIdRef.current);
+    rafIdRef.current = window.requestAnimationFrame(syncScrollVisuals);
+  };
+
+  const pauseTemporarily = () => {
+    window.clearTimeout(resumeTimerRef.current);
+    setIsPaused(true);
+  };
+
+  const resumeAfterDelay = () => {
+    window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      setIsPaused(false);
+    }, 1800);
+  };
 
   const handleSlideAction = (slide) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
+
     try {
       window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
     } catch {
@@ -122,49 +226,46 @@ export default function PatientPromoCarousel({
     }
   };
 
-  const handleTouchStart = (e) => {
-    if (e.touches.length !== 1) return;
-    setIsPaused(true);
-    touchStartXRef.current = e.touches[0].clientX;
-    touchStartYRef.current = e.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (e) => {
-    setIsPaused(false);
-    if (touchStartXRef.current === null || touchStartYRef.current === null) return;
-    const touch = e.changedTouches[0];
-    if (!touch) return;
-    const dx = touch.clientX - touchStartXRef.current;
-    const dy = touch.clientY - touchStartYRef.current;
-    touchStartXRef.current = null;
-    touchStartYRef.current = null;
-
-    if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      setActiveIndex((prev) =>
-        dx < 0 ? (prev + 1) % slides.length : (prev - 1 + slides.length) % slides.length
-      );
-    }
-  };
-
   return (
     <section
       aria-roledescription="carousel"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={() => setIsPaused(false)}
-      className="relative overflow-hidden rounded-3xl shadow-md shadow-sky-950/10 ring-1 ring-white/55 dark:shadow-black/35 dark:ring-white/15"
+      onMouseEnter={pauseTemporarily}
+      onMouseLeave={resumeAfterDelay}
+      className="relative -mx-1"
     >
       <div
-        className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-        style={{ transform: `translate3d(-${activeIndex * 100}%, 0, 0)` }}
+        ref={trackRef}
+        onScroll={handleTrackScroll}
+        onTouchStart={(e) => {
+          pauseTemporarily();
+          pointerDownXRef.current = e.touches[0]?.clientX ?? null;
+          didDragRef.current = false;
+        }}
+        onTouchMove={(e) => {
+          if (pointerDownXRef.current !== null) {
+            const dx = Math.abs((e.touches[0]?.clientX ?? 0) - pointerDownXRef.current);
+            if (dx > 8) didDragRef.current = true;
+          }
+        }}
+        onTouchEnd={() => {
+          pointerDownXRef.current = null;
+          resumeAfterDelay();
+        }}
+        onTouchCancel={() => {
+          pointerDownXRef.current = null;
+          resumeAfterDelay();
+        }}
+        className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-1 py-0.5"
+        style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        {slides.map((slide) => {
+        {slides.map((slide, idx) => {
           const SlideIcon = slide.Icon;
           return (
             <div
               key={slide.id}
+              ref={(node) => {
+                cardRefs.current[idx] = node;
+              }}
               onClick={() => handleSlideAction(slide)}
               role="button"
               tabIndex={0}
@@ -174,7 +275,7 @@ export default function PatientPromoCarousel({
                   handleSlideAction(slide);
                 }
               }}
-              className={`relative w-full shrink-0 cursor-pointer select-none overflow-hidden bg-linear-to-br ${slide.surface} px-4 pb-7 pt-3.5 text-white`}
+              className={`relative w-[88%] shrink-0 snap-center snap-always cursor-pointer select-none overflow-hidden rounded-3xl bg-linear-to-br ${slide.surface} px-4 py-3.5 text-white shadow-md shadow-sky-950/12 ring-1 ring-white/55 will-change-transform dark:shadow-black/40 dark:ring-white/15`}
             >
               {/* Subtle ambient glass orbs */}
               <span
@@ -201,7 +302,12 @@ export default function PatientPromoCarousel({
                   </p>
                 </div>
 
-                <div className="flex shrink-0 flex-col items-end justify-between gap-2 self-stretch">
+                <div
+                  ref={(node) => {
+                    parallaxRefs.current[idx] = node;
+                  }}
+                  className="flex shrink-0 flex-col items-end justify-between gap-2 self-stretch will-change-transform"
+                >
                   <span
                     className={`flex h-10 w-10 items-center justify-center rounded-2xl border backdrop-blur-md ${slide.iconWrapClass}`}
                   >
@@ -218,8 +324,8 @@ export default function PatientPromoCarousel({
         })}
       </div>
 
-      {/* Bottom dot/pill indicators */}
-      <div className="pointer-events-auto absolute bottom-2 left-0 right-0 z-20 flex items-center justify-center gap-1.5">
+      {/* Smooth morphing pill indicators */}
+      <div className="mt-2 flex items-center justify-center gap-1.5">
         {slides.map((slide, idx) => {
           const isCurrent = idx === activeIndex;
           return (
@@ -228,12 +334,15 @@ export default function PatientPromoCarousel({
               type="button"
               aria-label={slide.title}
               aria-current={isCurrent ? 'true' : undefined}
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveIndex(idx);
+              onClick={() => {
+                pauseTemporarily();
+                scrollToSlide(idx, 'smooth');
+                resumeAfterDelay();
               }}
               className={`h-1.5 rounded-full transition-all duration-300 ${
-                isCurrent ? 'w-5 bg-white shadow-xs' : 'w-1.5 bg-white/45 hover:bg-white/70'
+                isCurrent
+                  ? 'w-5 bg-sky-500 shadow-xs dark:bg-sky-400'
+                  : 'w-1.5 bg-slate-300/90 hover:bg-slate-400 dark:bg-white/25 dark:hover:bg-white/45'
               }`}
             />
           );
