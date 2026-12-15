@@ -13,7 +13,6 @@ import {
   Phone,
   RefreshCw,
   Send,
-  Sparkles,
   UserCircle,
   Wallet,
 } from 'lucide-react';
@@ -483,18 +482,17 @@ export default function PatientPortal({
               onOpenBalance={() => setActiveTab('balance')}
             />
 
-            <div className="glass-card relative overflow-visible rounded-3xl bg-linear-to-br from-sky-500/15 via-white/70 to-indigo-500/10 p-4 dark:border-white/15 dark:from-sky-500/20 dark:via-[#111827]/90 dark:to-indigo-500/18">
+            <form
+              onSubmit={handleBookAppointment}
+              className="glass-card relative overflow-visible box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/15 dark:bg-[#111827]/88"
+            >
               <ButtonSnowCap variant="card" />
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-200/75 pb-3 dark:border-white/10">
                 <div className="min-w-0">
-                  <p className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-                    <Sparkles className="h-3 w-3" />
-                    {clinic.doctor_name}
-                  </p>
-                  <h2 className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
                     {t('portalHeroTitle')}
                   </h2>
-                  <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
+                  <p className="mt-0.5 text-xs leading-snug text-slate-600 dark:text-slate-300">
                     {t('portalHeroSubtitle')}
                   </p>
                 </div>
@@ -504,18 +502,13 @@ export default function PatientPortal({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={t('telegramAccount')}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-sky-200/80 bg-white/80 text-sky-600 shadow-sm transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-sky-300"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-sky-200/80 bg-sky-500/10 text-sky-600 shadow-xs transition hover:bg-sky-500/15 dark:border-white/15 dark:bg-white/10 dark:text-sky-300"
                   >
                     <Send className="h-4 w-4" />
                   </a>
                 )}
               </div>
-            </div>
 
-            <form
-              onSubmit={handleBookAppointment}
-              className="glass-card box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/15 dark:bg-[#111827]/88"
-            >
               {/* Service selector */}
               {services.length > 0 && (
                 <div>
