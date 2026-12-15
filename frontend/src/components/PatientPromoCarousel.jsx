@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Gift, Percent, ShieldCheck, Sparkles } from 'lucide-react';
 
 const AUTO_ROTATE_MS = 4500;
+const LOOP_COPIES = 3;
 
 /**
- * Smooth Scroll Slider Variant for Patient Portal news & discounts:
+ * Infinite-loop Smooth Scroll Slider Variant for Patient Portal news & discounts:
+ * - Renders 3 cloned cycles so the first banner seamlessly follows the last (both directions)
  * - Native horizontal scroll-snap track with peeking neighbor cards
  * - Continuous 60fps scroll-driven scale, depth opacity, and inner parallax
- * - 1:1 finger tracking with momentum + auto-scroll and tappable pill dots
+ * - Silent pixel-exact teleport after scroll settles (zero rewind, zero flicker)
  */
 export default function PatientPromoCarousel({
   t,
@@ -22,8 +24,12 @@ export default function PatientPromoCarousel({
   const cardRefs = useRef([]);
   const parallaxRefs = useRef([]);
   const rafIdRef = useRef(0);
-  const activeIndexRef = useRef(0);
+  const rawIndexRef = useRef(0);
+  const logicalIndexRef = useRef(0);
+  const settleTimerRef = useRef(null);
   const resumeTimerRef = useRef(null);
+  const isTouchingRef = useRef(false);
+  const isTeleportingRef = useRef(false);
   const pointerDownXRef = useRef(null);
   const didDragRef = useRef(false);
 
@@ -93,6 +99,28 @@ export default function PatientPromoCarousel({
     [t]
   );
 
+  const slideCount = slides.length;
+  const loopedSlides = useMemo(() => {
+    const items = [];
+    for (let copy = 0; copy < LOOP_COPIES; copy += 1) {
+      for (let i = 0; i < slides.length; i += 1) {
+        items.push({
+          ...slides[i],
+          loopKey: `${copy}-${slides[i].id}`,
+          logicalIndex: i,
+        });
+      }
+    }
+    return items;
+  }, [slides]);
+
+  const getCycleSpan = useCallback(() => {
+    const first = cardRefs.current[0];
+    const middleStart = cardRefs.current[slideCount];
+    if (!first || !middleStart) return 0;
+    return middleStart.offsetLeft - first.offsetLeft;
+  }, [slideCount]);
+
   /**
    * Computes continuous per-slide proximity to the track center and applies
    * GPU-accelerated scale, opacity, and inner parallax transforms directly.
@@ -103,14 +131,14 @@ export default function PatientPromoCarousel({
 
     const trackWidth = track.clientWidth || 1;
     const viewportCenter = track.scrollLeft + trackWidth / 2;
-    let closestIdx = 0;
+    let closestRawIdx = rawIndexRef.current;
     let closestDist = Infinity;
 
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-    for (let i = 0; i < slides.length; i += 1) {
+    for (let i = 0; i < loopedSlides.length; i += 1) {
       const card = cardRefs.current[i];
       if (!card) continue;
 
@@ -120,7 +148,7 @@ export default function PatientPromoCarousel({
 
       if (absDelta < closestDist) {
         closestDist = absDelta;
-        closestIdx = i;
+        closestRawIdx = i;
       }
 
       if (!reducedMotion) {
@@ -137,37 +165,85 @@ export default function PatientPromoCarousel({
       }
     }
 
-    if (closestIdx !== activeIndexRef.current) {
-      activeIndexRef.current = closestIdx;
-      setActiveIndex(closestIdx);
+    rawIndexRef.current = closestRawIdx;
+    const logicalIdx = ((closestRawIdx % slideCount) + slideCount) % slideCount;
+    if (logicalIdx !== logicalIndexRef.current) {
+      logicalIndexRef.current = logicalIdx;
+      setActiveIndex(logicalIdx);
     }
-  }, [slides.length]);
+  }, [loopedSlides.length, slideCount]);
 
-  const scrollToSlide = useCallback((index, behavior = 'smooth') => {
+  /**
+   * Silently normalizes scrollLeft back into the middle cycle (indices N..2N-1)
+   * without any visible movement or flicker, so infinite scrolling never hits an edge.
+   */
+  const normalizeToMiddleCycle = useCallback(() => {
+    if (isTouchingRef.current || isTeleportingRef.current) return;
     const track = trackRef.current;
-    const card = cardRefs.current[index];
+    if (!track) return;
+
+    const rawIdx = rawIndexRef.current;
+    if (rawIdx >= slideCount && rawIdx < slideCount * 2) return;
+
+    const span = getCycleSpan();
+    if (span <= 0) return;
+
+    const offsetCycles = rawIdx < slideCount ? 1 : -1;
+    isTeleportingRef.current = true;
+    track.style.scrollSnapType = 'none';
+    track.style.scrollBehavior = 'auto';
+    track.scrollLeft += offsetCycles * span;
+    rawIndexRef.current = rawIdx + offsetCycles * slideCount;
+    // Force layout read before restoring snap so iOS Safari accepts the new scrollLeft cleanly
+    void track.scrollLeft;
+    syncScrollVisuals();
+    track.style.scrollSnapType = '';
+    track.style.scrollBehavior = '';
+    window.requestAnimationFrame(() => {
+      isTeleportingRef.current = false;
+    });
+  }, [getCycleSpan, slideCount, syncScrollVisuals]);
+
+  const scrollToRawSlide = useCallback((rawIdx, behavior = 'smooth') => {
+    const track = trackRef.current;
+    const card = cardRefs.current[rawIdx];
     if (!track || !card) return;
 
     const targetLeft = Math.max(
       0,
       card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2
     );
-    track.scrollTo({ left: targetLeft, behavior });
+    if (behavior === 'instant') {
+      track.style.scrollBehavior = 'auto';
+      track.scrollLeft = targetLeft;
+      track.style.scrollBehavior = '';
+    } else {
+      track.scrollTo({ left: targetLeft, behavior });
+    }
   }, []);
 
+  // Initialize centered on the first slide of the middle cycle
   useEffect(() => {
+    rawIndexRef.current = slideCount;
+    logicalIndexRef.current = 0;
+    scrollToRawSlide(slideCount, 'instant');
     syncScrollVisuals();
-    const handleResize = () => syncScrollVisuals();
+
+    const handleResize = () => {
+      scrollToRawSlide(slideCount + logicalIndexRef.current, 'instant');
+      syncScrollVisuals();
+    };
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
       window.cancelAnimationFrame(rafIdRef.current);
+      window.clearTimeout(settleTimerRef.current);
       window.clearTimeout(resumeTimerRef.current);
     };
-  }, [syncScrollVisuals]);
+  }, [scrollToRawSlide, slideCount, syncScrollVisuals]);
 
   useEffect(() => {
-    if (isPaused || slides.length <= 1) return undefined;
+    if (isPaused || slideCount <= 1) return undefined;
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
@@ -176,16 +252,26 @@ export default function PatientPromoCarousel({
     }
 
     const timer = window.setInterval(() => {
-      const next = (activeIndexRef.current + 1) % slides.length;
-      scrollToSlide(next, 'smooth');
+      // Ensure we are inside the middle cycle before stepping forward
+      if (rawIndexRef.current >= slideCount * 2 - 1) {
+        normalizeToMiddleCycle();
+      }
+      const nextRaw = Math.min(loopedSlides.length - 1, rawIndexRef.current + 1);
+      scrollToRawSlide(nextRaw, 'smooth');
     }, AUTO_ROTATE_MS);
 
     return () => window.clearInterval(timer);
-  }, [isPaused, scrollToSlide, slides.length]);
+  }, [isPaused, loopedSlides.length, normalizeToMiddleCycle, scrollToRawSlide, slideCount]);
 
   const handleTrackScroll = () => {
+    if (isTeleportingRef.current) return;
     window.cancelAnimationFrame(rafIdRef.current);
     rafIdRef.current = window.requestAnimationFrame(syncScrollVisuals);
+
+    window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = window.setTimeout(() => {
+      normalizeToMiddleCycle();
+    }, 150);
   };
 
   const pauseTemporarily = () => {
@@ -198,6 +284,29 @@ export default function PatientPromoCarousel({
     resumeTimerRef.current = window.setTimeout(() => {
       setIsPaused(false);
     }, 1800);
+  };
+
+  const handleDotClick = (targetLogicalIdx) => {
+    pauseTemporarily();
+    normalizeToMiddleCycle();
+    // Pick the nearest copy of targetLogicalIdx to the current raw index for shortest smooth glide
+    const currentRaw = rawIndexRef.current;
+    const candidates = [
+      targetLogicalIdx,
+      slideCount + targetLogicalIdx,
+      slideCount * 2 + targetLogicalIdx,
+    ];
+    let bestRaw = slideCount + targetLogicalIdx;
+    let bestDist = Infinity;
+    for (const c of candidates) {
+      const d = Math.abs(c - currentRaw);
+      if (d < bestDist) {
+        bestDist = d;
+        bestRaw = c;
+      }
+    }
+    scrollToRawSlide(bestRaw, 'smooth');
+    resumeAfterDelay();
   };
 
   const handleSlideAction = (slide) => {
@@ -238,6 +347,7 @@ export default function PatientPromoCarousel({
         ref={trackRef}
         onScroll={handleTrackScroll}
         onTouchStart={(e) => {
+          isTouchingRef.current = true;
           pauseTemporarily();
           pointerDownXRef.current = e.touches[0]?.clientX ?? null;
           didDragRef.current = false;
@@ -249,23 +359,29 @@ export default function PatientPromoCarousel({
           }
         }}
         onTouchEnd={() => {
+          isTouchingRef.current = false;
           pointerDownXRef.current = null;
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = window.setTimeout(normalizeToMiddleCycle, 180);
           resumeAfterDelay();
         }}
         onTouchCancel={() => {
+          isTouchingRef.current = false;
           pointerDownXRef.current = null;
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = window.setTimeout(normalizeToMiddleCycle, 180);
           resumeAfterDelay();
         }}
         className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-1 py-0.5"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        {slides.map((slide, idx) => {
+        {loopedSlides.map((slide, rawIdx) => {
           const SlideIcon = slide.Icon;
           return (
             <div
-              key={slide.id}
+              key={slide.loopKey}
               ref={(node) => {
-                cardRefs.current[idx] = node;
+                cardRefs.current[rawIdx] = node;
               }}
               onClick={() => handleSlideAction(slide)}
               role="button"
@@ -305,7 +421,7 @@ export default function PatientPromoCarousel({
 
                 <div
                   ref={(node) => {
-                    parallaxRefs.current[idx] = node;
+                    parallaxRefs.current[rawIdx] = node;
                   }}
                   className="flex shrink-0 flex-col items-end justify-between gap-2 self-stretch will-change-transform"
                 >
@@ -335,11 +451,7 @@ export default function PatientPromoCarousel({
               type="button"
               aria-label={slide.title}
               aria-current={isCurrent ? 'true' : undefined}
-              onClick={() => {
-                pauseTemporarily();
-                scrollToSlide(idx, 'smooth');
-                resumeAfterDelay();
-              }}
+              onClick={() => handleDotClick(idx)}
               className={`h-1.5 rounded-full transition-all duration-300 ${
                 isCurrent
                   ? 'w-5 bg-sky-500 shadow-xs dark:bg-sky-400'
