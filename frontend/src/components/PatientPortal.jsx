@@ -21,6 +21,7 @@ import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
 import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
+import PullToRefresh from './PullToRefresh';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
 import {
   formatUzbekPhoneDisplay,
@@ -410,6 +411,7 @@ export default function PatientPortal({
   return (
     <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
       <SnowEffect />
+      <PullToRefresh onRefresh={handleRefresh} isRefreshing={isRefreshing} />
       <header className="app-header sticky top-0 z-50 shrink-0">
         <div
           aria-hidden="true"
@@ -435,15 +437,6 @@ export default function PatientPortal({
           <div className="flex shrink-0 items-center gap-2">
             <ThemeDropdown theme={theme} onChange={onChangeTheme} t={t} />
             <LanguageDropdown language={language} onChange={onChangeLanguage} t={t} />
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={isRefreshing || isLoading}
-              aria-label={t('refreshData')}
-              className="rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
-            >
-              <RefreshCw className={`h-5 w-5 ${isRefreshing || isLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''}`} />
-            </button>
           </div>
         </div>
       </header>
