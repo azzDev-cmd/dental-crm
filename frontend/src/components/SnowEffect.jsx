@@ -562,7 +562,7 @@ export function HeaderWinterScene() {
         <svg
           viewBox="0 0 124 48"
           fill="none"
-          className="absolute right-[132px] bottom-[1px] h-[35px] w-auto opacity-98 drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)] sm:right-[140px] sm:h-[39px]"
+          className="absolute right-[148px] bottom-[1px] h-[35px] w-auto opacity-98 drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)] sm:right-[156px] sm:h-[39px]"
         >
           <defs>
             <radialGradient id={snow3dId} cx="32%" cy="28%" r="72%">

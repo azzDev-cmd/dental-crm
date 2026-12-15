@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import WebApp from '@twa-dev/sdk';
 import { 
   Calendar, Users, PlusCircle, CheckCircle2, Clock, 
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
-  ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Monitor, Check, Pencil, Ban,
+  ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
   Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent
 } from 'lucide-react';
 import {
@@ -341,73 +342,139 @@ function LanguageDropdown({ language, onChange, t }) {
 }
 
 function ThemeDropdown({ theme, onChange, t }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef(null);
-  const options = [
-    { value: 'light', label: 'themeLight', Icon: Sun },
-    { value: 'dark', label: 'themeDark', Icon: Moon },
-    { value: 'system', label: 'themeSystem', Icon: Monitor },
-  ];
-  const activeOption = options.find((option) => option.value === theme) || options[2];
-  const ActiveIcon = activeOption.Icon;
+  const switchRef = useRef(null);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
 
   useEffect(() => {
-    const handlePointerDown = (event) => {
-      if (!menuRef.current?.contains(event.target)) setIsOpen(false);
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setIsOpen(false);
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (event) => setSystemDark(event.matches);
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
   }, []);
 
+  const isDark = theme === 'dark' || (theme === 'system' && systemDark);
+
+  const handleToggle = () => {
+    const nextTheme = isDark ? 'light' : 'dark';
+    try {
+      window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+    } catch {
+      // ignore haptic errors
+    }
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+    if (
+      typeof document === 'undefined' ||
+      typeof document.startViewTransition !== 'function' ||
+      prefersReducedMotion
+    ) {
+      onChange(nextTheme);
+      return;
+    }
+
+    const rect = switchRef.current?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 96;
+    const y = rect ? rect.top + rect.height / 2 : 36;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = document.startViewTransition(() => {
+      flushSync(() => {
+        document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+        onChange(nextTheme);
+      });
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 500,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          }
+        );
+      })
+      .catch(() => {
+        // Fallback if view transition animation is interrupted
+      });
+  };
+
   return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setIsOpen((open) => !open)}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        aria-label={t('theme')}
-        title={t(activeOption.label)}
-        className="cursor-pointer rounded-2xl border border-white/70 bg-white/55 p-2 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/15 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:bg-slate-700/80"
+    <button
+      ref={switchRef}
+      type="button"
+      role="switch"
+      aria-checked={isDark}
+      aria-label={t('theme')}
+      title={t(isDark ? 'themeDark' : 'themeLight')}
+      onClick={handleToggle}
+      className={`relative inline-flex h-8 w-[54px] shrink-0 cursor-pointer items-center rounded-full border p-0.5 shadow-inner backdrop-blur-md transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+        isDark
+          ? 'border-white/15 bg-gradient-to-r from-indigo-950/90 to-slate-800/95'
+          : 'border-white/80 bg-gradient-to-r from-sky-300/80 to-amber-200/85'
+      }`}
+    >
+      {/* Subtle decorative night stars (dark) / soft cloud dots (light) */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute left-2 flex items-center gap-0.5 transition-opacity duration-300 ${
+          isDark ? 'opacity-90' : 'opacity-0'
+        }`}
       >
-        <ActiveIcon className="h-4 w-4" />
-      </button>
-      {isOpen && (
-        <div
-          role="menu"
-          aria-label={t('theme')}
-          className={DROPDOWN_MENU_CLASS}
-        >
-          {options.map(({ value, label, Icon }) => (
-            <button
-              key={value}
-              type="button"
-              role="menuitemradio"
-              aria-checked={theme === value}
-              onClick={() => {
-                onChange(value);
-                setIsOpen(false);
-              }}
-              className={`${DROPDOWN_ITEM_BASE_CLASS} ${
-                theme === value ? DROPDOWN_ITEM_ACTIVE_CLASS : DROPDOWN_ITEM_INACTIVE_CLASS
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="flex-1 truncate">{t(label)}</span>
-              {theme === value && <Check className="h-3.5 w-3.5 shrink-0" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+        <span className="h-1 w-1 rounded-full bg-sky-200" />
+        <span className="mt-2 h-0.5 w-0.5 rounded-full bg-amber-200" />
+      </span>
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute right-2 flex items-center gap-0.5 transition-opacity duration-300 ${
+          isDark ? 'opacity-0' : 'opacity-90'
+        }`}
+      >
+        <span className="h-1.5 w-2.5 rounded-full bg-white/85" />
+      </span>
+
+      {/* Sliding thumb with morphing Sun / Moon icon */}
+      <span
+        aria-hidden="true"
+        className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-full shadow-md transition-transform duration-350 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+          isDark
+            ? 'translate-x-[22px] bg-slate-900 ring-1 ring-sky-300/35'
+            : 'translate-x-0 bg-white ring-1 ring-amber-200/60'
+        }`}
+      >
+        <Sun
+          className={`absolute h-3.5 w-3.5 text-amber-500 transition-all duration-300 ${
+            isDark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100'
+          }`}
+        />
+        <Moon
+          className={`absolute h-3.5 w-3.5 text-sky-300 transition-all duration-300 ${
+            isDark ? 'rotate-0 scale-100 opacity-100' : '-rotate-90 scale-0 opacity-0'
+          }`}
+        />
+      </span>
+    </button>
   );
 }
 
