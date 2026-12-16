@@ -237,7 +237,7 @@ export default function WorkingHoursCard({ profile, onUpdated, t, embedded = fal
             <div className="min-w-0 overflow-hidden rounded-xl">
               <input
                 type="time"
-                aria-label={t('workStartLabel')}
+                aria-label={`${t('lunchBreakLabel')} — ${t('workStartLabel')}`}
                 value={draft.break_start_time}
                 onChange={(e) => {
                   setError('');
@@ -245,14 +245,14 @@ export default function WorkingHoursCard({ profile, onUpdated, t, embedded = fal
                   setDraft((prev) => ({ ...prev, break_start_time: e.target.value }));
                 }}
                 disabled={isSaving}
-                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
                 required
               />
             </div>
             <div className="min-w-0 overflow-hidden rounded-xl">
               <input
                 type="time"
-                aria-label={t('workEndLabel')}
+                aria-label={`${t('lunchBreakLabel')} — ${t('workEndLabel')}`}
                 value={draft.break_end_time}
                 onChange={(e) => {
                   setError('');
@@ -260,7 +260,7 @@ export default function WorkingHoursCard({ profile, onUpdated, t, embedded = fal
                   setDraft((prev) => ({ ...prev, break_end_time: e.target.value }));
                 }}
                 disabled={isSaving}
-                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                className="box-border block min-h-[40px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
                 required
               />
             </div>

@@ -1708,6 +1708,9 @@ export default function App() {
     const treatment = appointment.treatments?.find((item) => !item.is_paid)
       || appointment.treatments?.[0]
       || null;
+    const activeCatalogNames = catalogServices
+      .filter((svc) => svc.is_active !== false)
+      .map((svc) => svc.name);
     setAppointmentEditError('');
     setAppointmentEdit({
       appointment,
@@ -1716,7 +1719,7 @@ export default function App() {
       treatment_id: treatment?.id || '',
       procedure_name: treatment?.procedure_name || '',
       price: treatment?.price ?? '',
-      customService: Boolean(treatment && !clinicServices.includes(treatment.procedure_name)),
+      customService: Boolean(treatment && !activeCatalogNames.includes(treatment.procedure_name)),
       hasTreatment: Boolean(treatment)
     });
   };
@@ -4601,7 +4604,7 @@ export default function App() {
         <Modal
           isOpen={Boolean(selectedPatient)}
           isClosing={closingModals.patientDetails}
-          canClose={serviceActionId === null && !isSavingPayment && savingToothNumber === null && !paymentTarget && !appointmentEdit}
+          canClose={serviceActionId === null && !isSavingPayment && savingToothNumber === null && !paymentTarget && !appointmentEdit && !discountTarget}
           onRequestClose={closePatientDetails}
           onCloseComplete={finalizeClosePatientDetails}
           zIndexClass="z-50"
@@ -4619,7 +4622,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={closePatientDetails}
-                disabled={serviceActionId !== null || isSavingPayment}
+                disabled={serviceActionId !== null || isSavingPayment || savingToothNumber !== null}
                 aria-label={t('closePatientCard')}
                 className="rounded-xl p-2 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
               >
@@ -4707,7 +4710,7 @@ export default function App() {
                             disabled={telegramStatusChecking}
                             aria-label={t('refresh')}
                             title={t('refresh')}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition hover:bg-white disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-slate-300"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition hover:bg-white disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
                           >
                             <RefreshCw className={`h-3.5 w-3.5 ${telegramStatusChecking ? 'animate-spin' : ''}`} />
                           </button>
@@ -5179,17 +5182,19 @@ export default function App() {
                 <label htmlFor="edit-appointment-time" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t('appointmentTime')}
                 </label>
-                <input
-                  id="edit-appointment-time"
-                  type="datetime-local"
-                  value={appointmentEdit.appointment_time}
-                  onChange={(event) => setAppointmentEdit({
-                    ...appointmentEdit,
-                    appointment_time: event.target.value
-                  })}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
-                  required
-                />
+                <div className="min-w-0 max-w-full overflow-hidden rounded-2xl">
+                  <input
+                    id="edit-appointment-time"
+                    type="datetime-local"
+                    value={appointmentEdit.appointment_time}
+                    onChange={(event) => setAppointmentEdit({
+                      ...appointmentEdit,
+                      appointment_time: event.target.value
+                    })}
+                    className="box-border block min-h-[42px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                    required
+                  />
+                </div>
               </div>
 
               {appointmentEdit.appointment.treatments?.length > 1 && (
@@ -5204,12 +5209,15 @@ export default function App() {
                       const treatment = appointmentEdit.appointment.treatments.find(
                         (item) => item.id === Number(event.target.value)
                       );
+                      const activeCatalogNames = catalogServices
+                        .filter((svc) => svc.is_active !== false)
+                        .map((svc) => svc.name);
                       setAppointmentEdit({
                         ...appointmentEdit,
                         treatment_id: treatment.id,
                         procedure_name: treatment.procedure_name,
                         price: treatment.price,
-                        customService: !clinicServices.includes(treatment.procedure_name),
+                        customService: !activeCatalogNames.includes(treatment.procedure_name),
                         hasTreatment: true
                       });
                     }}
@@ -5235,22 +5243,27 @@ export default function App() {
                     (item) => item.id === Number(appointmentEdit.treatment_id)
                   )?.is_paid)}
                   onChange={(event) => {
-                    const customService = event.target.value === '__custom__';
+                    const val = event.target.value;
+                    const customService = val === '__custom__';
+                    const matched = catalogServices.find((svc) => svc.name === val);
                     setAppointmentEdit({
                       ...appointmentEdit,
                       customService,
-                      procedure_name: customService ? '' : event.target.value,
+                      procedure_name: customService ? '' : val,
+                      ...(matched ? { price: formatEditablePrice(matched.price) } : {}),
                       hasTreatment: true
                     });
                   }}
                   className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
                 >
                   <option value="">{t('selectService')}</option>
-                  {clinicServices.map((service, index) => (
-                    <option key={service} value={service}>
-                      {t(['serviceCleaning', 'serviceFilling', 'serviceImplant', 'serviceExtraction', 'serviceCheckup'][index])}
-                    </option>
-                  ))}
+                  {catalogServices
+                    .filter((service) => service.is_active !== false)
+                    .map((service) => (
+                      <option key={service.id ?? service.name} value={service.name}>
+                        {getCatalogServiceLabel(service, t)} — {formatMoney(service.price)}
+                      </option>
+                    ))}
                   <option value="__custom__">{t('customService')}</option>
                 </select>
                 {appointmentEdit.customService && (
@@ -5750,7 +5763,7 @@ export default function App() {
                         discount_value: '0.00',
                       })
                     }
-                    className="w-full rounded-xl border border-slate-200/80 bg-white/60 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white disabled:opacity-50 dark:border-white/14 dark:bg-white/10 dark:text-slate-300"
+                    className="w-full rounded-xl border border-slate-200/80 bg-white/60 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white disabled:opacity-50 dark:border-white/14 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
                   >
                     {t('discountClear')}
                   </button>

@@ -326,7 +326,7 @@ export default function ToothChart({
             <SaveActionButton
               type="submit"
               isLoading={savingToothNumber === selectedTooth}
-              hasError={Boolean(error)}
+              hasError={Boolean(errorMessage)}
               label={t('save')}
               loadingLabel={t('saving')}
               doneLabel={t('saved')}

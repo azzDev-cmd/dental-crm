@@ -183,15 +183,16 @@ export default function PatientPortal({
 
   useEffect(() => {
     const hasCached = Boolean(getCachedPortalMe(telegramUserId));
-    void Promise.allSettled([
-      fetchPortalMe({
-        background: hasCached,
-        retries: hasCached ? 0 : 1,
-        ...(hasCached ? { timeout: 12000 } : {}),
-      }),
-      fetchAvailableSlots(selectedDate, slotDuration),
-    ]);
-  }, [fetchPortalMe, fetchAvailableSlots, selectedDate, slotDuration, telegramUserId]);
+    void fetchPortalMe({
+      background: hasCached,
+      retries: hasCached ? 0 : 1,
+      ...(hasCached ? { timeout: 12000 } : {}),
+    });
+  }, [fetchPortalMe, telegramUserId]);
+
+  useEffect(() => {
+    void fetchAvailableSlots(selectedDate, slotDuration);
+  }, [fetchAvailableSlots, selectedDate, slotDuration]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -228,7 +229,7 @@ export default function PatientPortal({
           date: selectedDate,
           time: selectedSlotTime,
           service_key: selectedService?.key || 'checkup',
-          procedure_name: selectedService?.name || 'Ko‘rik',
+          procedure_name: selectedService?.name || t('serviceCheckup'),
           duration_minutes: slotDuration,
           complaint_or_note: bookingNote.trim(),
           ...(isProfileIncomplete && bookingFirstName.trim()
@@ -242,6 +243,7 @@ export default function PatientPortal({
       );
       if (response?.data?.portal) {
         setPortalData(response.data.portal);
+        saveCachedPortalMe(telegramUserId, response.data.portal);
         syncProfileDrafts(response.data.portal.patient);
       }
       if (response?.data?.available_slots) {
@@ -295,6 +297,7 @@ export default function PatientPortal({
       );
       if (response?.data) {
         setPortalData(response.data);
+        saveCachedPortalMe(telegramUserId, response.data);
         syncProfileDrafts(response.data.patient);
       }
       setProfileSuccess(t('portalProfileUpdated'));
@@ -337,6 +340,7 @@ export default function PatientPortal({
       );
       if (response?.data?.portal) {
         setPortalData(response.data.portal);
+        saveCachedPortalMe(telegramUserId, response.data.portal);
       } else {
         await fetchPortalMe({ background: true });
       }
@@ -565,14 +569,14 @@ export default function PatientPortal({
                       className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
                         selectedDate === item.value
                           ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
-                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300'
+                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10'
                       }`}
                     >
                       {item.label}
                     </button>
                   ))}
                 </div>
-                <div className="relative box-border w-full min-w-0 max-w-full">
+                <div className="relative box-border w-full min-w-0 max-w-full overflow-hidden rounded-2xl">
                   <CalendarDays className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
                   <input
                     id="portal-booking-date"
@@ -599,7 +603,21 @@ export default function PatientPortal({
                   {slotsLoading && <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" />}
                 </div>
                 <p className="mb-2 text-xs leading-normal text-slate-600 dark:text-slate-300">
-                  {t('portalWorkBreakHint')}
+                  {(() => {
+                    const start = slotsData?.work_start || clinic?.work_start_time || '09:00';
+                    const end = slotsData?.work_end || clinic?.work_end_time || '19:00';
+                    const breakStart =
+                      slotsData?.break_start !== undefined
+                        ? slotsData.break_start
+                        : clinic?.break_start_time;
+                    const breakEnd =
+                      slotsData?.break_end !== undefined
+                        ? slotsData.break_end
+                        : clinic?.break_end_time;
+                    return breakStart && breakEnd
+                      ? t('portalWorkHoursWithBreak', { start, end, breakStart, breakEnd })
+                      : t('portalWorkHoursOnly', { start, end });
+                  })()}
                 </p>
 
                 {slotsData.slots?.length > 0 && slotsData.slots.some((slot) => slot.available) ? (
@@ -987,7 +1005,12 @@ export default function PatientPortal({
               {Number(patient.unpaid_services_count || 0) > 0 && (
                 <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t('unpaidServices', { count: patient.unpaid_services_count })}</span>
+                  <span>
+                    {t(
+                      Number(patient.unpaid_services_count) === 1 ? 'unpaidService' : 'unpaidServices',
+                      { count: patient.unpaid_services_count }
+                    )}
+                  </span>
                 </p>
               )}
             </div>
@@ -1013,7 +1036,7 @@ export default function PatientPortal({
                     className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
                       Number(topUpAmount) === preset
                         ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
+                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
                     }`}
                   >
                     {formatMoney(preset)}
@@ -1029,7 +1052,7 @@ export default function PatientPortal({
                   id="portal-topup-amount"
                   type="number"
                   min="1000"
-                  step="1000"
+                  step="any"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
                   className="box-border block w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"

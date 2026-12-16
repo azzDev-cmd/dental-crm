@@ -66,7 +66,11 @@ export default function RevenueChartCard({
       const cacheKey = `${params.period}:${params.month || ''}:${params.year || ''}`;
       const cached = getCachedRevenueStats(cacheKey);
       if (cached) {
-        setChartData((current) => current || cached);
+        setChartData(cached);
+        setIsLoading(false);
+      } else {
+        setChartData(null);
+        setIsLoading(true);
       }
 
       try {
@@ -84,7 +88,7 @@ export default function RevenueChartCard({
           return;
         }
         if (error?.cachedRevenueStats) {
-          setChartData((current) => current || error.cachedRevenueStats);
+          setChartData(error.cachedRevenueStats);
         }
         setLoadError(t('revenueLoadFailed'));
       } finally {

@@ -241,11 +241,14 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 day_end = _aware_day_start(parsed_date + timedelta(days=1), tz)
                 queryset = queryset.filter(appointment_time__gte=day_start, appointment_time__lt=day_end)
             else:
-                queryset = queryset.filter(appointment_time__date=date_param)
+                return queryset.none()
         if status_param:
             queryset = queryset.filter(status=status_param.upper())
         if patient_param:
-            queryset = queryset.filter(patient_id=patient_param)
+            try:
+                queryset = queryset.filter(patient_id=int(patient_param))
+            except (TypeError, ValueError):
+                return queryset.none()
 
         return queryset
 
@@ -409,11 +412,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def overdue(self, request):
         """Vaqti o'tib ketgan, lekin yakunlanmagan yoki bekor qilinmagan barcha qabullar"""
         now = timezone.now()
-        overdue_appointments = self.get_queryset().filter(
+        candidates = self.get_queryset().filter(
             appointment_time__lt=now,
         ).exclude(
             status__in=[Appointment.Status.COMPLETED, Appointment.Status.CANCELLED]
         ).order_by('-appointment_time')
+        overdue_appointments = [
+            appt for appt in candidates
+            if (appt.appointment_time + timedelta(minutes=max(15, int(appt.duration_minutes or 30)))) <= now
+        ]
         data = self.get_serializer(overdue_appointments, many=True).data
         return Response({
             'count': len(data),
@@ -516,11 +523,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             appointment_time__gte=day_start,
             appointment_time__lt=day_end,
         ).order_by('appointment_time')
-        overdue_appointments = base_qs.filter(
+        overdue_candidates = base_qs.filter(
             appointment_time__lt=now,
         ).exclude(
             status__in=[Appointment.Status.COMPLETED, Appointment.Status.CANCELLED]
         ).order_by('-appointment_time')
+        overdue_appointments = [
+            appt for appt in overdue_candidates
+            if (appt.appointment_time + timedelta(minutes=max(15, int(appt.duration_minutes or 30)))) <= now
+        ]
 
         day_data = self.get_serializer(day_appointments, many=True).data
         overdue_data = self.get_serializer(overdue_appointments, many=True).data

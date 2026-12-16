@@ -778,6 +778,31 @@ body {
   animation: snowCapAccumulate 14s ease-in-out var(--snow-cap-delay, 0s) infinite;
 }
 
+.liquid-tab-indicator {
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.liquid-droplet-core {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes liquidDropletFlow {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  42% {
+    transform: scaleX(1.14) scaleY(0.9);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+.liquid-droplet-flowing {
+  animation: liquidDropletFlow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .dark .snow-cap-mound {
   filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.42));
 }

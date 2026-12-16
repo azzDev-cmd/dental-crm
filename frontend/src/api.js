@@ -352,6 +352,15 @@ const noCacheParams = (params = {}, config = {}, attemptSignal) => {
 let overdueEndpointSupported = true;
 let dashboardEndpointSupported = true;
 
+const normalizeMoneyAmountString = (value) => {
+  const cleaned = String(value ?? '').trim().replace(/\s+/g, '');
+  if (!cleaned) return '';
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+    return cleaned.replace(/,/g, '');
+  }
+  return cleaned.replace(',', '.');
+};
+
 export const dentalApi = {
   // Statistika
   getStats: async (date, config = {}) => {
@@ -810,7 +819,7 @@ export const dentalApi = {
       (reqConfig) => api.post('/payments/', {
         ...data,
         ...(data?.amount_paid !== undefined
-          ? { amount_paid: String(data.amount_paid).trim().replace(/\s+/g, '').replace(',', '.') }
+          ? { amount_paid: normalizeMoneyAmountString(data.amount_paid) }
           : {}),
         payment_method: data?.payment_method || 'CASH',
       }, reqConfig),
@@ -957,7 +966,7 @@ export const dentalApi = {
           {
             ...data,
             ...(data?.amount !== undefined
-              ? { amount: String(data.amount).trim().replace(/\s+/g, '').replace(',', '.') }
+              ? { amount: normalizeMoneyAmountString(data.amount) }
               : {}),
           },
           {

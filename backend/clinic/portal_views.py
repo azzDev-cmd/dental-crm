@@ -12,7 +12,12 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import Appointment, ClinicProfile, DentalService, Patient, Payment, Treatment
-from .payment_gateways import build_gateway_checkout_info, generate_payment_order_id
+from .payment_gateways import (
+    build_gateway_checkout_info,
+    generate_payment_order_id,
+    is_click_configured,
+    is_payme_configured,
+)
 from .serializers import (
     AppointmentDetailSerializer,
     ClinicProfileSerializer,
@@ -583,9 +588,9 @@ def portal_available_slots_view(request):
             {'duration': ["Davomiylik daqiqada butun son bo'lishi kerak."]},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if duration_minutes < 15 or duration_minutes > 120:
+    if duration_minutes < 15 or duration_minutes > 240:
         return Response(
-            {'duration': ["Davomiylik 15 dan 120 daqiqagacha bo'lishi kerak."]},
+            {'duration': ["Davomiylik 15 dan 240 daqiqagacha bo'lishi kerak."]},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -655,19 +660,22 @@ def portal_book_view(request):
     )
     procedure_name = (matched_service.name if matched_service else raw_procedure)[:255]
 
-    raw_duration = data.get('duration_minutes') or data.get('duration') or (
-        matched_service.duration_minutes if matched_service else getattr(settings, 'PORTAL_DEFAULT_SLOT_MINUTES', 30)
-    )
-    try:
-        duration_minutes = int(raw_duration)
-    except (TypeError, ValueError):
-        return Response(
-            {'error': "Davomiylik noto'g'ri ko'rsatilgan."},
-            status=status.HTTP_400_BAD_REQUEST,
+    if matched_service:
+        duration_minutes = int(matched_service.duration_minutes or 30)
+    else:
+        raw_duration = data.get('duration_minutes') or data.get('duration') or getattr(
+            settings, 'PORTAL_DEFAULT_SLOT_MINUTES', 30
         )
-    if duration_minutes < 15 or duration_minutes > 120:
+        try:
+            duration_minutes = int(raw_duration)
+        except (TypeError, ValueError):
+            return Response(
+                {'error': "Davomiylik noto'g'ri ko'rsatilgan."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    if duration_minutes < 15 or duration_minutes > 240:
         return Response(
-            {'error': "Davomiylik 15 dan 120 daqiqagacha bo'lishi kerak."},
+            {'error': "Davomiylik 15 dan 240 daqiqagacha bo'lishi kerak."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -753,9 +761,11 @@ def portal_book_view(request):
                 profile_fields.append('telegram_onboarding_step')
             patient_locked.save(update_fields=[*profile_fields, 'updated_at'])
 
+        day_start = timezone.make_aware(datetime.combine(slot_date, time.min), tz)
+        day_end = day_start + timedelta(days=1)
         same_day_appts = (
             Appointment.objects.select_for_update()
-            .filter(appointment_time__date=slot_date)
+            .filter(appointment_time__gte=day_start, appointment_time__lt=day_end)
             .exclude(status=Appointment.Status.CANCELLED)
         )
         for existing in same_day_appts:
@@ -807,7 +817,13 @@ def portal_topup_view(request):
         return err_response
 
     data = request.data if isinstance(request.data, dict) else {}
-    raw_amount = str(data.get('amount') or data.get('amount_paid') or '').strip().replace(' ', '').replace(',', '.')
+    raw_input = str(data.get('amount') or data.get('amount_paid') or '').strip().replace(' ', '')
+    if raw_input and raw_input.count(',') >= 1 and '.' not in raw_input and all(
+        len(part) == 3 for part in raw_input.split(',')[1:]
+    ):
+        raw_amount = raw_input.replace(',', '')
+    else:
+        raw_amount = raw_input.replace(',', '.')
     try:
         amount = Decimal(raw_amount)
     except (InvalidOperation, ValueError, TypeError):
@@ -834,9 +850,10 @@ def portal_topup_view(request):
     elif raw_method == Payment.PaymentMethod.CARD or provider_upper in ('CARD', 'KARTA', 'КАРТА'):
         payment_method = Payment.PaymentMethod.CARD
     elif raw_method == Payment.PaymentMethod.CASH or provider_upper in ('CASH', 'NAQD', 'НАЛИЧНЫЕ'):
-        payment_method = Payment.PaymentMethod.CASH
-    elif raw_method in (Payment.PaymentMethod.ONLINE, Payment.PaymentMethod.TRANSFER):
-        payment_method = raw_method
+        return Response(
+            {'payment_method': ["Naqd to'lov faqat klinika tomonidan kiritiladi."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     else:
         payment_method = Payment.PaymentMethod.ONLINE
 
@@ -869,6 +886,12 @@ def portal_topup_view(request):
 
     order_id = generate_payment_order_id(patient.id)
     gateway_info = build_gateway_checkout_info(payment_method, order_id, amount)
+    any_live_gateway = is_payme_configured() or is_click_configured()
+    if not gateway_info['configured'] and any_live_gateway and not getattr(settings, 'DEBUG', False):
+        return Response(
+            {'error': "Ushbu to'lov usuli hozircha faol emas. Payme yoki Click orqali to'lang."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     payment_status = Payment.Status.PENDING if gateway_info['configured'] else Payment.Status.PAID
 
     with transaction.atomic():

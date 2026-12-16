@@ -219,11 +219,9 @@ class PaymentSerializer(serializers.ModelSerializer):
             elif normalized.get('payment_method') in (None, ''):
                 normalized['payment_method'] = Payment.PaymentMethod.CASH
             if normalized.get('amount_paid') is not None:
-                raw_amount = str(normalized.get('amount_paid')).strip().replace(' ', '').replace(',', '.')
-                try:
-                    normalized['amount_paid'] = Decimal(raw_amount)
-                except (InvalidOperation, TypeError, ValueError):
-                    pass
+                parsed_amount = _parse_money_input(normalized.get('amount_paid'))
+                if parsed_amount is not None:
+                    normalized['amount_paid'] = parsed_amount
             data = normalized
         return super().to_internal_value(data)
 

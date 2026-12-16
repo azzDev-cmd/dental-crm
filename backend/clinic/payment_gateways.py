@@ -19,11 +19,18 @@ def generate_payment_order_id(patient_id):
 
 
 def is_payme_configured():
-    return bool(getattr(settings, 'PAYME_MERCHANT_ID', '').strip())
+    has_merchant = bool(getattr(settings, 'PAYME_MERCHANT_ID', '').strip())
+    has_key = bool(
+        getattr(settings, 'PAYME_SECRET_KEY', '').strip()
+        or getattr(settings, 'PAYME_TEST_KEY', '').strip()
+    )
+    return has_merchant and has_key
 
 
 def is_click_configured():
-    return bool(getattr(settings, 'CLICK_SERVICE_ID', '').strip())
+    has_service = bool(getattr(settings, 'CLICK_SERVICE_ID', '').strip())
+    has_secret = bool(getattr(settings, 'CLICK_SECRET_KEY', '').strip())
+    return has_service and has_secret
 
 
 def is_gateway_configured(payment_method):
@@ -193,8 +200,7 @@ def confirm_payment_as_paid(payment, *, external_id=None, transaction_id=None):
         return payment, False
 
     payment.status = Payment.Status.PAID
-    payment.payment_date = timezone.now()
-    update_fields = ['status', 'payment_date']
+    update_fields = ['status']
     if external_id:
         payment.external_id = str(external_id)[:128]
         update_fields.append('external_id')
