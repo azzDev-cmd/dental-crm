@@ -43,7 +43,7 @@ def _extract_init_data(request):
         body_value = request.data.get('init_data', '')
         if body_value:
             return str(body_value)
-    return str(request.query_params.get('init_data', '') or '')
+    return ''
 
 
 def _require_verified_telegram_user(request):

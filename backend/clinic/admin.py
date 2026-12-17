@@ -177,11 +177,11 @@ class AppointmentAdmin(ModelAdmin):
     patient_link.short_description = "Bemor"
 
     def appointment_time_formatted(self, obj):
-        now = timezone.now()
-        is_today = obj.appointment_time.date() == timezone.localdate()
-        date_str = obj.appointment_time.strftime("%d.%m.%Y — %H:%M")
+        local_dt = timezone.localtime(obj.appointment_time)
+        is_today = local_dt.date() == timezone.localdate()
+        date_str = local_dt.strftime("%d.%m.%Y — %H:%M")
         if is_today:
-            return format_html('<span style="color: #2563eb; font-weight: bold;">⭐ Bugun ({})</span>', obj.appointment_time.strftime("%H:%M"))
+            return format_html('<span style="color: #2563eb; font-weight: bold;">⭐ Bugun ({})</span>', local_dt.strftime("%H:%M"))
         return date_str
     appointment_time_formatted.short_description = "Qabul vaqti"
 
@@ -216,11 +216,17 @@ class AppointmentAdmin(ModelAdmin):
 
     @admin.action(description="Tanlangan qabullarni 'Yakunlangan' holatiga o‘tkazish")
     def mark_as_completed(self, request, queryset):
-        queryset.update(status=Appointment.Status.COMPLETED)
+        for appt in queryset:
+            appt.status = Appointment.Status.COMPLETED
+            appt.save(update_fields=['status', 'updated_at'])
+            appt.sync_status_effects()
 
     @admin.action(description="Tanlangan qabullarni 'Bekor qilingan' holatiga o‘tkazish")
     def mark_as_cancelled(self, request, queryset):
-        queryset.update(status=Appointment.Status.CANCELLED)
+        for appt in queryset:
+            appt.status = Appointment.Status.CANCELLED
+            appt.save(update_fields=['status', 'updated_at'])
+            appt.sync_status_effects()
 
 
 @admin.register(Treatment)
@@ -248,7 +254,7 @@ class TreatmentAdmin(ModelAdmin):
     patient_name.short_description = "Bemor"
 
     def performed_at_formatted(self, obj):
-        return obj.performed_at.strftime("%d.%m.%Y %H:%M")
+        return timezone.localtime(obj.performed_at).strftime("%d.%m.%Y %H:%M")
     performed_at_formatted.short_description = "Bajarilgan vaqt"
 
 
@@ -279,7 +285,7 @@ class PaymentAdmin(ModelAdmin):
     payment_method_badge.short_description = "To‘lov usuli"
 
     def payment_date_formatted(self, obj):
-        return obj.payment_date.strftime("%d.%m.%Y %H:%M")
+        return timezone.localtime(obj.payment_date).strftime("%d.%m.%Y %H:%M")
     payment_date_formatted.short_description = "To‘lov vaqti"
 
 

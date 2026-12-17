@@ -271,7 +271,8 @@ class Appointment(models.Model):
                     Payment.objects.filter(treatment_id__in=matched_ids).delete()
 
     def __str__(self):
-        return f"{self.patient.full_name} - {self.appointment_time.strftime('%d.%m.%Y %H:%M')} [{self.get_status_display()}]"
+        local_dt = timezone.localtime(self.appointment_time)
+        return f"{self.patient.full_name} - {local_dt.strftime('%d.%m.%Y %H:%M')} [{self.get_status_display()}]"
 
 
 class Treatment(models.Model):

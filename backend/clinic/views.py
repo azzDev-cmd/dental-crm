@@ -167,7 +167,6 @@ class PatientViewSet(viewsets.ModelViewSet):
         return Response({'teeth': all_teeth}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='telegram-link')
-    @transaction.atomic
     def telegram_link(self, request, pk=None):
         """Bemor uchun 30 daqiqalik Telegram bot deep-link havolasini yaratadi."""
         bot_username = get_bot_username()
@@ -182,12 +181,13 @@ class PatientViewSet(viewsets.ModelViewSet):
             webhook_url = 'https://' + webhook_url[len('http://'):]
         webhook_configured = ensure_telegram_webhook(webhook_url)
 
-        patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk)
-        expires_at = timezone.now() + timedelta(minutes=30)
-        token = secrets.token_urlsafe(32)
-        patient.telegram_link_token = token
-        patient.telegram_link_expires_at = expires_at
-        patient.save(update_fields=['telegram_link_token', 'telegram_link_expires_at'])
+        with transaction.atomic():
+            patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk)
+            expires_at = timezone.now() + timedelta(minutes=30)
+            token = secrets.token_urlsafe(32)
+            patient.telegram_link_token = token
+            patient.telegram_link_expires_at = expires_at
+            patient.save(update_fields=['telegram_link_token', 'telegram_link_expires_at'])
 
         link = f"https://t.me/{bot_username}?start={token}"
         return Response(

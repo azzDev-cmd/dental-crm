@@ -1543,6 +1543,16 @@ export default function App() {
     });
   };
 
+  const isAmbiguousPaymentNetworkError = (err) => {
+    const status = err?.response?.status;
+    return (
+      err?.code === 'ECONNABORTED' ||
+      err?.code === 'ERR_NETWORK' ||
+      !err?.response ||
+      status >= 500
+    );
+  };
+
   const runMutation = useCallback(async ({
     execute,
     setSubmitting,
@@ -2175,7 +2185,9 @@ export default function App() {
     );
   }, [fetchPatients, syncPatientAcrossState]);
 
-  refreshPatientDetailsRef.current = refreshPatientDetails;
+  useEffect(() => {
+    refreshPatientDetailsRef.current = refreshPatientDetails;
+  }, [refreshPatientDetails]);
 
   const syncAllData = useCallback(async ({ patientId, date = selectedDate } = {}) => {
     const openPatientId = selectedPatient?.id ?? null;
@@ -2781,16 +2793,6 @@ export default function App() {
       },
       refreshTasks: () => syncAllData({ patientId: targetPatientId }),
     });
-  };
-
-  const isAmbiguousPaymentNetworkError = (err) => {
-    const status = err?.response?.status;
-    return (
-      err?.code === 'ECONNABORTED' ||
-      err?.code === 'ERR_NETWORK' ||
-      !err?.response ||
-      status >= 500
-    );
   };
 
   const showBalanceTopUpSuccess = () => {

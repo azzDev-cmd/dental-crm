@@ -535,14 +535,20 @@ export const dentalApi = {
       ? fallbackRes.data
       : fallbackRes.data?.results || [];
     const nowMs = Date.now();
+    const parseApptTimeMs = (raw) => {
+      if (!raw) return NaN;
+      return new Date(String(raw).trim().replace(' ', 'T')).getTime();
+    };
     const overdue = all
       .filter((item) => {
         if (!item?.appointment_time) return false;
         if (item.status === 'COMPLETED' || item.status === 'CANCELLED') return false;
-        const ts = new Date(item.appointment_time).getTime();
-        return !Number.isNaN(ts) && ts < nowMs;
+        const startMs = parseApptTimeMs(item.appointment_time);
+        if (Number.isNaN(startMs)) return false;
+        const durationMs = Math.max(15, Number(item.duration_minutes) || 30) * 60 * 1000;
+        return startMs + durationMs <= nowMs;
       })
-      .sort((a, b) => new Date(b.appointment_time).getTime() - new Date(a.appointment_time).getTime());
+      .sort((a, b) => parseApptTimeMs(b.appointment_time) - parseApptTimeMs(a.appointment_time));
     return {
       ...fallbackRes,
       data: { count: overdue.length, results: overdue },
