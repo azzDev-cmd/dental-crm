@@ -375,9 +375,9 @@ export default function PatientPortal({
   const patient = portalData?.patient || null;
   const isProfileIncomplete = Boolean(
     patient &&
-      (patient.needs_profile_completion
-        || !String(patient.first_name || '').trim()
-        || !String(patient.phone || '').trim())
+    (patient.needs_profile_completion
+      || !String(patient.first_name || '').trim()
+      || !String(patient.phone || '').trim())
   );
   const appointments = portalData?.appointments || [];
   const treatments = portalData?.treatments || [];
@@ -530,11 +530,10 @@ export default function PatientPortal({
                             setSelectedServiceKey(service.key);
                             setBookingSuccess('');
                           }}
-                          className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition ${
-                            active
-                              ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
-                              : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
-                          }`}
+                          className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition ${active
+                            ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
+                            : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
+                            }`}
                         >
                           <div className="min-w-0">
                             <p className="truncate text-sm leading-snug font-semibold">{serviceDisplayName(service)}</p>
@@ -566,11 +565,10 @@ export default function PatientPortal({
                         setSelectedDate(item.value);
                         setBookingSuccess('');
                       }}
-                      className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
-                        selectedDate === item.value
-                          ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
-                          : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10'
-                      }`}
+                      className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${selectedDate === item.value
+                        ? 'border-sky-500/80 bg-sky-500/15 text-sky-700 dark:border-sky-400/40 dark:bg-sky-400/20 dark:text-sky-300'
+                        : 'border-slate-200/80 bg-white/60 text-slate-600 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10'
+                        }`}
                     >
                       {item.label}
                     </button>
@@ -634,13 +632,12 @@ export default function PatientPortal({
                             setBookingError('');
                             setBookingSuccess('');
                           }}
-                          className={`rounded-xl border px-2 py-2 text-sm font-semibold transition ${
-                            !slot.available
-                              ? 'cursor-not-allowed border-slate-200/50 bg-slate-100/60 text-slate-400 line-through opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-slate-500'
-                              : isSelected
-                                ? 'border-sky-600 bg-sky-600 text-white shadow-sm shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                                : 'border-slate-200/80 bg-white/75 text-slate-800 hover:border-sky-300 hover:bg-sky-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-100 dark:hover:bg-white/10'
-                          }`}
+                          className={`rounded-xl border px-2 py-2 text-sm font-semibold transition ${!slot.available
+                            ? 'cursor-not-allowed border-slate-200/50 bg-slate-100/60 text-slate-400 line-through opacity-60 dark:border-white/5 dark:bg-white/5 dark:text-slate-500'
+                            : isSelected
+                              ? 'border-sky-600 bg-sky-600 text-white shadow-sm shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
+                              : 'border-slate-200/80 bg-white/75 text-slate-800 hover:border-sky-300 hover:bg-sky-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-100 dark:hover:bg-white/10'
+                            }`}
                         >
                           {slot.time}
                         </button>
@@ -764,11 +761,10 @@ export default function PatientPortal({
                     </p>
                   )}
                 </div>
-                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
-                  Number(patient.balance_due || 0) < 0
-                    ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
-                    : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
-                }`}>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${Number(patient.balance_due || 0) < 0
+                  ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
+                  : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
+                  }`}>
                   {formatBalance(patient.balance_due, language, t('currency'))}
                 </span>
               </div>
@@ -959,11 +955,10 @@ export default function PatientPortal({
                         <p className="text-sm font-bold text-slate-900 dark:text-white">
                           {formatMoney(tr.price)}
                         </p>
-                        <span className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          tr.is_paid
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                        }`}>
+                        <span className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tr.is_paid
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                          : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                          }`}>
                           {t(tr.is_paid ? 'portalPaidBadge' : 'portalUnpaidBadge')}
                         </span>
                       </div>
@@ -978,18 +973,16 @@ export default function PatientPortal({
         {/* TAB 3: BALANCE & TOPUP */}
         {activeTab === 'balance' && patient && (
           <div className="space-y-3">
-            <div className={`glass-card relative overflow-visible rounded-3xl p-5 ${
-              Number(patient.balance_due || 0) < 0
-                ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
-                : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'
-            }`}>
+            <div className={`glass-card relative overflow-visible rounded-3xl p-5 ${Number(patient.balance_due || 0) < 0
+              ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
+              : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'
+              }`}>
               <ButtonSnowCap variant="card" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('currentBalance')}</p>
-              <p className={`mt-1 text-2xl font-bold tracking-tight ${
-                Number(patient.balance_due || 0) < 0
-                  ? 'text-rose-600 dark:text-rose-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
-              }`}>
+              <p className={`mt-1 text-2xl font-bold tracking-tight ${Number(patient.balance_due || 0) < 0
+                ? 'text-rose-600 dark:text-rose-300'
+                : 'text-emerald-600 dark:text-emerald-300'
+                }`}>
                 {formatBalance(patient.balance_due, language, t('currency'))}
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200/90 pt-3 text-xs dark:border-slate-700/80">
@@ -1033,11 +1026,10 @@ export default function PatientPortal({
                       setTopUpError('');
                       setTopUpSuccess('');
                     }}
-                    className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                      Number(topUpAmount) === preset
-                        ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                        : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
-                    }`}
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${Number(topUpAmount) === preset
+                      ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
+                      : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10'
+                      }`}
                   >
                     {formatMoney(preset)}
                   </button>
@@ -1077,11 +1069,10 @@ export default function PatientPortal({
                         onClick={() => setTopUpProvider(provider.id)}
                         aria-pressed={active}
                         aria-label={title}
-                        className={`flex min-h-[80px] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all duration-200 sm:min-h-[86px] ${
-                          active
-                            ? 'scale-[1.01] border-sky-500 bg-sky-500/12 text-sky-800 shadow-md shadow-sky-500/15 dark:border-sky-400 dark:bg-sky-400/18 dark:text-white'
-                            : 'border-slate-200/80 bg-white/65 text-slate-700 hover:border-slate-300 hover:bg-white/90 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-white/10'
-                        }`}
+                        className={`flex min-h-[80px] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all duration-200 sm:min-h-[86px] ${active
+                          ? 'scale-[1.01] border-sky-500 bg-sky-500/12 text-sky-800 shadow-md shadow-sky-500/15 dark:border-sky-400 dark:bg-sky-400/18 dark:text-white'
+                          : 'border-slate-200/80 bg-white/65 text-slate-700 hover:border-slate-300 hover:bg-white/90 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-white/10'
+                          }`}
                       >
                         {ProviderLogo ? (
                           <ProviderLogo className="mx-auto max-h-6 max-w-[84px] object-contain" />
@@ -1167,11 +1158,10 @@ export default function PatientPortal({
                             <span>{formatDateTime(payment.payment_date)}</span>
                             {item.statusLabel && (
                               <span
-                                className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
-                                  item.status === 'PENDING'
-                                    ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                                    : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
-                                }`}
+                                className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${item.status === 'PENDING'
+                                  ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                                  : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
+                                  }`}
                               >
                                 {item.statusLabel}
                               </span>
@@ -1185,15 +1175,14 @@ export default function PatientPortal({
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 whitespace-nowrap text-sm font-bold ${
-                            item.status === 'PENDING'
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : item.status === 'FAILED' || item.status === 'CANCELLED'
-                                ? 'text-rose-600 line-through dark:text-rose-400'
-                                : item.isDeposit
-                                  ? 'text-sky-600 dark:text-sky-400'
-                                  : 'text-slate-700 dark:text-slate-200'
-                          }`}
+                          className={`shrink-0 whitespace-nowrap text-sm font-bold ${item.status === 'PENDING'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : item.status === 'FAILED' || item.status === 'CANCELLED'
+                              ? 'text-rose-600 line-through dark:text-rose-400'
+                              : item.isDeposit
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-slate-700 dark:text-slate-200'
+                            }`}
                         >
                           {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
                         </span>
