@@ -476,6 +476,7 @@ export default function PatientPortal({
           <div className="space-y-3">
             <PatientPromoCarousel
               t={t}
+              banners={portalData?.banners || []}
               services={services}
               onSelectService={(service) => {
                 if (service?.key) {

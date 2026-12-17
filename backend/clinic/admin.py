@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth.models import Group
 from unfold.admin import ModelAdmin, TabularInline
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, DentalService
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, DentalService, PromoBanner
 
 
 admin.site.site_header = "Dental CRM Admin"
@@ -299,5 +299,11 @@ class ClinicProfileAdmin(ModelAdmin):
 class DentalServiceAdmin(ModelAdmin):
     list_display = ('name', 'key', 'duration_minutes', 'price', 'is_active', 'order')
     list_filter = ('is_active',)
+
+
+@admin.register(PromoBanner)
+class PromoBannerAdmin(ModelAdmin):
+    list_display = ('title', 'badge', 'theme', 'action_type', 'is_active', 'order')
+    list_filter = ('is_active', 'theme', 'action_type')
     search_fields = ('name', 'key')
     ordering = ('order', 'id')

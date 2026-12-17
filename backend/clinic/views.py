@@ -15,7 +15,8 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner
+from .permissions import IsDentistAPI, IsDentistWriteOrReadOnly
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -32,6 +33,7 @@ from .serializers import (
     ClinicProfileSerializer,
     PatientToothSerializer,
     DentalServiceSerializer,
+    PromoBannerSerializer,
 )
 from .telegram import (
     TelegramError,
@@ -50,6 +52,7 @@ class PatientViewSet(viewsets.ModelViewSet):
     - Bemor tafsilotlari (qabullar va to'lovlar tarixi)
     """
     queryset = Patient.objects.all().order_by('-created_at')
+    permission_classes = [IsDentistAPI]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['first_name', 'last_name', 'phone']
     ordering_fields = ['created_at', 'first_name', 'last_name']
@@ -108,18 +111,6 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
-        unsynced_completed = list(
-            instance.appointments.filter(
-                status=Appointment.Status.COMPLETED,
-            ).filter(
-                Q(treatments__isnull=True) | Q(treatments__status=Treatment.Status.PLANNED)
-            ).distinct()
-        )
-        if unsynced_completed:
-            with transaction.atomic():
-                for appt in unsynced_completed:
-                    appt.sync_status_effects()
-            instance = self.get_object()
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
@@ -213,6 +204,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     - Holatni o'zgartirish (/api/appointments/{id}/status/)
     """
     queryset = Appointment.objects.select_related('patient').order_by('appointment_time')
+    permission_classes = [IsDentistAPI]
     filter_backends = [filters.SearchFilter]
     search_fields = ['patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note']
 
@@ -611,6 +603,7 @@ class TreatmentViewSet(viewsets.ModelViewSet):
     Qabul ichida amalga oshirilgan xizmatlar va narxlari.
     """
     queryset = Treatment.objects.select_related('appointment', 'appointment__patient', 'payments').order_by('-performed_at')
+    permission_classes = [IsDentistAPI]
     serializer_class = TreatmentSerializer
 
     def get_queryset(self):
@@ -723,6 +716,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
     Bemor to‘lagan summalar tarixi va yangi to‘lov kiritish.
     """
     queryset = Payment.objects.select_related('patient', 'appointment', 'treatment').order_by('-payment_date')
+    permission_classes = [IsDentistAPI]
     serializer_class = PaymentSerializer
 
     def get_queryset(self):
@@ -849,7 +843,7 @@ def health_check(request):
 
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsDentistAPI])
 def revenue_stats_view(request):
     """Haftalik, oylik va yillik tushum statistikasi (ustunli diagramma uchun)."""
     period = (request.query_params.get('period') or 'monthly').strip().lower()
@@ -1013,7 +1007,7 @@ def revenue_stats_view(request):
 
 
 @api_view(['GET', 'PUT', 'PATCH'])
-@permission_classes([AllowAny])
+@permission_classes([IsDentistWriteOrReadOnly])
 def clinic_profile_view(request):
     """Barcha qurilmalar uchun umumiy shifokor va klinika profili endpointi."""
     if request.method == 'GET':
@@ -1039,11 +1033,30 @@ class DentalServiceViewSet(viewsets.ModelViewSet):
     Dentist CRM orqali tahrirlash/qo'shish/o'chirish va Patient Portal uchun ro'yxat.
     """
     serializer_class = DentalServiceSerializer
+    permission_classes = [IsDentistWriteOrReadOnly]
     pagination_class = None
 
     def get_queryset(self):
         DentalService.ensure_defaults()
         queryset = DentalService.objects.all().order_by('order', 'id')
+        active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
+        if active_only in ('1', 'true', 'yes'):
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+
+class PromoBannerViewSet(viewsets.ModelViewSet):
+    """
+    Patient Portal aksiya va yangilik bannerlari:
+    Shifokor CRM orqali qo'shadi/tahrirlaydi/o'chiradi, Patient Portal faollarini o'qiydi.
+    """
+    serializer_class = PromoBannerSerializer
+    permission_classes = [IsDentistWriteOrReadOnly]
+    pagination_class = None
+
+    def get_queryset(self):
+        PromoBanner.ensure_defaults()
+        queryset = PromoBanner.objects.all().order_by('order', 'id')
         active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
         if active_only in ('1', 'true', 'yes'):
             queryset = queryset.filter(is_active=True)

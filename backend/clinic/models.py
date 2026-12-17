@@ -203,72 +203,26 @@ class Appointment(models.Model):
             )
             if updated_count == 0 and not self.treatments.exists():
                 candidate_name = str(procedure_name or self.complaint_or_note or '').strip()
-                matched_ids = []
-                if candidate_name:
-                    candidate_lower = candidate_name.lower()
-                    planned_for_patient = Treatment.objects.filter(
-                        appointment__patient=self.patient,
-                        status=Treatment.Status.PLANNED,
-                    ).exclude(appointment__status=Appointment.Status.CANCELLED)
-                    exact_matches = [
-                        item.pk
-                        for item in planned_for_patient
-                        if item.procedure_name and item.procedure_name.strip().lower() == candidate_lower
-                    ]
-                    if exact_matches:
-                        matched_ids = exact_matches
-                    else:
-                        local_date = timezone.localtime(self.appointment_time).date()
-                        matched_ids = [
-                            item.pk
-                            for item in planned_for_patient
-                            if timezone.localtime(item.appointment.appointment_time).date() == local_date
-                            and item.procedure_name
-                            and item.procedure_name.strip().lower() in candidate_lower
-                        ]
-                if matched_ids:
-                    Treatment.objects.filter(pk__in=matched_ids).update(
+                final_name = (candidate_name or 'Ko‘rik')[:255]
+                try:
+                    parsed_price = Decimal(str(price)) if price not in (None, '') else Decimal('0.00')
+                    if parsed_price < 0:
+                        parsed_price = Decimal('0.00')
+                except Exception:
+                    parsed_price = Decimal('0.00')
+                if not Treatment.objects.filter(appointment=self).exists():
+                    Treatment.objects.create(
+                        appointment=self,
+                        procedure_name=final_name,
+                        price=parsed_price,
                         status=Treatment.Status.COMPLETED,
                         performed_at=now,
                     )
-                else:
-                    final_name = (candidate_name or 'Ko‘rik')[:255]
-                    try:
-                        parsed_price = Decimal(str(price)) if price not in (None, '') else Decimal('0.00')
-                        if parsed_price < 0:
-                            parsed_price = Decimal('0.00')
-                    except Exception:
-                        parsed_price = Decimal('0.00')
-                    if not Treatment.objects.filter(appointment=self).exists():
-                        Treatment.objects.create(
-                            appointment=self,
-                            procedure_name=final_name,
-                            price=parsed_price,
-                            status=Treatment.Status.COMPLETED,
-                            performed_at=now,
-                        )
         elif self.status == self.Status.CANCELLED:
             self.treatments.exclude(status=Treatment.Status.CANCELLED).update(
                 status=Treatment.Status.CANCELLED
             )
             Payment.objects.filter(treatment__appointment=self).delete()
-            if not self.treatments.exists() and self.complaint_or_note:
-                note_lower = self.complaint_or_note.strip().lower()
-                same_day_planned = Treatment.objects.filter(
-                    appointment__patient=self.patient,
-                    appointment__appointment_time__date=timezone.localtime(self.appointment_time).date(),
-                    status=Treatment.Status.PLANNED,
-                )
-                matched_ids = [
-                    item.pk
-                    for item in same_day_planned
-                    if item.procedure_name and item.procedure_name.strip().lower() in note_lower
-                ]
-                if matched_ids:
-                    Treatment.objects.filter(pk__in=matched_ids).update(
-                        status=Treatment.Status.CANCELLED
-                    )
-                    Payment.objects.filter(treatment_id__in=matched_ids).delete()
 
     def __str__(self):
         local_dt = timezone.localtime(self.appointment_time)
@@ -470,6 +424,20 @@ class Payment(models.Model):
         blank=True,
         db_index=True,
         verbose_name="Tranzaksiya ID"
+    )
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Bekor qilingan vaqt"
+    )
+    cancel_reason = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Bekor qilish sababi kodi"
+    )
+    was_paid_before_cancel = models.BooleanField(
+        default=False,
+        verbose_name="Bekor qilinishidan oldin to‘langan edi"
     )
     payment_date = models.DateTimeField(
         default=timezone.now,
@@ -712,3 +680,98 @@ class DentalService(models.Model):
 
     def __str__(self):
         return f"{self.name} — {self.price:,.0f} so'm ({self.duration_minutes} daq)"
+
+
+DEFAULT_PROMO_BANNERS = [
+    {
+        'badge': '-20% CHEGIRMA',
+        'title': 'Qishki aksiya: Tish tozalash',
+        'description': 'Ultratovushli professional tozalashga 20% chegirma amal qiladi',
+        'cta_label': 'Tanlash',
+        'theme': 'sky',
+        'action_type': 'service',
+        'target_service_key': 'cleaning',
+        'order': 1,
+    },
+    {
+        'badge': 'AKSIYA',
+        'title': "Birinchi ko'rik va maslahat",
+        'description': 'Onlayn navbatga yoziling va individual davolash rejasini oling',
+        'cta_label': 'Yozilish',
+        'theme': 'emerald',
+        'action_type': 'service',
+        'target_service_key': 'checkup',
+        'order': 2,
+    },
+    {
+        'badge': 'YANGILIK',
+        'title': 'Zamonaviy implantatsiya',
+        'description': "Kafolatlangan implantlar va og'riqsiz davolash texnologiyasi",
+        'cta_label': "Ko'rish",
+        'theme': 'indigo',
+        'action_type': 'service',
+        'target_service_key': 'implant',
+        'order': 3,
+    },
+    {
+        'badge': 'QULAYLIK',
+        'title': "Onlayn to'lov va tezkor qabul",
+        'description': "Click yoki Payme orqali balansni to'ldirib navbatsiz kiring",
+        'cta_label': 'Balansim',
+        'theme': 'amber',
+        'action_type': 'balance',
+        'target_service_key': '',
+        'order': 4,
+    },
+]
+
+
+class PromoBanner(models.Model):
+    """Patient Portal onlayn qabul bo'limidagi dinamik aksiya va yangilik bannerlari."""
+
+    class Theme(models.TextChoices):
+        SKY = 'sky', 'Moviy (Sky)'
+        EMERALD = 'emerald', 'Yashil (Emerald)'
+        INDIGO = 'indigo', 'Binafsha (Indigo)'
+        AMBER = 'amber', 'Oltin / To‘q sariq (Amber)'
+
+    class ActionType(models.TextChoices):
+        SERVICE = 'service', 'Xizmat tanlash'
+        BALANCE = 'balance', 'Balansim bo‘limi'
+
+    badge = models.CharField(max_length=32, default='AKSIYA', verbose_name="Yorliq (Badge)")
+    title = models.CharField(max_length=120, verbose_name="Sarlavha")
+    description = models.CharField(max_length=240, blank=True, default='', verbose_name="Tavsif")
+    cta_label = models.CharField(max_length=32, default='Tanlash', verbose_name="Tugma matni")
+    theme = models.CharField(max_length=20, choices=Theme.choices, default=Theme.SKY, verbose_name="Rang mavzusi")
+    action_type = models.CharField(
+        max_length=20,
+        choices=ActionType.choices,
+        default=ActionType.SERVICE,
+        verbose_name="Bosilgandagi harakat",
+    )
+    target_service_key = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name="Bog‘langan xizmat kaliti",
+    )
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="Faol")
+    order = models.PositiveIntegerField(default=0, db_index=True, verbose_name="Tartib")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Aksiya banneri"
+        verbose_name_plural = "Aksiya bannerlari"
+        ordering = ['order', 'id']
+
+    @classmethod
+    def ensure_defaults(cls):
+        if cls.objects.exists():
+            return
+        for item in DEFAULT_PROMO_BANNERS:
+            cls.objects.create(**item, is_active=True)
+
+    def __str__(self):
+        return f"[{self.badge}] {self.title}"

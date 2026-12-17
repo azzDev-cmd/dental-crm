@@ -6,7 +6,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone
 } from 'lucide-react';
 import {
   dentalApi,
@@ -33,6 +33,7 @@ import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
 import WorkingHoursCard from './components/WorkingHoursCard';
 import ProfileAccordionSection from './components/ProfileAccordionSection';
+import PromoBannersManager from './components/PromoBannersManager';
 import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -823,6 +824,8 @@ export default function App() {
   const [telegramStatusChecking, setTelegramStatusChecking] = useState(false);
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
+  const [promoBanners, setPromoBanners] = useState([]);
+  const [promoBannersLoaded, setPromoBannersLoaded] = useState(false);
   const [closingModals, setClosingModals] = useState({
     patientDetails: false,
     appointmentEdit: false,
@@ -845,6 +848,25 @@ export default function App() {
       [key]: false,
     }));
   }, []);
+
+  useEffect(() => {
+    if (portalRole !== 'dentist' || activeTab !== 'profile' || promoBannersLoaded) return;
+    let active = true;
+    dentalApi
+      .getBanners()
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
+        setPromoBanners(list);
+        setPromoBannersLoaded(true);
+      })
+      .catch((err) => {
+        console.error('Promo banners load failed:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, portalRole, promoBannersLoaded]);
 
   // Yangi qabul formasi holati
   const [newAppt, setNewAppt] = useState({
@@ -4570,6 +4592,23 @@ export default function App() {
                 fallbackMonthlyRevenue={stats?.monthly_revenue}
                 refreshTrigger={revenueRefreshTick}
                 embedded
+              />
+            </ProfileAccordionSection>
+
+            <ProfileAccordionSection
+              title={t('bannersManagerTitle')}
+              subtitle={t('bannersManagerSubtitle')}
+              icon={<Megaphone className="h-4.5 w-4.5" />}
+              iconTone="sky"
+              badge={promoBanners.length > 0 ? String(promoBanners.length) : null}
+              isOpen={openProfileSection === 'banners'}
+              onToggle={() => toggleProfileSection('banners')}
+            >
+              <PromoBannersManager
+                t={t}
+                banners={promoBanners}
+                services={catalogServices}
+                onBannersChanged={setPromoBanners}
               />
             </ProfileAccordionSection>
 

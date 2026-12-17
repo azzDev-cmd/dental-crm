@@ -224,6 +224,18 @@ const api = axios.create({
   },
 });
 
+api.interceptors.request.use((config) => {
+  const nextHeaders = config.headers || {};
+  if (!nextHeaders['X-Telegram-Init-Data'] && typeof window !== 'undefined') {
+    const tgInitData = window.Telegram?.WebApp?.initData || '';
+    if (tgInitData) {
+      nextHeaders['X-Telegram-Init-Data'] = tgInitData;
+      config.headers = nextHeaders;
+    }
+  }
+  return config;
+});
+
 const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 800;
 const DEFAULT_MUTATION_RETRY_DELAY_MS = 1000;
@@ -811,6 +823,33 @@ export const dentalApi = {
   deleteService: (id, config = {}) =>
     runMutationRequest(
       (reqConfig) => api.delete(`/services/${id}/`, reqConfig),
+      config
+    ),
+
+  // Patient Portal aksiya va yangilik bannerlari
+  getBanners: (params = {}, config = {}) =>
+    withRetry(
+      (attemptSignal) => api.get('/banners/', noCacheParams(params, config, attemptSignal)),
+      {
+        retries: config.retries ?? DEFAULT_RETRY_COUNT,
+        delayMs: config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+        maxDurationMs: config.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+        signal: config.signal,
+      }
+    ),
+  createBanner: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/banners/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  updateBanner: (id, data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.patch(`/banners/${id}/`, data, reqConfig),
+      config
+    ),
+  deleteBanner: (id, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.delete(`/banners/${id}/`, reqConfig),
       config
     ),
 

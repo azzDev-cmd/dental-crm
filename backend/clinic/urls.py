@@ -6,6 +6,7 @@ from .views import (
     TreatmentViewSet,
     PaymentViewSet,
     DentalServiceViewSet,
+    PromoBannerViewSet,
     clinic_profile_view,
     click_webhook_view,
     health_check,
@@ -28,6 +29,7 @@ router.register(r'appointments', AppointmentViewSet, basename='appointment')
 router.register(r'treatments', TreatmentViewSet, basename='treatment')
 router.register(r'payments', PaymentViewSet, basename='payment')
 router.register(r'services', DentalServiceViewSet, basename='service')
+router.register(r'banners', PromoBannerViewSet, basename='banner')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),

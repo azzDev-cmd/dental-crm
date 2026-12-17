@@ -9,6 +9,7 @@ from .models import (
     ClinicProfile,
     PatientTooth,
     DentalService,
+    PromoBanner,
     FDI_TEETH,
 )
 
@@ -140,6 +141,34 @@ class TreatmentSerializer(serializers.ModelSerializer):
             'is_paid',
             'performed_at',
         ]
+
+
+class PromoBannerSerializer(serializers.ModelSerializer):
+    """Patient Portal aksiya va yangilik bannerlari serializeri"""
+
+    class Meta:
+        model = PromoBanner
+        fields = [
+            'id',
+            'badge',
+            'title',
+            'description',
+            'cta_label',
+            'theme',
+            'action_type',
+            'target_service_key',
+            'is_active',
+            'order',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['created_at', 'updated_at']
+
+    def validate_title(self, value):
+        cleaned = str(value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Banner sarlavhasi bo'sh bo'lishi mumkin emas.")
+        return cleaned
 
 
 class DentalServiceSerializer(serializers.ModelSerializer):
@@ -379,8 +408,14 @@ class PatientListSerializer(_PatientFinancialsMixin):
             'created_at',
         ]
         extra_kwargs = {
-            'phone': {'required': True, 'allow_blank': False, 'allow_null': False},
+            'phone': {'required': False, 'allow_blank': True, 'allow_null': True},
         }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None and not (attrs.get('phone') or '').strip():
+            raise serializers.ValidationError({'phone': "Telefon raqamini kiriting."})
+        return attrs
 
 
 # -------------------------------------------------------------

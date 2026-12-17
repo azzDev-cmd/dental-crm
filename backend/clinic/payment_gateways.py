@@ -368,16 +368,27 @@ def handle_payme_webhook_request(request):
             if payment.status == Payment.Status.CANCELLED:
                 return _payme_result(rpc_id, {
                     'transaction': str(payment.id),
-                    'cancel_time': _to_epoch_ms(payment.payment_date),
-                    'state': -1,
+                    'cancel_time': _to_epoch_ms(payment.cancelled_at or payment.payment_date),
+                    'state': -2 if payment.was_paid_before_cancel else -1,
                 })
 
-            target_state = -2 if payment.status == Payment.Status.PAID else -1
+            was_paid = payment.status == Payment.Status.PAID
+            target_state = -2 if was_paid else -1
+            cancel_now = timezone.now()
+            raw_reason = params.get('reason')
+            try:
+                parsed_reason = int(raw_reason) if raw_reason is not None else None
+            except (TypeError, ValueError):
+                parsed_reason = None
+
             payment.status = Payment.Status.CANCELLED
-            payment.save(update_fields=['status'])
+            payment.cancelled_at = cancel_now
+            payment.cancel_reason = parsed_reason
+            payment.was_paid_before_cancel = was_paid
+            payment.save(update_fields=['status', 'cancelled_at', 'cancel_reason', 'was_paid_before_cancel'])
             return _payme_result(rpc_id, {
                 'transaction': str(payment.id),
-                'cancel_time': _to_epoch_ms(timezone.now()),
+                'cancel_time': _to_epoch_ms(cancel_now),
                 'state': target_state,
             })
 
@@ -391,19 +402,21 @@ def handle_payme_webhook_request(request):
         if payment is None:
             return _payme_error(rpc_id, -31003, "Tranzaksiya topilmadi")
 
-        state = {
-            Payment.Status.PENDING: 1,
-            Payment.Status.PAID: 2,
-            Payment.Status.CANCELLED: -1,
-            Payment.Status.FAILED: -1,
-        }.get(payment.status, 1)
+        if payment.status == Payment.Status.CANCELLED:
+            state = -2 if payment.was_paid_before_cancel else -1
+        else:
+            state = {
+                Payment.Status.PENDING: 1,
+                Payment.Status.PAID: 2,
+                Payment.Status.FAILED: -1,
+            }.get(payment.status, 1)
         return _payme_result(rpc_id, {
             'create_time': _to_epoch_ms(payment.payment_date),
-            'perform_time': _to_epoch_ms(payment.payment_date) if payment.status == Payment.Status.PAID else 0,
-            'cancel_time': _to_epoch_ms(payment.payment_date) if state < 0 else 0,
+            'perform_time': _to_epoch_ms(payment.payment_date) if (payment.status == Payment.Status.PAID or payment.was_paid_before_cancel) else 0,
+            'cancel_time': _to_epoch_ms(payment.cancelled_at or payment.payment_date) if state < 0 else 0,
             'transaction': str(payment.id),
             'state': state,
-            'reason': None,
+            'reason': payment.cancel_reason if state < 0 else None,
         })
 
     return _payme_error(rpc_id, -32601, "Usul topilmadi", "Метод не найден", "Method not found")

@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ClinicProfile, DentalService, Patient, Payment, Treatment
+from .models import Appointment, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -23,6 +23,7 @@ from .serializers import (
     ClinicProfileSerializer,
     DentalServiceSerializer,
     PaymentSerializer,
+    PromoBannerSerializer,
     TreatmentSerializer,
     _format_decimal,
 )
@@ -33,6 +34,12 @@ def _get_active_portal_services():
     DentalService.ensure_defaults()
     services = DentalService.objects.filter(is_active=True).order_by('order', 'id')
     return DentalServiceSerializer(services, many=True).data
+
+
+def _get_active_portal_banners():
+    PromoBanner.ensure_defaults()
+    banners = PromoBanner.objects.filter(is_active=True).order_by('order', 'id')
+    return PromoBannerSerializer(banners, many=True).data
 
 
 def _extract_init_data(request):
@@ -229,7 +236,8 @@ def _build_portal_payload(patient):
     unpaid_services_count = 0
     for item in treatments:
         try:
-            has_payment = item.payments is not None
+            payment = item.payments
+            has_payment = payment is not None and payment.status == Payment.Status.PAID
         except Payment.DoesNotExist:
             has_payment = False
         if not has_payment:
@@ -265,6 +273,7 @@ def _build_portal_payload(patient):
         'payments': PaymentSerializer(payments, many=True).data,
         'clinic': ClinicProfileSerializer(clinic).data,
         'services': _get_active_portal_services(),
+        'banners': _get_active_portal_banners(),
     }
 
 
@@ -763,6 +772,8 @@ def portal_book_view(request):
                 profile_fields.append('telegram_onboarding_step')
             patient_locked.save(update_fields=[*profile_fields, 'updated_at'])
 
+        # Serialize concurrent slot bookings via the singleton clinic profile row lock
+        ClinicProfile.objects.select_for_update().get(pk=ClinicProfile.get_solo().pk)
         day_start = timezone.make_aware(datetime.combine(slot_date, time.min), tz)
         day_end = day_start + timedelta(days=1)
         same_day_appts = (

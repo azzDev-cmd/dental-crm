@@ -13,6 +13,7 @@ const LOOP_COPIES = 3;
  */
 export default function PatientPromoCarousel({
   t,
+  banners = [],
   services = [],
   onSelectService,
   onOpenBalance,
@@ -33,8 +34,64 @@ export default function PatientPromoCarousel({
   const pointerDownXRef = useRef(null);
   const didDragRef = useRef(false);
 
-  const slides = useMemo(
-    () => [
+  const slides = useMemo(() => {
+    const themePresets = {
+      sky: {
+        Icon: Percent,
+        surface:
+          'from-sky-500 via-blue-600 to-cyan-500 dark:from-sky-600/95 dark:via-blue-700/95 dark:to-cyan-600/90',
+        orbTop: 'bg-white/25',
+        orbBottom: 'bg-cyan-200/25',
+      },
+      emerald: {
+        Icon: Sparkles,
+        surface:
+          'from-emerald-500 via-teal-600 to-sky-600 dark:from-emerald-600/95 dark:via-teal-700/95 dark:to-sky-700/90',
+        orbTop: 'bg-white/22',
+        orbBottom: 'bg-emerald-200/25',
+      },
+      indigo: {
+        Icon: ShieldCheck,
+        surface:
+          'from-indigo-500 via-violet-600 to-purple-600 dark:from-indigo-600/95 dark:via-violet-700/95 dark:to-purple-700/90',
+        orbTop: 'bg-white/22',
+        orbBottom: 'bg-fuchsia-200/20',
+      },
+      amber: {
+        Icon: Gift,
+        surface:
+          'from-amber-500 via-orange-500 to-rose-500 dark:from-amber-600/95 dark:via-orange-600/95 dark:to-rose-600/90',
+        orbTop: 'bg-white/24',
+        orbBottom: 'bg-yellow-200/25',
+      },
+    };
+
+    const activeBanners = Array.isArray(banners)
+      ? banners.filter((item) => item && item.is_active !== false && item.title)
+      : [];
+
+    if (activeBanners.length > 0) {
+      return activeBanners.map((item) => {
+        const preset = themePresets[item.theme] || themePresets.sky;
+        return {
+          id: `banner-${item.id}`,
+          badge: item.badge || 'AKSIYA',
+          title: item.title,
+          desc: item.description || '',
+          cta: item.cta_label || t('portalPromoDiscountCta'),
+          Icon: preset.Icon,
+          action: item.action_type === 'balance' ? 'balance' : 'service',
+          serviceKeywords: item.target_service_key ? [String(item.target_service_key).toLowerCase()] : [],
+          surface: preset.surface,
+          orbTop: preset.orbTop,
+          orbBottom: preset.orbBottom,
+          badgeClass: 'bg-white/22 text-white border-white/30',
+          iconWrapClass: 'bg-white/20 text-white border-white/25',
+        };
+      });
+    }
+
+    return [
       {
         id: 'winter-cleaning-discount',
         badge: t('portalPromoDiscountBadge'),
@@ -43,10 +100,9 @@ export default function PatientPromoCarousel({
         cta: t('portalPromoDiscountCta'),
         Icon: Percent,
         serviceKeywords: ['tozalash', 'чистк', 'clean'],
-        surface:
-          'from-sky-500 via-blue-600 to-cyan-500 dark:from-sky-600/95 dark:via-blue-700/95 dark:to-cyan-600/90',
-        orbTop: 'bg-white/25',
-        orbBottom: 'bg-cyan-200/25',
+        surface: themePresets.sky.surface,
+        orbTop: themePresets.sky.orbTop,
+        orbBottom: themePresets.sky.orbBottom,
         badgeClass: 'bg-white/22 text-white border-white/30',
         iconWrapClass: 'bg-white/20 text-white border-white/25',
       },
@@ -58,10 +114,9 @@ export default function PatientPromoCarousel({
         cta: t('portalPromoCheckupCta'),
         Icon: Sparkles,
         serviceKeywords: ["ko'rik", 'ko‘rik', 'осмотр', 'check'],
-        surface:
-          'from-emerald-500 via-teal-600 to-sky-600 dark:from-emerald-600/95 dark:via-teal-700/95 dark:to-sky-700/90',
-        orbTop: 'bg-white/22',
-        orbBottom: 'bg-emerald-200/25',
+        surface: themePresets.emerald.surface,
+        orbTop: themePresets.emerald.orbTop,
+        orbBottom: themePresets.emerald.orbBottom,
         badgeClass: 'bg-white/22 text-white border-white/30',
         iconWrapClass: 'bg-white/20 text-white border-white/25',
       },
@@ -73,10 +128,9 @@ export default function PatientPromoCarousel({
         cta: t('portalPromoImplantCta'),
         Icon: ShieldCheck,
         serviceKeywords: ['implant', 'имплант'],
-        surface:
-          'from-indigo-500 via-violet-600 to-purple-600 dark:from-indigo-600/95 dark:via-violet-700/95 dark:to-purple-700/90',
-        orbTop: 'bg-white/22',
-        orbBottom: 'bg-fuchsia-200/20',
+        surface: themePresets.indigo.surface,
+        orbTop: themePresets.indigo.orbTop,
+        orbBottom: themePresets.indigo.orbBottom,
         badgeClass: 'bg-white/22 text-white border-white/30',
         iconWrapClass: 'bg-white/20 text-white border-white/25',
       },
@@ -88,16 +142,14 @@ export default function PatientPromoCarousel({
         cta: t('portalPromoBonusCta'),
         Icon: Gift,
         action: 'balance',
-        surface:
-          'from-amber-500 via-orange-500 to-rose-500 dark:from-amber-600/95 dark:via-orange-600/95 dark:to-rose-600/90',
-        orbTop: 'bg-white/24',
-        orbBottom: 'bg-yellow-200/25',
+        surface: themePresets.amber.surface,
+        orbTop: themePresets.amber.orbTop,
+        orbBottom: themePresets.amber.orbBottom,
         badgeClass: 'bg-white/22 text-white border-white/30',
         iconWrapClass: 'bg-white/20 text-white border-white/25',
       },
-    ],
-    [t]
-  );
+    ];
+  }, [banners, t]);
 
   const slideCount = slides.length;
   const loopedSlides = useMemo(() => {
