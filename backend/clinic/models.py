@@ -184,9 +184,11 @@ class Appointment(models.Model):
 
     @property
     def appointment_total(self):
-        """Ushbu qabuldagi muolajalar summasi"""
+        """Ushbu qabuldagi bekor qilinmagan muolajalar summasi"""
         from django.db.models import Sum
-        total = self.treatments.aggregate(total=Sum('price'))['total']
+        total = self.treatments.exclude(
+            status=Treatment.Status.CANCELLED
+        ).aggregate(total=Sum('price'))['total']
         return total or 0
 
     def sync_status_effects(self, procedure_name=None, price=None):

@@ -127,8 +127,10 @@ def resolve_or_create_telegram_patient(
             if token_patient is not None:
                 if token_patient.telegram_chat_id not in (None, chat_id):
                     return None, False, "Ushbu havola boshqa Telegram hisobiga bog'langan."
-                update_fields = ['telegram_chat_id']
+                update_fields = ['telegram_chat_id', 'telegram_link_token', 'telegram_link_expires_at']
                 token_patient.telegram_chat_id = chat_id
+                token_patient.telegram_link_token = None
+                token_patient.telegram_link_expires_at = None
                 if clean_username and token_patient.telegram_username != clean_username:
                     token_patient.telegram_username = clean_username
                     update_fields.append('telegram_username')

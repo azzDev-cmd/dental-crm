@@ -377,11 +377,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         appointment_serializer.is_valid(raise_exception=True)
 
         appointment = appointment_serializer.save()
-        treatment_serializer = TreatmentSerializer(data={
+        treatment_payload = {
             'appointment': appointment.pk,
             'procedure_name': request.data.get('procedure_name'),
             'price': request.data.get('price'),
-        })
+        }
+        for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value'):
+            if opt_field in request.data and request.data.get(opt_field) not in (None, ''):
+                treatment_payload[opt_field] = request.data.get(opt_field)
+        treatment_serializer = TreatmentSerializer(data=treatment_payload)
         treatment_serializer.is_valid(raise_exception=True)
         treatment_serializer.save(
             status=Treatment.Status.PLANNED
@@ -400,7 +404,13 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def today(self, request):
         """Bugungi kundagi barcha qabullar ro'yxati"""
         today_date = timezone.localdate()
-        today_appointments = self.get_queryset().filter(appointment_time__date=today_date)
+        tz = timezone.get_current_timezone()
+        day_start = _aware_day_start(today_date, tz)
+        day_end = _aware_day_start(today_date + timedelta(days=1), tz)
+        today_appointments = self.get_queryset().filter(
+            appointment_time__gte=day_start,
+            appointment_time__lt=day_end,
+        )
         data = self.get_serializer(today_appointments, many=True).data
         return Response({
             'date': today_date,
@@ -433,9 +443,13 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         today = timezone.localdate()
         start_of_week = today - timedelta(days=today.weekday())  # Dushanba
         end_of_week = start_of_week + timedelta(days=6)          # Yakshanba
+        tz = timezone.get_current_timezone()
+        week_start = _aware_day_start(start_of_week, tz)
+        week_end = _aware_day_start(end_of_week + timedelta(days=1), tz)
 
         week_appointments = self.get_queryset().filter(
-            appointment_time__date__range=[start_of_week, end_of_week]
+            appointment_time__gte=week_start,
+            appointment_time__lt=week_end,
         )
         data = self.get_serializer(week_appointments, many=True).data
         return Response({

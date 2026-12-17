@@ -3631,7 +3631,7 @@ export default function App() {
       <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
       <SnowEffect />
       <PullToRefresh onRefresh={handleRefresh} isRefreshing={isRefreshing} />
-      <header className="app-header sticky top-0 z-50 shrink-0">
+      <header className="app-header sticky top-0 z-[42] shrink-0">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
@@ -3662,7 +3662,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
+      <main className={`relative mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100 ${openAppointmentMenuId !== null ? 'z-[41]' : 'z-10'}`}>
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div

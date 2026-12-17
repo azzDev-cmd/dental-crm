@@ -51,7 +51,8 @@ class TreatmentSerializer(serializers.ModelSerializer):
         if treatment.status == Treatment.Status.CANCELLED:
             return False
         try:
-            return treatment.payments is not None
+            payment = treatment.payments
+            return payment is not None and payment.status == Payment.Status.PAID
         except Payment.DoesNotExist:
             return False
 
@@ -95,6 +96,32 @@ class TreatmentSerializer(serializers.ModelSerializer):
         if value is not None and value < Decimal('0.00'):
             raise serializers.ValidationError("Chegirma qiymati manfiy bo'lishi mumkin emas.")
         return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        discount_type = attrs.get(
+            'discount_type',
+            self.instance.discount_type if self.instance else Treatment.DiscountType.NONE,
+        )
+        discount_value = attrs.get(
+            'discount_value',
+            self.instance.discount_value if self.instance else Decimal('0.00'),
+        )
+        original_price = attrs.get(
+            'original_price',
+            self.instance.original_price if self.instance else None,
+        )
+        if discount_type == Treatment.DiscountType.PERCENT and discount_value is not None:
+            if discount_value > Decimal('100.00'):
+                raise serializers.ValidationError({
+                    'discount_value': "Foizli chegirma 100% dan oshishi mumkin emas."
+                })
+        elif discount_type == Treatment.DiscountType.AMOUNT and discount_value is not None and original_price is not None:
+            if discount_value > original_price:
+                raise serializers.ValidationError({
+                    'discount_value': "Chegirma summasi asl narxdan oshishi mumkin emas."
+                })
+        return attrs
 
     class Meta:
         model = Treatment
@@ -382,7 +409,14 @@ class AppointmentListSerializer(serializers.ModelSerializer):
         prefetched = getattr(appointment, '_prefetched_objects_cache', {})
         if 'treatments' in prefetched:
             return _format_decimal(
-                sum(((item.price or Decimal('0.00')) for item in appointment.treatments.all()), Decimal('0.00'))
+                sum(
+                    (
+                        (item.price or Decimal('0.00'))
+                        for item in appointment.treatments.all()
+                        if item.status != Treatment.Status.CANCELLED
+                    ),
+                    Decimal('0.00'),
+                )
             )
         return _format_decimal(appointment.appointment_total)
 
@@ -436,7 +470,14 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
         prefetched = getattr(appointment, '_prefetched_objects_cache', {})
         if 'treatments' in prefetched:
             return _format_decimal(
-                sum(((item.price or Decimal('0.00')) for item in appointment.treatments.all()), Decimal('0.00'))
+                sum(
+                    (
+                        (item.price or Decimal('0.00'))
+                        for item in appointment.treatments.all()
+                        if item.status != Treatment.Status.CANCELLED
+                    ),
+                    Decimal('0.00'),
+                )
             )
         return _format_decimal(appointment.appointment_total)
     treatment_id = serializers.IntegerField(write_only=True, required=False)

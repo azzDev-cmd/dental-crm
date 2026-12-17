@@ -306,13 +306,21 @@ def handle_payme_webhook_request(request):
         with transaction.atomic():
             payment = (
                 Payment.objects.select_for_update()
-                .filter(external_id=ext_id, treatment__isnull=True)
+                .filter(
+                    external_id=ext_id,
+                    payment_method=Payment.PaymentMethod.PAYME,
+                    treatment__isnull=True,
+                )
                 .first()
             )
             if payment is None:
                 payment = (
                     Payment.objects.select_for_update()
-                    .filter(transaction_id=ext_id, treatment__isnull=True)
+                    .filter(
+                        transaction_id=ext_id,
+                        payment_method=Payment.PaymentMethod.PAYME,
+                        treatment__isnull=True,
+                    )
                     .first()
                 )
             if payment is None:
@@ -347,7 +355,11 @@ def handle_payme_webhook_request(request):
         with transaction.atomic():
             payment = (
                 Payment.objects.select_for_update()
-                .filter(external_id=ext_id, treatment__isnull=True)
+                .filter(
+                    external_id=ext_id,
+                    payment_method=Payment.PaymentMethod.PAYME,
+                    treatment__isnull=True,
+                )
                 .first()
             )
             if payment is None:
@@ -371,7 +383,11 @@ def handle_payme_webhook_request(request):
 
     if method == 'CheckTransaction':
         ext_id = str(params.get('id') or '').strip()
-        payment = Payment.objects.filter(external_id=ext_id, treatment__isnull=True).first()
+        payment = Payment.objects.filter(
+            external_id=ext_id,
+            payment_method=Payment.PaymentMethod.PAYME,
+            treatment__isnull=True,
+        ).first()
         if payment is None:
             return _payme_error(rpc_id, -31003, "Tranzaksiya topilmadi")
 
@@ -468,7 +484,11 @@ def handle_click_webhook_request(request):
     with transaction.atomic():
         payment = (
             Payment.objects.select_for_update()
-            .filter(order_id=merchant_trans_id, treatment__isnull=True)
+            .filter(
+                order_id=merchant_trans_id,
+                payment_method=Payment.PaymentMethod.CLICK,
+                treatment__isnull=True,
+            )
             .first()
         )
         if payment is None:
@@ -496,7 +516,7 @@ def handle_click_webhook_request(request):
             }
 
         # action == '1' (Complete)
-        if merchant_prepare_id and str(payment.id) != merchant_prepare_id:
+        if not merchant_prepare_id or str(payment.id) != merchant_prepare_id:
             return {'error': -6, 'error_note': 'Transaction does not exist'}
 
         if click_error_code < 0:
