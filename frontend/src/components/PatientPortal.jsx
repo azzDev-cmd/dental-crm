@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
   CreditCard,
@@ -36,6 +37,7 @@ import {
   stripTelegramPrefix,
 } from '../utils/inputFormatters';
 import { getPaymentHistoryItemContent, openExternalPaymentUrl } from '../utils/paymentFormatters';
+import { scheduleScrollExpandedIntoView } from '../utils/scrollIntoViewSmart';
 
 const SERVICE_LABEL_KEYS = {
   checkup: 'serviceCheckup',
@@ -124,6 +126,13 @@ export default function PatientPortal({
   const [topUpError, setTopUpError] = useState('');
   const [topUpSuccess, setTopUpSuccess] = useState('');
   const [topUpCheckout, setTopUpCheckout] = useState(null);
+  const [showAllPayments, setShowAllPayments] = useState(false);
+  const paymentHistoryRef = useRef(null);
+
+  useEffect(() => {
+    if (!showAllPayments || !paymentHistoryRef.current) return undefined;
+    return scheduleScrollExpandedIntoView(paymentHistoryRef.current);
+  }, [showAllPayments]);
 
   const syncProfileDrafts = useCallback((patient) => {
     if (!patient) return;
@@ -1325,13 +1334,22 @@ export default function PatientPortal({
               />
             </form>
 
-            <section className="glass-card space-y-3 rounded-3xl p-4">
-              <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-slate-100">{t('paymentHistory')}</h3>
+            <section ref={paymentHistoryRef} className="glass-card space-y-3 rounded-3xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-slate-100">
+                  {t('paymentHistory')}
+                </h3>
+                {payments.length > 0 && (
+                  <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                    {payments.length}
+                  </span>
+                )}
+              </div>
               {payments.length === 0 ? (
                 <p className="text-sm text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
               ) : (
                 <div className="space-y-2.5">
-                  {payments.map((payment) => {
+                  {(showAllPayments ? payments : payments.slice(0, 3)).map((payment) => {
                     const item = getPaymentHistoryItemContent(payment, t);
                     return (
                       <div
@@ -1377,6 +1395,25 @@ export default function PatientPortal({
                       </div>
                     );
                   })}
+
+                  {payments.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllPayments((prev) => !prev)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-sky-200/80 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/18 active:scale-[0.99] dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300 dark:hover:bg-sky-400/22"
+                    >
+                      <span>
+                        {showAllPayments
+                          ? t('showLessPayments')
+                          : t('showAllPayments', { count: payments.length })}
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                          showAllPayments ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  )}
                 </div>
               )}
             </section>
