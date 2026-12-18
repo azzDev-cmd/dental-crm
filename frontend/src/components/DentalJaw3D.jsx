@@ -14,14 +14,14 @@ const JAW_ARCHES = [
 
 // Realistic anatomical crown & root dimensions by tooth position (1..8)
 const TOOTH_SPECS = {
-  1: { w: 0.36, h: 0.45, d: 0.24, roots: 1, rootLen: 0.66, type: 'incisor' },
-  2: { w: 0.29, h: 0.41, d: 0.22, roots: 1, rootLen: 0.62, type: 'incisor' },
-  3: { w: 0.32, h: 0.46, d: 0.27, roots: 1, rootLen: 0.78, type: 'canine' },
-  4: { w: 0.31, h: 0.39, d: 0.33, roots: 2, rootLen: 0.64, type: 'premolar' },
-  5: { w: 0.31, h: 0.38, d: 0.34, roots: 1, rootLen: 0.64, type: 'premolar' },
-  6: { w: 0.43, h: 0.37, d: 0.42, roots: 3, rootLen: 0.68, type: 'molar' },
-  7: { w: 0.40, h: 0.35, d: 0.40, roots: 3, rootLen: 0.64, type: 'molar' },
-  8: { w: 0.36, h: 0.33, d: 0.37, roots: 2, rootLen: 0.56, type: 'molar' },
+  1: { w: 0.36, h: 0.45, d: 0.24, roots: 1, rootLen: 0.46, type: 'incisor' },
+  2: { w: 0.29, h: 0.41, d: 0.22, roots: 1, rootLen: 0.44, type: 'incisor' },
+  3: { w: 0.32, h: 0.46, d: 0.27, roots: 1, rootLen: 0.50, type: 'canine' },
+  4: { w: 0.31, h: 0.39, d: 0.33, roots: 2, rootLen: 0.45, type: 'premolar' },
+  5: { w: 0.31, h: 0.38, d: 0.34, roots: 1, rootLen: 0.45, type: 'premolar' },
+  6: { w: 0.43, h: 0.37, d: 0.42, roots: 3, rootLen: 0.47, type: 'molar' },
+  7: { w: 0.40, h: 0.35, d: 0.40, roots: 3, rootLen: 0.45, type: 'molar' },
+  8: { w: 0.36, h: 0.33, d: 0.37, roots: 2, rootLen: 0.41, type: 'molar' },
 };
 
 const STATUS_COLORS = {
@@ -47,12 +47,12 @@ function createGumTextures() {
   colorCanvas.height = size;
   const cctx = colorCanvas.getContext('2d');
 
-  // Vertical gradient: pale coral pink near tooth collar -> richer vascular coral deeper on ridge
+  // Rich natural coral-rose gingiva gradient (calibrated for RoomEnvironment lighting)
   const grad = cctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0.0, '#f29397');
-  grad.addColorStop(0.35, '#e8767b');
-  grad.addColorStop(0.7, '#dc6268');
-  grad.addColorStop(1.0, '#cb5259');
+  grad.addColorStop(0.0, '#d65d63');
+  grad.addColorStop(0.35, '#c44850');
+  grad.addColorStop(0.7, '#b03841');
+  grad.addColorStop(1.0, '#9c2d36');
   cctx.fillStyle = grad;
   cctx.fillRect(0, 0, size, size);
 
@@ -242,7 +242,7 @@ function createSculptedGumArch(archPoints, dirY) {
   const curve = new THREE.CatmullRomCurve3(archPoints, false, 'catmullrom', 0.5);
   const tubularSegments = 80;
   const radialSegments = 20;
-  const baseRadius = 0.28;
+  const baseRadius = 0.215;
   const geo = new THREE.TubeGeometry(curve, tubularSegments, baseRadius, radialSegments, false);
 
   const pos = geo.attributes.position;
@@ -257,19 +257,23 @@ function createSculptedGumArch(archPoints, dirY) {
     let dy = pos.getY(i) - center.y;
     let dz = pos.getZ(i) - center.z;
 
-    // Flatten slightly on the outer wall & extend vertically into alveolar bone height
-    const verticalScale = 1.48;
+    // Slimmer, refined alveolar ridge profile instead of a bulky tube
+    const verticalScale = 1.38;
     dy *= verticalScale;
 
-    // Add realistic scalloped festooning & subtle vertical root ridges (16 teeth along arch)
+    // Taper gently toward the outer base so the gum wall hugs the jaw sleekly
+    const awayFromTeeth = Math.max(0, (dy * dirY) / (baseRadius * verticalScale));
+    const slimTaper = 1 - awayFromTeeth * 0.24;
+    dx *= slimTaper;
+    dz *= slimTaper;
+
+    // Realistic scalloped festooning & subtle vertical root ridges (16 teeth along arch)
     const toothWave = Math.sin(u * Math.PI * 16);
     const isNearToothEdge = dy * dirY < 0;
     if (isNearToothEdge) {
-      // Scalloped gum margin dipping gently into interdental papillae between teeth
-      dy += toothWave * 0.035 * dirY;
+      dy += toothWave * 0.03 * dirY;
     } else {
-      // Subtle vertical alveolar root eminence ridges along the gum wall
-      const ridgeBoost = 1 + Math.max(0, toothWave) * 0.055;
+      const ridgeBoost = 1 + Math.max(0, toothWave) * 0.04;
       dx *= ridgeBoost;
       dz *= ridgeBoost;
     }
@@ -415,11 +419,11 @@ export default function DentalJaw3D({
     const gumMaterial = new THREE.MeshPhysicalMaterial({
       map: gumColorTex,
       bumpMap: gumBumpTex,
-      bumpScale: 0.012,
-      roughness: 0.28,
+      bumpScale: 0.005,
+      roughness: 0.36,
       metalness: 0.0,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.18,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.24,
       transparent: true,
       opacity: 0.98,
       depthWrite: true,
