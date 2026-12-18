@@ -112,6 +112,8 @@ export default function ToothChart({
   onClearError,
   savingToothNumber = null,
   errorMessage = '',
+  readOnly = false,
+  embedded = false,
   t,
 }) {
   const [selectedTooth, setSelectedTooth] = useState(null);
@@ -207,21 +209,31 @@ export default function ToothChart({
     </div>
   );
 
+  const WrapperTag = embedded ? 'div' : 'section';
+  const wrapperClass = embedded ? '' : 'glass-card rounded-3xl p-4';
+
+  const selectedRecord = selectedTooth ? teethMap[selectedTooth] : null;
+  const selectedStatusOption =
+    TOOTH_STATUS_OPTIONS.find((opt) => opt.value === (selectedRecord?.status || 'healthy')) ||
+    TOOTH_STATUS_OPTIONS[0];
+
   return (
-    <section className="glass-card rounded-3xl p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-            {t('toothChart')}
-          </h3>
-          <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">
-            {t('toothChartSubtitle')}
-          </p>
+    <WrapperTag className={wrapperClass}>
+      {!embedded && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
+              {t('toothChart')}
+            </h3>
+            <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">
+              {t(readOnly ? 'portalToothChartSubtitle' : 'toothChartSubtitle')}
+            </p>
+          </div>
+          <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+            {markedCount}/32
+          </span>
         </div>
-        <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
-          {markedCount}/32
-        </span>
-      </div>
+      )}
 
       <div className="space-y-2.5">
         <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
@@ -258,6 +270,41 @@ export default function ToothChart({
       </div>
 
       {selectedTooth ? (
+        readOnly ? (
+          <div
+            ref={editorRef}
+            className="mt-3 rounded-2xl border border-sky-200/80 bg-white/80 p-3 backdrop-blur-md dark:border-sky-400/20 dark:bg-slate-900/70"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t('selectedToothLabel', { number: selectedTooth })}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${selectedStatusOption.optionClass}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${selectedStatusOption.dotClass}`} aria-hidden="true" />
+                  {t(selectedStatusOption.labelKey)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseEditor}
+                aria-label={t('closeModal')}
+                className="rounded-lg p-1 text-slate-500 transition hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              {selectedRecord?.note?.trim()
+                ? selectedRecord.note
+                : selectedStatusOption.value === 'healthy'
+                  ? t('portalHealthyToothHint')
+                  : t('portalNoToothNote')}
+            </p>
+          </div>
+        ) : (
         <form
           ref={editorRef}
           onSubmit={handleConfirmSave}
@@ -336,9 +383,10 @@ export default function ToothChart({
             />
           </div>
         </form>
+        )
       ) : (
         <p className="mt-2 text-xs leading-normal text-slate-600 dark:text-slate-300">
-          {t('selectToothHint')}
+          {t(readOnly ? 'portalToothChartSubtitle' : 'selectToothHint')}
         </p>
       )}
 
@@ -350,6 +398,6 @@ export default function ToothChart({
           {errorMessage}
         </p>
       )}
-    </section>
+    </WrapperTag>
   );
 }

@@ -22,6 +22,7 @@ from .serializers import (
     AppointmentDetailSerializer,
     ClinicProfileSerializer,
     DentalServiceSerializer,
+    PatientToothSerializer,
     PaymentSerializer,
     PromoBannerSerializer,
     TreatmentSerializer,
@@ -183,6 +184,7 @@ def _build_portal_payload(patient):
             'appointments__treatments__payments',
             'appointments__payments',
             'payments__treatment__appointment',
+            'teeth',
         )
         .get(pk=patient.pk)
     )
@@ -271,6 +273,7 @@ def _build_portal_payload(patient):
         'appointments': AppointmentDetailSerializer(appointments, many=True).data,
         'treatments': TreatmentSerializer(treatments, many=True).data,
         'payments': PaymentSerializer(payments, many=True).data,
+        'teeth': PatientToothSerializer(patient_obj.teeth.all(), many=True).data,
         'clinic': ClinicProfileSerializer(clinic).data,
         'services': _get_active_portal_services(),
         'banners': _get_active_portal_banners(),

@@ -10,15 +10,20 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  Pencil,
   Phone,
   RefreshCw,
   Send,
+  Stethoscope,
   UserCircle,
   Wallet,
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import PatientPromoCarousel from './PatientPromoCarousel';
+import ProfileAccordionSection from './ProfileAccordionSection';
+import ToothChart from './ToothChart';
+import { getInitials } from '../utils/imageUtils';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
 import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
 import PullToRefresh from './PullToRefresh';
@@ -105,6 +110,12 @@ export default function PatientPortal({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [openProfileSection, setOpenProfileSection] = useState('card');
+
+  const toggleProfileSection = (key) => {
+    setOpenProfileSection((prev) => (prev === key ? null : key));
+  };
 
   // Top-up state
   const [topUpAmount, setTopUpAmount] = useState('250000');
@@ -301,6 +312,7 @@ export default function PatientPortal({
         syncProfileDrafts(response.data.patient);
       }
       setProfileSuccess(t('portalProfileUpdated'));
+      setIsEditingProfile(false);
     } catch (error) {
       const data = error?.response?.data;
       const msg =
@@ -382,6 +394,10 @@ export default function PatientPortal({
   const appointments = portalData?.appointments || [];
   const treatments = portalData?.treatments || [];
   const payments = portalData?.payments || [];
+  const teeth = portalData?.teeth || [];
+  const markedTeethCount = teeth.filter(
+    (item) => (item?.status && item.status !== 'healthy') || Boolean(item?.note?.trim())
+  ).length;
 
   const [todayDateKey] = useState(() => getLocalDateString());
   const upcomingAppointments = appointments.filter(
@@ -745,203 +761,371 @@ export default function PatientPortal({
           </div>
         )}
 
-        {/* TAB 2: PATIENT CARD */}
+        {/* TAB 2: PROFILE & PATIENT CARD */}
         {activeTab === 'card' && patient && (
           <div className="space-y-3">
-            <div className="glass-card rounded-3xl p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">{patient.full_name}</h2>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
-                    <Phone className="h-3.5 w-3.5 shrink-0" />
-                    <span>{patient.phone ? formatUzbekPhoneDisplay(patient.phone) : t('notEntered')}</span>
-                  </p>
-                  {patient.birth_date && (
-                    <p className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
-                      {t('birthDate')}: {isoToDisplayDate(patient.birth_date)}
+            {/* Profile Hero Card */}
+            <div className="glass-card overflow-hidden rounded-3xl">
+              <div className="bg-linear-to-br from-teal-600/95 via-teal-600/95 to-cyan-700/95 p-4 text-white">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/60 bg-white/20 text-lg font-bold text-white shadow-sm backdrop-blur-md">
+                    {getInitials(patient.full_name || t('patient'))}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold text-white/95 backdrop-blur-md">
+                      <UserCircle className="h-3 w-3" />
+                      {t('portalProfileBadge')}
+                    </span>
+                    <h2 className="mt-1 truncate text-lg font-bold leading-snug text-white">
+                      {patient.full_name}
+                    </h2>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-white/90">
+                      <Phone className="h-3 w-3 shrink-0" />
+                      <span className="truncate">
+                        {patient.phone ? formatUzbekPhoneDisplay(patient.phone) : t('notEntered')}
+                      </span>
                     </p>
-                  )}
+                  </div>
                 </div>
-                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${Number(patient.balance_due || 0) < 0
-                  ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
-                  : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
-                  }`}>
-                  {formatBalance(patient.balance_due, language, t('currency'))}
-                </span>
+
+                <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-white/20 pt-2.5">
+                  <span className="text-xs font-medium text-white/85">{t('currentBalance')}</span>
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-xs font-bold backdrop-blur-md ${
+                      Number(patient.balance_due || 0) < 0
+                        ? 'bg-rose-500/85 text-white'
+                        : 'bg-white/22 text-white'
+                    }`}
+                  >
+                    {formatBalance(patient.balance_due, language, t('currency'))}
+                  </span>
+                </div>
               </div>
 
-              {patient.medical_notes && (
-                <div className="mt-3 border-t border-slate-200/90 pt-3 dark:border-slate-700/80">
-                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {t('portalDoctorNotes')}
+              {/* Compact Profile Stats Strip */}
+              <div className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-white/10">
+                <button
+                  type="button"
+                  onClick={() => setOpenProfileSection('teeth')}
+                  className="px-2 py-2.5 text-center transition hover:bg-sky-500/8 dark:hover:bg-white/5"
+                >
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {markedTeethCount}/32
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-white">
-                    {patient.medical_notes}
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    {t('portalStatTeeth')}
                   </p>
-                </div>
-              )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenProfileSection('appointments')}
+                  className="px-2 py-2.5 text-center transition hover:bg-sky-500/8 dark:hover:bg-white/5"
+                >
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {appointments.length}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    {t('portalStatVisits')}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenProfileSection('services')}
+                  className="px-2 py-2.5 text-center transition hover:bg-sky-500/8 dark:hover:bg-white/5"
+                >
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {treatments.length}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    {t('portalStatServices')}
+                  </p>
+                </button>
+              </div>
             </div>
 
-            {/* Profile completion form (only shown if profile data is incomplete) */}
-            {isProfileIncomplete && (
-              <form onSubmit={handleSaveProfile} className="glass-card space-y-3 rounded-3xl p-4">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {t('portalCompleteProfileTitle')}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                    {t('portalCompleteProfileSubtitle')}
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    value={profileFirstName}
-                    onChange={(event) => setProfileFirstName(event.target.value)}
-                    placeholder={t('firstName')}
-                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
-                    required
+            {/* Accordion 1: Patient Card (personal details & doctor notes) */}
+            <ProfileAccordionSection
+              title={t('portalPersonalInfoTitle')}
+              subtitle={t('portalPersonalInfoSubtitle')}
+              icon={<FileText className="h-4.5 w-4.5" />}
+              iconTone="sky"
+              isOpen={openProfileSection === 'card'}
+              onToggle={() => toggleProfileSection('card')}
+            >
+              {isProfileIncomplete || isEditingProfile ? (
+                <form onSubmit={handleSaveProfile} className="space-y-3">
+                  {isProfileIncomplete && (
+                    <div>
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                        {t('portalCompleteProfileTitle')}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                        {t('portalCompleteProfileSubtitle')}
+                      </p>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={profileFirstName}
+                      onChange={(event) => setProfileFirstName(event.target.value)}
+                      placeholder={t('firstName')}
+                      className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                      required
+                    />
+                    <input
+                      type="text"
+                      value={profileLastName}
+                      onChange={(event) => setProfileLastName(event.target.value)}
+                      placeholder={t('lastName')}
+                      className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                    />
+                  </div>
+                  <UzbekPhoneInput
+                    value={profilePhone}
+                    onChange={setProfilePhone}
+                    placeholder={t('phoneExample')}
+                    invalidMessage={t('invalidPhone')}
                   />
-                  <input
-                    type="text"
-                    value={profileLastName}
-                    onChange={(event) => setProfileLastName(event.target.value)}
-                    placeholder={t('lastName')}
-                    className="box-border w-full min-w-0 max-w-full scroll-mt-24 scroll-mb-36 rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                  <DateInput
+                    value={profileBirthDate}
+                    onChange={setProfileBirthDate}
+                    onValidityChange={setIsProfileBirthDateValid}
+                    placeholder={t('birthDatePlaceholder')}
+                    invalidMessage={t('invalidBirthDate')}
                   />
-                </div>
-                <UzbekPhoneInput
-                  value={profilePhone}
-                  onChange={setProfilePhone}
-                  placeholder={t('phoneExample')}
-                  invalidMessage={t('invalidPhone')}
-                />
-                <DateInput
-                  value={profileBirthDate}
-                  onChange={setProfileBirthDate}
-                  onValidityChange={setIsProfileBirthDateValid}
-                  placeholder={t('birthDatePlaceholder')}
-                  invalidMessage={t('invalidBirthDate')}
-                />
-                {profileError && (
-                  <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>
-                )}
-                {profileSuccess && (
-                  <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
-                )}
-                <SaveActionButton
-                  type="submit"
-                  isLoading={isSavingProfile}
-                  hasError={Boolean(profileError)}
-                  label={t('portalSaveProfile')}
-                  loadingLabel={t('saving')}
-                  doneLabel={t('saved')}
-                  spinnerClassName="h-3.5 w-3.5"
-                  prefix={<ButtonSnowCap variant="compact" />}
-                  className="relative mt-1 flex w-full items-center justify-center gap-2 overflow-visible rounded-2xl border border-sky-200/80 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-500/25 disabled:opacity-60 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-                />
-              </form>
-            )}
-
-            {/* Upcoming & past appointments */}
-            <section className="space-y-2.5">
-              <h3 className="px-1 text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
-                {t('portalUpcomingAppointments')} ({upcomingAppointments.length})
-              </h3>
-              {upcomingAppointments.length === 0 ? (
-                <div className="glass-card rounded-3xl p-4 text-center text-xs text-slate-600 dark:text-slate-300">
-                  {t('portalNoAppointments')}
-                </div>
+                  {profileError && (
+                    <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{profileError}</p>
+                  )}
+                  {profileSuccess && (
+                    <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">{profileSuccess}</p>
+                  )}
+                  <div className="flex gap-2">
+                    {!isProfileIncomplete && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingProfile(false);
+                          setProfileError('');
+                          syncProfileDrafts(patient);
+                        }}
+                        className="flex-1 rounded-2xl border border-slate-200/80 bg-white/70 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-white dark:border-white/14 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
+                      >
+                        {t('cancel')}
+                      </button>
+                    )}
+                    <SaveActionButton
+                      type="submit"
+                      isLoading={isSavingProfile}
+                      hasError={Boolean(profileError)}
+                      label={t('portalSaveProfile')}
+                      loadingLabel={t('saving')}
+                      doneLabel={t('saved')}
+                      spinnerClassName="h-3.5 w-3.5"
+                      className="relative flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                    />
+                  </div>
+                </form>
               ) : (
-                upcomingAppointments.map((appt) => {
-                  const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
-                  return (
-                    <article key={appt.id} className="glass-card space-y-2 rounded-3xl p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 text-[15px] leading-snug font-bold text-slate-900 dark:text-white">
-                            <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                            <span>{formatDateTime(appt.appointment_time)}</span>
-                          </p>
-                          {appt.complaint_or_note && (
-                            <p className="mt-1 text-sm leading-normal text-slate-600 dark:text-slate-300">
-                              {appt.complaint_or_note}
-                            </p>
-                          )}
-                        </div>
-                        <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </div>
-                      {appt.treatments?.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 border-t border-slate-200/90 pt-2 dark:border-slate-700/80">
-                          {appt.treatments.map((tr) => (
-                            <span
-                              key={tr.id}
-                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-700 dark:border-sky-400/20 dark:text-sky-300"
-                            >
-                              <span>{tr.procedure_name}</span>
-                              <span>•</span>
-                              <span>{formatMoney(tr.price)}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-2xl border border-slate-200/70 bg-white/55 p-2.5 dark:border-white/10 dark:bg-slate-950/50">
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {t('phone')}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        {patient.phone ? formatUzbekPhoneDisplay(patient.phone) : t('notEntered')}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-200/70 bg-white/55 p-2.5 dark:border-white/10 dark:bg-slate-950/50">
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {t('birthDate')}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        {patient.birth_date ? isoToDisplayDate(patient.birth_date) : t('notEntered')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {stripTelegramPrefix(patient.telegram_username) && (
+                    <div className="rounded-2xl border border-slate-200/70 bg-white/55 p-2.5 dark:border-white/10 dark:bg-slate-950/50">
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Telegram
+                      </p>
+                      <p className="mt-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                        @{stripTelegramPrefix(patient.telegram_username)}
+                      </p>
+                    </div>
+                  )}
+
+                  {patient.medical_notes && (
+                    <div className="rounded-2xl border border-sky-200/70 bg-sky-500/8 p-3 dark:border-sky-400/20 dark:bg-sky-400/10">
+                      <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                        {t('portalDoctorNotes')}
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-800 dark:text-slate-100">
+                        {patient.medical_notes}
+                      </p>
+                    </div>
+                  )}
+
+                  {profileSuccess && (
+                    <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-300">
+                      {profileSuccess}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileSuccess('');
+                      setProfileError('');
+                      syncProfileDrafts(patient);
+                      setIsEditingProfile(true);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-sky-200/80 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/18 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {t('portalEditProfile')}
+                  </button>
+                </div>
               )}
-            </section>
+            </ProfileAccordionSection>
 
-            {pastAppointments.length > 0 && (
-              <section className="space-y-2.5">
-                <h3 className="px-1 text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
-                  {t('portalPastAppointments')} ({pastAppointments.length})
-                </h3>
-                {pastAppointments.map((appt) => {
-                  const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
-                  return (
-                    <article key={appt.id} className={`glass-card space-y-2 rounded-3xl p-4 ${appt.status === 'CANCELLED' ? 'opacity-65' : ''}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm leading-snug font-semibold text-slate-800 dark:text-slate-100">
-                          {formatDateTime(appt.appointment_time)}
-                        </p>
-                        <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </div>
-                      {appt.treatments?.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {appt.treatments.map((tr) => (
-                            <span
-                              key={tr.id}
-                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200"
-                            >
-                              <span>{tr.procedure_name}</span>
-                              <span>•</span>
-                              <span>{formatMoney(tr.price)}</span>
+            {/* Accordion 2: Interactive Read-Only Dental Chart (32 teeth) */}
+            <ProfileAccordionSection
+              title={t('toothChart')}
+              subtitle={t('portalToothChartSubtitle')}
+              icon={<Stethoscope className="h-4.5 w-4.5" />}
+              iconTone="emerald"
+              badge={`${markedTeethCount}/32`}
+              isOpen={openProfileSection === 'teeth'}
+              onToggle={() => toggleProfileSection('teeth')}
+            >
+              <ToothChart teeth={teeth} readOnly embedded t={t} />
+            </ProfileAccordionSection>
+
+            {/* Accordion 3: Upcoming & Past Appointments */}
+            <ProfileAccordionSection
+              title={t('portalStatVisits')}
+              subtitle={t('portalAppointmentsTabSubtitle')}
+              icon={<Calendar className="h-4.5 w-4.5" />}
+              iconTone="indigo"
+              badge={String(appointments.length)}
+              isOpen={openProfileSection === 'appointments'}
+              onToggle={() => toggleProfileSection('appointments')}
+            >
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <h4 className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                    {t('portalUpcomingAppointments')} ({upcomingAppointments.length})
+                  </h4>
+                  {upcomingAppointments.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-slate-200/80 p-3 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                      {t('portalNoAppointments')}
+                    </p>
+                  ) : (
+                    upcomingAppointments.map((appt) => {
+                      const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
+                      return (
+                        <article
+                          key={appt.id}
+                          className="space-y-2 rounded-2xl border border-slate-200/75 bg-white/60 p-3 dark:border-white/10 dark:bg-slate-950/55"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="flex items-center gap-1.5 text-sm leading-snug font-bold text-slate-900 dark:text-white">
+                                <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                                <span>{formatDateTime(appt.appointment_time)}</span>
+                              </p>
+                              {appt.complaint_or_note && (
+                                <p className="mt-1 text-xs leading-normal text-slate-600 dark:text-slate-300">
+                                  {appt.complaint_or_note}
+                                </p>
+                              )}
+                            </div>
+                            <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                              {badge.label}
                             </span>
-                          ))}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </section>
-            )}
+                          </div>
+                          {appt.treatments?.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 border-t border-slate-200/75 pt-2 dark:border-white/10">
+                              {appt.treatments.map((tr) => (
+                                <span
+                                  key={tr.id}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-400/20 dark:text-sky-300"
+                                >
+                                  <span>{tr.procedure_name}</span>
+                                  <span>•</span>
+                                  <span>{formatMoney(tr.price)}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
 
-            {/* Treatments history */}
-            <section className="glass-card space-y-2.5 rounded-3xl p-4">
-              <div className="flex items-center gap-2">
-                <ClipboardList className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                <h3 className="text-[15px] leading-snug font-bold text-slate-900 dark:text-white">
-                  {t('portalProvidedServices')}
-                </h3>
+                {pastAppointments.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-200/75 pt-3 dark:border-white/10">
+                    <h4 className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                      {t('portalPastAppointments')} ({pastAppointments.length})
+                    </h4>
+                    {pastAppointments.map((appt) => {
+                      const badge = getAppointmentStatusBadge(appt.status, t, appt.appointment_time);
+                      return (
+                        <article
+                          key={appt.id}
+                          className={`space-y-1.5 rounded-2xl border border-slate-200/75 bg-white/55 p-3 dark:border-white/10 dark:bg-slate-950/45 ${
+                            appt.status === 'CANCELLED' ? 'opacity-65' : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-xs leading-snug font-semibold text-slate-800 dark:text-slate-100">
+                              {formatDateTime(appt.appointment_time)}
+                            </p>
+                            <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                              {badge.label}
+                            </span>
+                          </div>
+                          {appt.treatments?.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {appt.treatments.map((tr) => (
+                                <span
+                                  key={tr.id}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/60 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/12 dark:bg-slate-950/60 dark:text-slate-200"
+                                >
+                                  <span>{tr.procedure_name}</span>
+                                  <span>•</span>
+                                  <span>{formatMoney(tr.price)}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
+            </ProfileAccordionSection>
+
+            {/* Accordion 4: Services / Treatments History */}
+            <ProfileAccordionSection
+              title={t('portalProvidedServices')}
+              subtitle={t('portalServicesTabSubtitle')}
+              icon={<ClipboardList className="h-4.5 w-4.5" />}
+              iconTone="slate"
+              badge={String(treatments.length)}
+              isOpen={openProfileSection === 'services'}
+              onToggle={() => toggleProfileSection('services')}
+            >
               {treatments.length === 0 ? (
-                <p className="text-sm text-slate-600 dark:text-slate-300">{t('portalNoServices')}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{t('portalNoServices')}</p>
               ) : (
-                <div className="divide-y divide-slate-200/90 dark:divide-slate-700/80">
+                <div className="divide-y divide-slate-200/80 dark:divide-white/10">
                   {treatments.map((tr) => (
                     <div key={tr.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                       <div className="min-w-0">
@@ -956,10 +1140,13 @@ export default function PatientPortal({
                         <p className="text-sm font-bold text-slate-900 dark:text-white">
                           {formatMoney(tr.price)}
                         </p>
-                        <span className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tr.is_paid
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
-                          : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                          }`}>
+                        <span
+                          className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            tr.is_paid
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                          }`}
+                        >
                           {t(tr.is_paid ? 'portalPaidBadge' : 'portalUnpaidBadge')}
                         </span>
                       </div>
@@ -967,7 +1154,7 @@ export default function PatientPortal({
                   ))}
                 </div>
               )}
-            </section>
+            </ProfileAccordionSection>
           </div>
         )}
 
