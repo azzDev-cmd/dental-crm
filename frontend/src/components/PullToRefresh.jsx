@@ -305,9 +305,9 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
         >
           <defs>
             <linearGradient id={gooGradId} x1="60" y1="0" x2="60" y2="96" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor={isDark ? '#1e293b' : '#ffffff'} />
-              <stop offset="55%" stopColor={isDark ? '#0f172a' : '#f0f9ff'} />
-              <stop offset="100%" stopColor={isDark ? '#0c4a6e' : '#bae6fd'} />
+              <stop offset="0%" stopColor={isDark ? '#0f2430' : '#ffffff'} />
+              <stop offset="55%" stopColor={isDark ? '#0a1c24' : '#f0fdfa'} />
+              <stop offset="100%" stopColor={isDark ? '#115e59' : '#99f6e4'} />
             </linearGradient>
           </defs>
 

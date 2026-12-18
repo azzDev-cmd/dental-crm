@@ -39,30 +39,30 @@ export default function PatientPromoCarousel({
       sky: {
         Icon: Percent,
         surface:
-          'from-sky-500 via-blue-600 to-cyan-500 dark:from-sky-600/95 dark:via-blue-700/95 dark:to-cyan-600/90',
-        orbTop: 'bg-white/25',
-        orbBottom: 'bg-cyan-200/25',
+          'from-teal-600 via-teal-700 to-cyan-700 dark:from-teal-600/95 dark:via-teal-700/95 dark:to-cyan-800/95',
+        orbTop: 'bg-white/22',
+        orbBottom: 'bg-teal-200/25',
       },
       emerald: {
         Icon: Sparkles,
         surface:
-          'from-emerald-500 via-teal-600 to-sky-600 dark:from-emerald-600/95 dark:via-teal-700/95 dark:to-sky-700/90',
+          'from-emerald-600 via-teal-600 to-cyan-700 dark:from-emerald-700/95 dark:via-teal-700/95 dark:to-cyan-800/95',
         orbTop: 'bg-white/22',
         orbBottom: 'bg-emerald-200/25',
       },
       indigo: {
         Icon: ShieldCheck,
         surface:
-          'from-indigo-500 via-violet-600 to-purple-600 dark:from-indigo-600/95 dark:via-violet-700/95 dark:to-purple-700/90',
-        orbTop: 'bg-white/22',
-        orbBottom: 'bg-fuchsia-200/20',
+          'from-cyan-700 via-slate-700 to-indigo-800 dark:from-cyan-800/95 dark:via-slate-800/95 dark:to-indigo-900/95',
+        orbTop: 'bg-white/20',
+        orbBottom: 'bg-cyan-200/20',
       },
       amber: {
         Icon: Gift,
         surface:
-          'from-amber-500 via-orange-500 to-rose-500 dark:from-amber-600/95 dark:via-orange-600/95 dark:to-rose-600/90',
-        orbTop: 'bg-white/24',
-        orbBottom: 'bg-yellow-200/25',
+          'from-amber-600 via-orange-600 to-rose-600 dark:from-amber-700/95 dark:via-orange-700/95 dark:to-rose-700/95',
+        orbTop: 'bg-white/22',
+        orbBottom: 'bg-amber-200/25',
       },
     };
 

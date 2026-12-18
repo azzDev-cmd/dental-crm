@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Clinical Pearl & Ocean Teal — unified Dentistry brand palette */
+@theme {
+  --color-sky-50: #f0fdfa;
+  --color-sky-100: #ccfbf1;
+  --color-sky-200: #99f6e4;
+  --color-sky-300: #5eead4;
+  --color-sky-400: #2dd4bf;
+  --color-sky-500: #14b8a6;
+  --color-sky-600: #0d9488;
+  --color-sky-700: #0f766e;
+  --color-sky-800: #115e59;
+  --color-sky-900: #134e4a;
+  --color-sky-950: #042f2e;
+}
+
 :root {
   --tg-header-pad: calc(
     max(12px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) +
@@ -107,11 +122,11 @@ body {
 
 @layer components {
   .glass-card {
-    border: 1px solid rgb(255 255 255 / 80%);
-    background-color: rgb(255 255 255 / 65%);
+    border: 1px solid rgb(204 238 235 / 78%);
+    background-color: rgb(255 255 255 / 78%);
     box-shadow:
-      0 8px 30px rgb(15 23 42 / 5%),
-      inset 0 1px 0 0 rgb(255 255 255 / 80%);
+      0 8px 28px rgb(13 148 136 / 6%),
+      inset 0 1px 0 0 rgb(255 255 255 / 88%);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
     transition:
@@ -123,50 +138,50 @@ body {
   }
 
   .dark .glass-card {
-    border-color: rgb(255 255 255 / 10%);
-    background-color: rgb(15 23 42 / 55%);
+    border-color: rgb(94 234 212 / 12%);
+    background-color: rgb(11 26 34 / 68%);
     box-shadow:
-      0 8px 30px rgb(0 0 0 / 35%),
-      inset 0 1px 0 0 rgb(255 255 255 / 8%);
+      0 8px 30px rgb(0 0 0 / 42%),
+      inset 0 1px 0 0 rgb(204 251 241 / 7%);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
   }
 
   .glass-modal {
-    border: 1px solid rgb(226 232 240 / 80%);
-    background-color: rgb(255 255 255 / 85%);
+    border: 1px solid rgb(204 238 235 / 85%);
+    background-color: rgb(250 253 253 / 92%);
     box-shadow:
-      0 25px 50px -12px rgb(15 23 42 / 18%),
-      inset 0 1px 0 0 rgb(255 255 255 / 85%);
+      0 25px 50px -12px rgb(15 41 46 / 18%),
+      inset 0 1px 0 0 rgb(255 255 255 / 92%);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
   }
 
   .dark .glass-modal {
-    border-color: rgb(255 255 255 / 10%);
-    background-color: rgb(15 23 42 / 80%);
+    border-color: rgb(94 234 212 / 14%);
+    background-color: rgb(10 24 32 / 88%);
     box-shadow:
-      0 25px 50px -12px rgb(0 0 0 / 60%),
-      inset 0 1px 0 0 rgb(255 255 255 / 10%);
+      0 25px 50px -12px rgb(0 0 0 / 64%),
+      inset 0 1px 0 0 rgb(204 251 241 / 9%);
   }
 
   .glass-popover {
-    border: 1px solid rgb(255 255 255 / 85%);
-    background-color: rgb(255 255 255 / 88%);
+    border: 1px solid rgb(204 238 235 / 88%);
+    background-color: rgb(255 255 255 / 92%);
     box-shadow:
-      0 18px 40px -12px rgb(15 23 42 / 18%),
-      0 4px 12px -2px rgb(15 23 42 / 8%),
-      inset 0 1px 0 0 rgb(255 255 255 / 90%);
+      0 18px 40px -12px rgb(15 41 46 / 18%),
+      0 4px 12px -2px rgb(13 148 136 / 9%),
+      inset 0 1px 0 0 rgb(255 255 255 / 92%);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
   }
 
   .dark .glass-popover {
-    border-color: rgb(255 255 255 / 14%);
-    background-color: rgb(15 23 42 / 88%);
+    border-color: rgb(94 234 212 / 16%);
+    background-color: rgb(10 25 33 / 92%);
     box-shadow:
-      0 20px 44px -10px rgb(0 0 0 / 65%),
-      inset 0 1px 0 0 rgb(255 255 255 / 12%);
+      0 20px 44px -10px rgb(0 0 0 / 68%),
+      inset 0 1px 0 0 rgb(204 251 241 / 11%);
   }
 
   .patients-search {
@@ -197,7 +212,7 @@ body {
 
   .dark .bg-sky-50,
   .dark .bg-sky-100 {
-    background-color: rgb(56 189 248 / 14%);
+    background-color: rgb(45 212 191 / 15%);
   }
 
   .dark .bg-indigo-50 {

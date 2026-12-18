@@ -33,7 +33,7 @@ export default class ErrorBoundary extends React.Component {
     }
 
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] p-5 text-slate-900 dark:bg-[#070B12] dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F3F8F9] p-5 text-slate-900 dark:bg-[#061116] dark:text-slate-100">
         <div className="glass-card w-full max-w-sm rounded-3xl p-6 text-center">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:bg-rose-400/20 dark:text-rose-300">
             <AlertCircle className="h-6 w-6" />

@@ -3571,7 +3571,7 @@ export default function App() {
 
   if (portalRole === 'checking') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 px-6 text-slate-900 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
         <div className="glass-modal flex items-center gap-3 rounded-3xl px-6 py-4 text-sm font-semibold shadow-xl">
           <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
           <span>{t('loading')}</span>
@@ -3582,7 +3582,7 @@ export default function App() {
 
   if (portalRole === 'error') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 px-6 text-slate-900 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 px-6 text-slate-900 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
         <div className="glass-modal modal-surface-enter w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
@@ -3652,13 +3652,13 @@ export default function App() {
 
   return (
     <>
-      <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F2F4F7] bg-gradient-to-br from-[#F2F4F7] via-[#F2F4F7] to-sky-50/60 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#070B12] dark:to-[#0c1424] dark:text-slate-100">
+      <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
       <SnowEffect />
       <PullToRefresh onRefresh={handleRefresh} isRefreshing={isRefreshing} />
       <header className="app-header sticky top-0 z-[42] shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-white/70 bg-white/65 shadow-sm shadow-sky-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-white/15 dark:bg-[#0F172A]/85"
+          className="pointer-events-none absolute inset-0 border-b border-teal-100/80 bg-white/75 shadow-sm shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/15 dark:bg-[#091822]/88"
         />
         <HeaderWinterScene />
         <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
@@ -4222,7 +4222,7 @@ export default function App() {
 
             <div className="glass-card relative mb-3 overflow-visible rounded-3xl">
               <ButtonSnowCap variant="card" />
-              <div className="rounded-t-3xl bg-linear-to-br from-sky-500/90 to-blue-600/90 p-5 text-white backdrop-blur-md">
+              <div className="rounded-t-3xl bg-linear-to-br from-teal-600/95 via-teal-600/95 to-cyan-700/95 p-5 text-white backdrop-blur-md">
                 <div className="flex items-center gap-3.5">
                   <DoctorAvatar
                     name={doctorProfile.name}

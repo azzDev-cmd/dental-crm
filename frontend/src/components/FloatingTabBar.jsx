@@ -93,7 +93,7 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
       }`}
     >
       <nav
-        className={`app-bottom-nav relative mx-auto max-w-md rounded-3xl border border-white/80 bg-white/70 px-2 py-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-2xl transition-colors duration-200 dark:border-white/18 dark:bg-[#111827]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.65)] ${
+        className={`app-bottom-nav relative mx-auto max-w-md rounded-3xl border border-teal-100/85 bg-white/80 px-2 py-1.5 shadow-lg shadow-teal-950/10 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/18 dark:bg-[#091822]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >

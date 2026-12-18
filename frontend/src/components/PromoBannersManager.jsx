@@ -4,10 +4,10 @@ import { dentalApi } from '../api';
 import SaveActionButton from './SaveActionButton';
 
 const THEME_OPTIONS = [
-  { id: 'sky', swatch: 'from-sky-500 to-cyan-500' },
-  { id: 'emerald', swatch: 'from-emerald-500 to-teal-600' },
-  { id: 'indigo', swatch: 'from-indigo-500 to-violet-600' },
-  { id: 'amber', swatch: 'from-amber-500 to-rose-500' },
+  { id: 'sky', swatch: 'from-teal-600 to-cyan-700' },
+  { id: 'emerald', swatch: 'from-emerald-600 to-teal-600' },
+  { id: 'indigo', swatch: 'from-cyan-700 to-indigo-800' },
+  { id: 'amber', swatch: 'from-amber-600 to-rose-600' },
 ];
 
 const EMPTY_DRAFT = {
