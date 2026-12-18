@@ -123,6 +123,9 @@ function createCrownGeometry(spec, dirY, isLowerIncisor) {
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (dirY < 0) {
+    flipGeometryWinding(geo);
+  }
   geo.computeVertexNormals();
   return geo;
 }
@@ -135,6 +138,7 @@ function createSingleRootGeometry(radiusTop, rootLen, dirY, curveX = 0, curveZ =
   geo.translate(0, rootLen / 2, 0);
   if (dirY < 0) {
     geo.scale(1, -1, 1);
+    flipGeometryWinding(geo);
   }
 
   const pos = geo.attributes.position;
@@ -176,15 +180,67 @@ function flipGeometryWinding(geo) {
 }
 
 /**
- * Solid, smooth, closed U-shaped jaw gum + full palate/floor dome (like the 3D mouth illustration).
+ * Generates the signature Onboarding rosy-pink gum texture with soft oval root highlights
+ * and a delicate scalloped gingival highlight line along the tooth necks.
+ */
+function createOnboardingGumTexture() {
+  const w = 1024;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Vertical rose-pink gradient matching DentalOnboarding.jsx
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#f48692');
+  grad.addColorStop(0.42, '#ee7482');
+  grad.addColorStop(0.78, '#e36372');
+  grad.addColorStop(1.0, '#d65363');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft lighter-pink vertical oval root highlights (one per tooth across the 16-tooth arch)
+  ctx.fillStyle = 'rgba(255, 198, 206, 0.34)';
+  for (let i = 0; i < 16; i += 1) {
+    const cx = ((i + 0.5) / 16) * w;
+    ctx.beginPath();
+    ctx.ellipse(cx, h * 0.52, w / 46, h * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Delicate scalloped gingival margin highlight line near the tooth collar (v ≈ 0.16)
+  ctx.strokeStyle = 'rgba(255, 224, 229, 0.42)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 4) {
+    const wave = Math.abs(Math.sin((x / w) * Math.PI * 16));
+    const y = h * 0.18 - wave * 12;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Sleek, watertight, solid U-shaped Onboarding-style gum arch (no bulky flat top slab,
+ * rounded retromolar ends, scalloped collar around every tooth neck).
  */
 function createSolidJawBase(rx, rz, dirY) {
-  const outerPad = 0.22;
-  const maxAngle = Math.PI * 0.62;
-  const steps = 96;
+  const outerPad = 0.24;
+  const innerPad = 0.23;
+  const maxAngle = Math.PI * 0.61;
+  const steps = 80;
 
-  // Build a FULL closed D-shaped jaw dome (fills the palate roof on top & mouth floor on bottom)
   const shape = new THREE.Shape();
+
+  // Outer horseshoe arch
   for (let i = 0; i <= steps; i += 1) {
     const theta = -maxAngle + (i / steps) * (maxAngle * 2);
     const x = Math.sin(theta) * (rx + outerPad);
@@ -192,43 +248,88 @@ function createSolidJawBase(rx, rz, dirY) {
     if (i === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   }
-  const backY = -(Math.cos(maxAngle) * (rz + outerPad) - 0.18);
-  shape.quadraticCurveTo(0, backY + 0.42, -Math.sin(maxAngle) * (rx + outerPad), backY);
+
+  // Smooth rounded left end cap behind tooth 28/38
+  const lOutX = Math.sin(maxAngle) * (rx + outerPad);
+  const lOutY = -(Math.cos(maxAngle) * (rz + outerPad) - 0.18);
+  const lInX = Math.sin(maxAngle) * (rx - innerPad);
+  const lInY = -(Math.cos(maxAngle) * (rz - innerPad) - 0.18);
+  shape.quadraticCurveTo(
+    (lOutX + lInX) / 2 + Math.cos(maxAngle) * 0.15,
+    (lOutY + lInY) / 2 + Math.sin(maxAngle) * 0.15,
+    lInX,
+    lInY
+  );
+
+  // Inner horseshoe arch
+  for (let i = steps - 1; i >= 0; i -= 1) {
+    const theta = -maxAngle + (i / steps) * (maxAngle * 2);
+    const x = Math.sin(theta) * (rx - innerPad);
+    const y = -(Math.cos(theta) * (rz - innerPad) - 0.18);
+    shape.lineTo(x, y);
+  }
+
+  // Smooth rounded right end cap behind tooth 18/48
+  const rOutX = Math.sin(-maxAngle) * (rx + outerPad);
+  const rOutY = -(Math.cos(-maxAngle) * (rz + outerPad) - 0.18);
+  const rInX = Math.sin(-maxAngle) * (rx - innerPad);
+  const rInY = -(Math.cos(-maxAngle) * (rz - innerPad) - 0.18);
+  shape.quadraticCurveTo(
+    (rOutX + rInX) / 2 - Math.cos(maxAngle) * 0.15,
+    (rOutY + rInY) / 2 + Math.sin(maxAngle) * 0.15,
+    rOutX,
+    rOutY
+  );
   shape.closePath();
 
-  const extrudeDepth = 0.18;
-  const bevelThickness = 0.15;
+  const extrudeDepth = 0.24;
+  const bevelThickness = 0.14;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: extrudeDepth,
     bevelEnabled: true,
     bevelThickness,
-    bevelSize: 0.11,
+    bevelSize: 0.08,
     bevelSegments: 8,
-    curveSegments: 36,
+    curveSegments: 32,
   });
 
   geo.rotateX(-Math.PI / 2);
 
-  // Carve a concave mouth cavity inside the teeth arch so the gum never pokes into the inner tooth faces
+  // Sculpt subtle scalloped gumline wave along the tooth-facing rim
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const normR = Math.hypot(x / rx, (z + 0.18) / rz);
-    if (y < bevelThickness + 0.08 && normR < 0.9) {
-      const cavityFactor = Math.cos((normR / 0.9) * (Math.PI / 2));
-      pos.setY(i, y + cavityFactor * 0.28);
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    if (py < 0.06) {
+      const angle = Math.atan2(px, pz + 0.18);
+      const u = Math.max(0, Math.min(1, angle / (maxAngle * 2) + 0.5));
+      const scallop = Math.abs(Math.sin(u * Math.PI * 16)) * 0.04;
+      pos.setY(i, py - scallop);
     }
   }
 
-  // Position gum margin cleanly at y = +0.02 (upper) / -0.02 (lower), right at the tooth necks
   if (dirY > 0) {
-    geo.translate(0, bevelThickness + 0.02, 0);
+    geo.translate(0, bevelThickness + 0.01, 0);
   } else {
     geo.scale(1, -1, 1);
-    geo.translate(0, -(bevelThickness + 0.02), 0);
+    geo.translate(0, -(bevelThickness + 0.01), 0);
     flipGeometryWinding(geo);
+  }
+
+  // Map clean cylindrical UVs so the onboarding root ovals align with every tooth
+  const uvAttr = geo.attributes.uv;
+  if (uvAttr) {
+    for (let i = 0; i < pos.count; i += 1) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const angle = Math.atan2(px, pz + 0.18);
+      const u = Math.max(0, Math.min(1, angle / (maxAngle * 2) + 0.5));
+      const v = Math.max(0, Math.min(1, Math.abs(py) / 0.52));
+      uvAttr.setXY(i, u, v);
+    }
+    uvAttr.needsUpdate = true;
   }
 
   geo.computeVertexNormals();
@@ -265,25 +366,6 @@ function createTongueGeometry() {
     pos.setXYZ(i, x, y, z);
   }
 
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Curved back cheek/throat wall seamlessly uniting the upper & lower jaws at the back.
- */
-function createOralBackWall() {
-  const geo = new THREE.CylinderGeometry(1.76, 1.66, 1.32, 32, 8, false, Math.PI * 0.62, Math.PI * 0.76);
-  // Make the curved back wall slightly thicker/solid by using a gentle inward-bulging shell
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    // Soft vertical pillow curve
-    const belly = 1 - (y * y) * 0.06;
-    pos.setXYZ(i, x * belly, y, z * belly - 0.18);
-  }
   geo.computeVertexNormals();
   return geo;
 }
@@ -417,22 +499,11 @@ export default function DentalJaw3D({
     lowerJawGroup.rotation.x = 0.16;
     jawRoot.add(lowerJawGroup);
 
-    // Smooth velvety salmon-coral gum material (matching reference image!)
+    // Onboarding-style rosy-pink scalloped gum material
+    const gumTex = createOnboardingGumTexture();
     const gumMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xd95f5a,
-      roughness: 0.48,
-      metalness: 0.0,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.38,
-      transparent: false,
-      opacity: 1,
-      depthWrite: true,
-    });
-
-    // Warm rosy-coral tongue material
-    const tongueMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xd95658,
-      roughness: 0.46,
+      map: gumTex,
+      roughness: 0.44,
       metalness: 0.0,
       clearcoat: 0.22,
       clearcoatRoughness: 0.34,
@@ -441,30 +512,30 @@ export default function DentalJaw3D({
       depthWrite: true,
     });
 
-    // Deep warm interior mouth wall connecting upper & lower jaw at the back
-    const backWallMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xb03c3b,
-      roughness: 0.58,
+    // Warm rosy-coral tongue material
+    const tongueMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0xe46774,
+      roughness: 0.46,
       metalness: 0.0,
-      clearcoat: 0.08,
-      side: THREE.DoubleSide,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.34,
       transparent: false,
       opacity: 1,
       depthWrite: true,
     });
 
-    const oralTissueMaterials = [gumMaterial, tongueMaterial, backWallMaterial];
+    const oralTissueMaterials = [gumMaterial, tongueMaterial];
     const geometriesToDispose = [];
     const materialsToDispose = [...oralTissueMaterials];
+    const texturesToDispose = [gumTex];
     const toothEntries = new Map();
     const pickableMeshes = [];
 
-    // Solid upper palate + gums & lower floor + gums
+    // Sleek solid U-shaped Onboarding gums & sculpted 3D tongue
     const upperJawBaseGeo = createSolidJawBase(1.48, 1.82, 1);
     const lowerJawBaseGeo = createSolidJawBase(1.38, 1.72, -1);
     const tongueGeo = createTongueGeometry();
-    const backWallGeo = createOralBackWall();
-    geometriesToDispose.push(upperJawBaseGeo, lowerJawBaseGeo, tongueGeo, backWallGeo);
+    geometriesToDispose.push(upperJawBaseGeo, lowerJawBaseGeo, tongueGeo);
 
     const upperJawMesh = new THREE.Mesh(upperJawBaseGeo, gumMaterial);
     upperJawGroup.add(upperJawMesh);
@@ -474,14 +545,9 @@ export default function DentalJaw3D({
 
     // Sculpted 3D Tongue nestled cleanly inside the lower jaw without touching the teeth
     const tongueMesh = new THREE.Mesh(tongueGeo, tongueMaterial);
-    tongueMesh.position.set(0, -0.02, -0.18);
+    tongueMesh.position.set(0, -0.06, -0.18);
     tongueMesh.rotation.x = 0.05;
     lowerJawGroup.add(tongueMesh);
-
-    // Smooth back cheek/throat wall connecting the jaws
-    const backWallMesh = new THREE.Mesh(backWallGeo, backWallMaterial);
-    backWallMesh.position.set(0, -0.02, -0.18);
-    jawRoot.add(backWallMesh);
 
     // Place all 32 anatomical FDI teeth along the upper & lower arches
     for (const arch of JAW_ARCHES) {
@@ -821,6 +887,7 @@ export default function DentalJaw3D({
       envRT.dispose();
       geometriesToDispose.forEach((g) => g.dispose());
       materialsToDispose.forEach((m) => m.dispose());
+      texturesToDispose.forEach((tex) => tex.dispose());
       renderer.dispose();
     };
   }, []);
