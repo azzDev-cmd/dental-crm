@@ -179,11 +179,11 @@ function flipGeometryWinding(geo) {
  * Solid, smooth, closed U-shaped jaw gum + full palate/floor dome (like the 3D mouth illustration).
  */
 function createSolidJawBase(rx, rz, dirY) {
-  const outerPad = 0.28;
-  const maxAngle = Math.PI * 0.63;
-  const steps = 44;
+  const outerPad = 0.22;
+  const maxAngle = Math.PI * 0.62;
+  const steps = 96;
 
-  // Build a FULL closed D-shaped jaw dome (fills the palate roof on top & mouth floor on bottom!)
+  // Build a FULL closed D-shaped jaw dome (fills the palate roof on top & mouth floor on bottom)
   const shape = new THREE.Shape();
   for (let i = 0; i <= steps; i += 1) {
     const theta = -maxAngle + (i / steps) * (maxAngle * 2);
@@ -192,43 +192,42 @@ function createSolidJawBase(rx, rz, dirY) {
     if (i === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   }
-  // Smooth curved posterior wall closing the back of the palate / floor cleanly
   const backY = -(Math.cos(maxAngle) * (rz + outerPad) - 0.18);
-  shape.quadraticCurveTo(0, backY + 0.45, -Math.sin(maxAngle) * (rx + outerPad), backY);
+  shape.quadraticCurveTo(0, backY + 0.42, -Math.sin(maxAngle) * (rx + outerPad), backY);
   shape.closePath();
 
-  const extrudeDepth = 0.28;
-  const bevelThickness = 0.16;
+  const extrudeDepth = 0.18;
+  const bevelThickness = 0.15;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: extrudeDepth,
     bevelEnabled: true,
     bevelThickness,
-    bevelSize: 0.12,
-    bevelSegments: 7,
-    curveSegments: 28,
+    bevelSize: 0.11,
+    bevelSegments: 8,
+    curveSegments: 36,
   });
 
   geo.rotateX(-Math.PI / 2);
 
-  // Carve a gentle concave palate arch inside the mouth so teeth sit on a raised alveolar rim
+  // Carve a concave mouth cavity inside the teeth arch so the gum never pokes into the inner tooth faces
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const normR = Math.hypot(x / rx, (z + 0.18) / rz);
-    // Inside the teeth arch (normR < 0.85), gently indent the roof/floor for a realistic mouth cavity
-    if (y < bevelThickness + 0.08 && normR < 0.88) {
-      const cavityFactor = Math.cos((normR / 0.88) * (Math.PI / 2));
-      pos.setY(i, y + cavityFactor * 0.22);
+    if (y < bevelThickness + 0.08 && normR < 0.9) {
+      const cavityFactor = Math.cos((normR / 0.9) * (Math.PI / 2));
+      pos.setY(i, y + cavityFactor * 0.28);
     }
   }
 
+  // Position gum margin cleanly at y = +0.02 (upper) / -0.02 (lower), right at the tooth necks
   if (dirY > 0) {
-    geo.translate(0, bevelThickness - 0.04, 0);
+    geo.translate(0, bevelThickness + 0.02, 0);
   } else {
     geo.scale(1, -1, 1);
-    geo.translate(0, -(bevelThickness - 0.04), 0);
+    geo.translate(0, -(bevelThickness + 0.02), 0);
     flipGeometryWinding(geo);
   }
 
@@ -238,7 +237,7 @@ function createSolidJawBase(rx, rz, dirY) {
 
 /**
  * Creates a smooth sculpted 3D tongue with the soft anatomical center groove (median sulcus)
- * resting naturally inside the lower jaw.
+ * resting cleanly inside the lower jaw without intersecting any lower teeth.
  */
 function createTongueGeometry() {
   const geo = new THREE.SphereGeometry(1, 36, 26);
@@ -247,22 +246,19 @@ function createTongueGeometry() {
 
   for (let i = 0; i < pos.count; i += 1) {
     v.fromBufferAttribute(pos, i);
-    // Stretch into tongue proportions: wider in back (-z), gently rounded & tapered toward front (+z)
-    const frontFactor = Math.max(0, v.z); // 0..1 toward tip
-    const widthScale = 1.08 * (1 - frontFactor * 0.24);
-    const lengthScale = 1.38;
-    const heightScale = 0.44 * (1 - frontFactor * 0.34);
+    const frontFactor = Math.max(0, v.z);
+    const widthScale = 0.86 * (1 - frontFactor * 0.28);
+    const lengthScale = 1.12;
+    const heightScale = 0.32 * (1 - frontFactor * 0.34);
 
     let x = v.x * widthScale;
     let y = v.y * heightScale;
     let z = v.z * lengthScale;
 
-    // Gentle upward arch toward the middle and soft downward slope at the tip
-    y += Math.cos(v.z * Math.PI * 0.5) * 0.1 - frontFactor * 0.14;
+    y += Math.cos(v.z * Math.PI * 0.5) * 0.08 - frontFactor * 0.1;
 
-    // Soft central median groove along the top surface of the tongue (just like the reference!)
     if (v.y > 0) {
-      const groove = Math.exp(-x * x * 10) * 0.11 * Math.max(0, 1 - Math.abs(v.z) * 0.85);
+      const groove = Math.exp(-x * x * 12) * 0.095 * Math.max(0, 1 - Math.abs(v.z) * 0.85);
       y -= groove;
     }
 
@@ -476,10 +472,10 @@ export default function DentalJaw3D({
     const lowerJawMesh = new THREE.Mesh(lowerJawBaseGeo, gumMaterial);
     lowerJawGroup.add(lowerJawMesh);
 
-    // Sculpted 3D Tongue nestled inside the lower jaw
+    // Sculpted 3D Tongue nestled cleanly inside the lower jaw without touching the teeth
     const tongueMesh = new THREE.Mesh(tongueGeo, tongueMaterial);
-    tongueMesh.position.set(0, 0.12, -0.04);
-    tongueMesh.rotation.x = 0.06;
+    tongueMesh.position.set(0, -0.02, -0.18);
+    tongueMesh.rotation.x = 0.05;
     lowerJawGroup.add(tongueMesh);
 
     // Smooth back cheek/throat wall connecting the jaws
