@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { Box, Check, Grid3x3, Loader2, X } from 'lucide-react';
+import DentalJaw3D from './DentalJaw3D';
 import SaveActionButton from './SaveActionButton';
 import { scheduleScrollExpandedIntoView } from '../utils/scrollIntoViewSmart';
 
@@ -119,6 +120,7 @@ export default function ToothChart({
   const [selectedTooth, setSelectedTooth] = useState(null);
   const [draftStatus, setDraftStatus] = useState('healthy');
   const [draftNote, setDraftNote] = useState('');
+  const [viewMode, setViewMode] = useState('3d');
   const editorRef = useRef(null);
 
   useEffect(() => {
@@ -235,27 +237,76 @@ export default function ToothChart({
         </div>
       )}
 
-      <div className="space-y-2.5">
-        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
-          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            {t('upperJaw')}
-          </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {renderQuadrant(FDI_UPPER_RIGHT, `${t('rightSide')} (18–11)`)}
-            {renderQuadrant(FDI_UPPER_LEFT, `${t('leftSide')} (21–28)`)}
-          </div>
+      {/* 3D Model / 2D Grid switcher */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="inline-flex rounded-2xl border border-slate-200/80 bg-white/65 p-0.5 dark:border-white/12 dark:bg-slate-950/60">
+          <button
+            type="button"
+            onClick={() => setViewMode('3d')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition ${
+              viewMode === '3d'
+                ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Box className="h-3.5 w-3.5" />
+            {t('tooth3dTab')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('2d')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition ${
+              viewMode === '2d'
+                ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Grid3x3 className="h-3.5 w-3.5" />
+            {t('tooth2dTab')}
+          </button>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
-          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            {t('lowerJaw')}
-          </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {renderQuadrant(FDI_LOWER_RIGHT, `${t('rightSide')} (48–41)`)}
-            {renderQuadrant(FDI_LOWER_LEFT, `${t('leftSide')} (31–38)`)}
+        {selectedTooth && (
+          <button
+            type="button"
+            onClick={handleCloseEditor}
+            className="text-xs font-semibold text-sky-700 transition hover:underline dark:text-sky-300"
+          >
+            {t('tooth3dShowAll')}
+          </button>
+        )}
+      </div>
+
+      {viewMode === '3d' ? (
+        <DentalJaw3D
+          teethMap={teethMap}
+          selectedTooth={selectedTooth}
+          onSelectTooth={handleSelectTooth}
+          t={t}
+        />
+      ) : (
+        <div className="space-y-2.5">
+          <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
+            <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {t('upperJaw')}
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {renderQuadrant(FDI_UPPER_RIGHT, `${t('rightSide')} (18–11)`)}
+              {renderQuadrant(FDI_UPPER_LEFT, `${t('leftSide')} (21–28)`)}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/70 bg-white/45 p-2.5 backdrop-blur-md dark:border-white/12 dark:bg-slate-950/55">
+            <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {t('lowerJaw')}
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {renderQuadrant(FDI_LOWER_RIGHT, `${t('rightSide')} (48–41)`)}
+              {renderQuadrant(FDI_LOWER_LEFT, `${t('leftSide')} (31–38)`)}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {TOOTH_STATUS_OPTIONS.map((option) => (
