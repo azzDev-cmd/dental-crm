@@ -319,6 +319,13 @@ body {
     padding-bottom: 1.75rem !important;
   }
 
+  .modal-backdrop-shell input,
+  .modal-backdrop-shell select,
+  .modal-backdrop-shell textarea {
+    scroll-margin-top: 12px !important;
+    scroll-margin-bottom: 12px !important;
+  }
+
   .dark .hover\:bg-slate-50:hover,
   .dark .hover\:bg-slate-100:hover,
   .dark .hover\:bg-slate-200:hover {

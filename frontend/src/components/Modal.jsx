@@ -35,26 +35,17 @@ export default function Modal({
   }, [onCloseComplete]);
 
   useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') return undefined;
-    const backdropEl = backdropRef.current;
-    const vv = window.visualViewport;
-    if (!backdropEl || !vv) return undefined;
+    if (!isOpen || typeof document === 'undefined') return undefined;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
 
-    const syncViewport = () => {
-      backdropEl.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
-      backdropEl.style.height = `${Math.round(vv.height)}px`;
-      backdropEl.style.bottom = 'auto';
-    };
-
-    syncViewport();
-    vv.addEventListener('resize', syncViewport);
-    vv.addEventListener('scroll', syncViewport);
     return () => {
-      vv.removeEventListener('resize', syncViewport);
-      vv.removeEventListener('scroll', syncViewport);
-      backdropEl.style.top = '';
-      backdropEl.style.height = '';
-      backdropEl.style.bottom = '';
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
     };
   }, [isOpen]);
 
