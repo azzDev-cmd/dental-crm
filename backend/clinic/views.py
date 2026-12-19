@@ -1,4 +1,5 @@
 import calendar
+import logging
 import secrets
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -39,9 +40,12 @@ from .telegram import (
     TelegramError,
     ensure_telegram_webhook,
     get_bot_username,
+    get_telegram_chat,
     send_telegram_message,
     validate_web_app_init_data,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class PatientViewSet(viewsets.ModelViewSet):
@@ -111,6 +115,26 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
+        if (
+            instance.telegram_chat_id
+            and not instance.telegram_username
+            and not instance.telegram_display_name
+            and (settings.TELEGRAM_BOT_TOKEN or "").strip()
+        ):
+            try:
+                chat_info = get_telegram_chat(instance.telegram_chat_id, timeout=2.5)
+                if chat_info:
+                    update_fields = []
+                    if chat_info.get("display_name"):
+                        instance.telegram_display_name = chat_info["display_name"]
+                        update_fields.append("telegram_display_name")
+                    if chat_info.get("username") and not instance.telegram_username:
+                        instance.telegram_username = chat_info["username"]
+                        update_fields.append("telegram_username")
+                    if update_fields:
+                        instance.save(update_fields=update_fields)
+            except Exception:
+                logger.debug("Could not fetch Telegram getChat for patient %s", instance.pk, exc_info=True)
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 

@@ -4736,6 +4736,14 @@ export default function App() {
                               href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => {
+                                const tg = window.Telegram?.WebApp;
+                                const url = `https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`;
+                                if (tg?.openTelegramLink) {
+                                  e.preventDefault();
+                                  tg.openTelegramLink(url);
+                                }
+                              }}
                               className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
                             >
                               <Send className="h-3.5 w-3.5 shrink-0" />
@@ -4747,7 +4755,9 @@ export default function App() {
                               className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
                             >
                               <Send className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{patientDetails.full_name}</span>
+                              <span className="truncate">
+                                {patientDetails.telegram_display_name || patientDetails.full_name}
+                              </span>
                             </a>
                           ) : (
                             <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">

@@ -32,6 +32,7 @@ class Patient(models.Model):
         help_text="Masalan: +998901234567"
     )
     telegram_username = models.CharField(max_length=64, blank=True, null=True, verbose_name="Telegram username")
+    telegram_display_name = models.CharField(max_length=128, blank=True, default='', verbose_name="Telegram profil nomi")
     telegram_chat_id = models.BigIntegerField(
         blank=True,
         null=True,

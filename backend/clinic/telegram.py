@@ -147,6 +147,23 @@ def answer_callback_query(callback_query_id, text="", timeout=5):
     return telegram_api_request("answerCallbackQuery", payload, timeout=timeout)
 
 
+def get_telegram_chat(chat_id, timeout=2.5):
+    """Fetch basic Telegram profile info (username, display_name) for a linked chat_id."""
+    if not chat_id:
+        return None
+    result = telegram_api_request("getChat", {"chat_id": chat_id}, timeout=timeout)
+    if not isinstance(result, dict):
+        return None
+    first = str(result.get("first_name") or "").strip()
+    last = str(result.get("last_name") or "").strip()
+    display_name = f"{first} {last}".strip()[:128]
+    username = str(result.get("username") or "").strip().lstrip("@")[:64]
+    return {
+        "display_name": display_name,
+        "username": username,
+    }
+
+
 def parse_verified_web_app_data(init_data):
     """Validate Telegram Mini App initData and return parsed user details if valid."""
     token = (settings.TELEGRAM_BOT_TOKEN or "").strip()

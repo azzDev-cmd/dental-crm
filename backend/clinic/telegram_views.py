@@ -972,6 +972,7 @@ def telegram_link_webapp(request):
 
     chat_id = auth_data["user_id"]
     incoming_username = auth_data.get("username", "")
+    incoming_display_name = f"{auth_data.get('first_name', '')} {auth_data.get('last_name', '')}".strip()[:128]
     token_payload = str(body.get("start_param") or body.get("token") or auth_data.get("start_param") or "").strip()
 
     now = timezone.now()
@@ -992,9 +993,14 @@ def telegram_link_webapp(request):
                         patient = None
                     else:
                         patient.telegram_chat_id = chat_id
+                        update_fields = ["telegram_chat_id"]
                         if incoming_username:
                             patient.telegram_username = incoming_username
-                        patient.save(update_fields=["telegram_chat_id", "telegram_username"])
+                            update_fields.append("telegram_username")
+                        if incoming_display_name:
+                            patient.telegram_display_name = incoming_display_name
+                            update_fields.append("telegram_display_name")
+                        patient.save(update_fields=update_fields)
                         linked = True
 
             if not linked and not conflict:

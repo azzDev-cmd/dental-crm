@@ -119,6 +119,7 @@ def resolve_or_create_telegram_patient(
     clean_username = str(username or '').strip().lstrip('@')
     clean_first = str(first_name or '').strip()[:100]
     clean_last = str(last_name or '').strip()[:100]
+    clean_display_name = f"{clean_first} {clean_last}".strip()[:128]
     clean_token = str(token_payload or '').strip()
     now = timezone.now()
 
@@ -142,14 +143,23 @@ def resolve_or_create_telegram_patient(
                 if clean_username and token_patient.telegram_username != clean_username:
                     token_patient.telegram_username = clean_username
                     update_fields.append('telegram_username')
+                if clean_display_name and token_patient.telegram_display_name != clean_display_name:
+                    token_patient.telegram_display_name = clean_display_name
+                    update_fields.append('telegram_display_name')
                 token_patient.save(update_fields=update_fields)
                 return token_patient, False, None
 
         existing = Patient.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
         if existing is not None:
+            update_fields = []
             if clean_username and existing.telegram_username != clean_username:
                 existing.telegram_username = clean_username
-                existing.save(update_fields=['telegram_username'])
+                update_fields.append('telegram_username')
+            if clean_display_name and existing.telegram_display_name != clean_display_name:
+                existing.telegram_display_name = clean_display_name
+                update_fields.append('telegram_display_name')
+            if update_fields:
+                existing.save(update_fields=update_fields)
             return existing, False, None
 
         if clean_username:
@@ -163,7 +173,8 @@ def resolve_or_create_telegram_patient(
                 matched = matches[0]
                 matched.telegram_chat_id = chat_id
                 matched.telegram_username = clean_username
-                matched.save(update_fields=['telegram_chat_id', 'telegram_username'])
+                matched.telegram_display_name = clean_display_name
+                matched.save(update_fields=['telegram_chat_id', 'telegram_username', 'telegram_display_name'])
                 return matched, False, None
 
         fallback_first = clean_first or clean_username or f"Mijoz {str(chat_id)[-4:]}"
@@ -172,6 +183,7 @@ def resolve_or_create_telegram_patient(
             last_name=clean_last,
             phone=None,
             telegram_username=clean_username or None,
+            telegram_display_name=clean_display_name,
             telegram_chat_id=chat_id,
         )
         return created_patient, True, None
