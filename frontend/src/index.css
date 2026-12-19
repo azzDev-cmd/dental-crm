@@ -17,6 +17,7 @@
 }
 
 :root {
+  color-scheme: light;
   --tg-header-pad: calc(
     max(12px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) +
     var(--tg-content-safe-area-inset-top, 0px)
@@ -117,6 +118,8 @@ body {
     line-height: 1.4;
     scroll-margin-top: 6rem;
     scroll-margin-bottom: 7rem;
+    color-scheme: light;
+    caret-color: #0d9488;
   }
 }
 
@@ -288,6 +291,7 @@ body {
   .dark select,
   .dark textarea {
     color-scheme: dark;
+    caret-color: #2dd4bf;
   }
 
   .dark input::placeholder,

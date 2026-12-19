@@ -130,7 +130,7 @@ export default function PromoBannersManager({
             onChange={(e) => setDraft((prev) => ({ ...prev, badge: e.target.value }))}
             maxLength={32}
             placeholder="-20% CHEGIRMA"
-            className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white"
+            className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 caret-sky-600 placeholder:text-slate-400 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:caret-sky-400 dark:placeholder:text-slate-500"
           />
           <p className="mt-0.5 pl-1 text-[11px] text-slate-500 dark:text-slate-400">
             {t('bannerBadgeLabel')}
@@ -143,7 +143,7 @@ export default function PromoBannersManager({
             onChange={(e) => setDraft((prev) => ({ ...prev, cta_label: e.target.value }))}
             maxLength={32}
             placeholder="Tanlash"
-            className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white"
+            className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 caret-sky-600 placeholder:text-slate-400 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:caret-sky-400 dark:placeholder:text-slate-500"
           />
           <p className="mt-0.5 pl-1 text-[11px] text-slate-500 dark:text-slate-400">
             {t('bannerCtaLabel')}
@@ -159,7 +159,7 @@ export default function PromoBannersManager({
           maxLength={120}
           placeholder={t('bannerTitlePlaceholder')}
           required
-          className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white"
+          className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 caret-sky-600 placeholder:text-slate-400 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:caret-sky-400 dark:placeholder:text-slate-500"
         />
         <p className="mt-0.5 pl-1 text-[11px] text-slate-500 dark:text-slate-400">
           {t('bannerTitleLabel')}
@@ -173,7 +173,7 @@ export default function PromoBannersManager({
           onChange={(e) => setDraft((prev) => ({ ...prev, description: e.target.value }))}
           maxLength={240}
           placeholder={t('bannerDescPlaceholder')}
-          className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white"
+          className="box-border block w-full min-w-0 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 text-[15px] text-slate-900 caret-sky-600 placeholder:text-slate-400 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:caret-sky-400 dark:placeholder:text-slate-500"
         />
         <p className="mt-0.5 pl-1 text-[11px] text-slate-500 dark:text-slate-400">
           {t('bannerDescLabel')}
