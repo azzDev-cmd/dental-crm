@@ -653,10 +653,8 @@ export default function DentalJaw3D({
           group: toothGroup,
           crownMat,
           rootMat,
-          basePos: toothGroup.position.clone(),
           outwardNormal,
           dirY: arch.dirY,
-          currentLift: 0,
         });
       });
 
@@ -848,12 +846,6 @@ export default function DentalJaw3D({
           entry.crownMat.emissiveIntensity += (restEmissive - entry.crownMat.emissiveIntensity) * 0.15;
           entry.rootMat.emissiveIntensity += (0 - entry.rootMat.emissiveIntensity) * 0.15;
         }
-
-        const targetLift = isSelected ? 0.16 : 0;
-        entry.currentLift += (targetLift - entry.currentLift) * 0.14;
-        entry.group.position
-          .copy(entry.basePos)
-          .addScaledVector(entry.outwardNormal, entry.currentLift);
       });
 
       if (cameraGoalRef.current.active) {
