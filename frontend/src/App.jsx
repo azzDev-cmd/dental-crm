@@ -795,7 +795,10 @@ export default function App() {
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const paymentSuccessTimerRef = useRef(null);
   const [showCancelledToday, setShowCancelledToday] = useState(false);
-  const [overdueAppointments, setOverdueAppointments] = useState([]);
+  const [overdueAppointments, setOverdueAppointments] = useState(() => {
+    const cached = getCachedDashboard(getLocalDateString());
+    return Array.isArray(cached?.overdueAppointments) ? cached.overdueAppointments : [];
+  });
   const [showOverdueAppointments, setShowOverdueAppointments] = useState(false);
   const [openProfileSection, setOpenProfileSection] = useState(null);
   const toggleProfileSection = (sectionKey) => {
@@ -981,12 +984,16 @@ export default function App() {
             setStats(payload.stats);
             setRevenueRefreshTick((prev) => prev + 1);
           }
-          if (Array.isArray(payload.overdue?.results)) {
-            setOverdueAppointments(payload.overdue.results);
+          const nextOverdue = Array.isArray(payload.overdue?.results)
+            ? payload.overdue.results
+            : undefined;
+          if (nextOverdue) {
+            setOverdueAppointments(nextOverdue);
           }
           saveCachedDashboard(date, {
             todayData: nextTodayData,
             stats: payload.stats || null,
+            overdueAppointments: nextOverdue,
           });
           setDashboardLoadError('');
           setDashboardLoadErrorDetail('');
@@ -1060,17 +1067,20 @@ export default function App() {
           }
         }
 
+        let nextOverdueData;
         if (overdueResult.status === 'fulfilled') {
           const overdueList = overdueResult.value?.data?.results || overdueResult.value?.data || [];
           if (Array.isArray(overdueList)) {
+            nextOverdueData = overdueList;
             setOverdueAppointments(overdueList);
           }
         }
 
-        if (nextTodayData || nextStatsData) {
+        if (nextTodayData || nextStatsData || nextOverdueData) {
           saveCachedDashboard(date, {
             todayData: nextTodayData,
             stats: nextStatsData,
+            overdueAppointments: nextOverdueData,
           });
         }
 

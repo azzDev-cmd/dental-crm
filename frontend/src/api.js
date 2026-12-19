@@ -187,6 +187,9 @@ export const getCachedDashboard = (date) => {
     return {
       todayData: parsed.byDate?.[date] || null,
       stats: parsed.stats || null,
+      overdueAppointments: Array.isArray(parsed.overdueAppointments)
+        ? parsed.overdueAppointments
+        : null,
     };
   } catch (error) {
     console.warn('Could not read cached dashboard:', error);
@@ -194,7 +197,7 @@ export const getCachedDashboard = (date) => {
   }
 };
 
-export const saveCachedDashboard = (date, { todayData, stats }) => {
+export const saveCachedDashboard = (date, { todayData, stats, overdueAppointments }) => {
   try {
     const raw = window.localStorage.getItem(DASHBOARD_CACHE_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
@@ -206,6 +209,9 @@ export const saveCachedDashboard = (date, { todayData, stats }) => {
         ...(date && todayData ? { [date]: todayData } : {}),
       },
       stats: stats ?? parsed?.stats ?? null,
+      overdueAppointments: Array.isArray(overdueAppointments)
+        ? overdueAppointments
+        : (parsed?.overdueAppointments ?? null),
     };
     window.localStorage.setItem(DASHBOARD_CACHE_STORAGE_KEY, JSON.stringify(nextCache));
   } catch (error) {
@@ -510,6 +516,9 @@ export const dentalApi = {
           saveCachedDashboard(date, {
             todayData: payload.appointments || null,
             stats: payload.stats || null,
+            overdueAppointments: Array.isArray(payload.overdue?.results)
+              ? payload.overdue.results
+              : undefined,
           });
         }
         return response;
