@@ -4727,105 +4727,126 @@ export default function App() {
                           : t('notEntered')}
                       </p>
                     </div>
-                    {stripTelegramPrefix(patientDetails.telegram_username) && (
-                      <div className="col-span-2">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegram_username')}</p>
-                        <a
-                          href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-0.5 inline-flex items-center gap-1.5 font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          @{stripTelegramPrefix(patientDetails.telegram_username)}
-                        </a>
-                      </div>
-                    )}
-                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 dark:border-white/14 dark:bg-slate-950/60">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          patientDetails.telegram_linked
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                        }`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${
-                            patientDetails.telegram_linked ? 'bg-emerald-500' : 'bg-amber-500'
-                          }`} aria-hidden="true" />
-                          {t(patientDetails.telegram_linked ? 'telegramConnectedBadge' : 'telegramNotConnectedBadge')}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {!patientDetails.telegram_linked && (
-                            <button
-                              type="button"
-                              onClick={handleGenerateTelegramLink}
-                              disabled={telegramLinkLoading}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
-                            >
-                              {telegramLinkLoading
-                                ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                : <Link2 className="h-3.5 w-3.5" />}
-                              {t('createTelegramLink')}
-                            </button>
+                    {patientDetails.telegram_linked ? (
+                      <>
+                        <div className="min-w-0">
+                          {stripTelegramPrefix(patientDetails.telegram_username) && (
+                            <>
+                              <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegram_username')}</p>
+                              <a
+                                href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                              >
+                                <Send className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">@{stripTelegramPrefix(patientDetails.telegram_username)}</span>
+                              </a>
+                            </>
                           )}
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (telegramStatusChecking || !patientDetails?.id) return;
-                              setTelegramStatusChecking(true);
-                              try {
-                                await refreshPatientDetails(patientDetails.id, { background: true });
-                              } finally {
-                                setTelegramStatusChecking(false);
-                              }
-                            }}
-                            disabled={telegramStatusChecking}
-                            aria-label={t('refresh')}
-                            title={t('refresh')}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition hover:bg-white disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
-                          >
-                            <RefreshCw className={`h-3.5 w-3.5 ${telegramStatusChecking ? 'animate-spin' : ''}`} />
-                          </button>
                         </div>
-                      </div>
-                      {telegramLinkData?.link && (
-                        <div className="mt-2 rounded-xl border border-sky-200/70 bg-white/75 p-2 text-xs dark:border-sky-400/20 dark:bg-slate-900/60">
-                          {telegramLinkData.copied && (
-                            <p className="mb-1 flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              {t('telegramLinkCopied')}
-                            </p>
-                          )}
-                          <div className="flex items-center gap-2">
+                        <div className="flex items-center">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/80 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-400/15 dark:text-emerald-300">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                            {t('telegramConnectedBadge')}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {stripTelegramPrefix(patientDetails.telegram_username) && (
+                          <div className="col-span-2">
+                            <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegram_username')}</p>
                             <a
-                              href={telegramLinkData.link}
+                              href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-w-0 flex-1 truncate font-mono text-xs text-sky-700 underline dark:text-sky-300"
+                              className="mt-0.5 inline-flex items-center gap-1.5 font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
                             >
-                              {telegramLinkData.link}
+                              <Send className="h-3.5 w-3.5" />
+                              @{stripTelegramPrefix(patientDetails.telegram_username)}
                             </a>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (navigator.clipboard?.writeText) {
-                                  await navigator.clipboard.writeText(telegramLinkData.link);
-                                  setTelegramLinkData((prev) => prev ? { ...prev, copied: true } : prev);
-                                }
-                              }}
-                              aria-label={t('createTelegramLink')}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600/90 px-2 py-1 text-xs font-semibold text-white transition hover:bg-sky-600"
-                            >
-                              <Copy className="h-3 w-3" />
-                            </button>
                           </div>
+                        )}
+                        <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 dark:border-white/14 dark:bg-slate-950/60">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                              {t('telegramNotConnectedBadge')}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={handleGenerateTelegramLink}
+                                disabled={telegramLinkLoading}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                              >
+                                {telegramLinkLoading
+                                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                  : <Link2 className="h-3.5 w-3.5" />}
+                                {t('createTelegramLink')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (telegramStatusChecking || !patientDetails?.id) return;
+                                  setTelegramStatusChecking(true);
+                                  try {
+                                    await refreshPatientDetails(patientDetails.id, { background: true });
+                                  } finally {
+                                    setTelegramStatusChecking(false);
+                                  }
+                                }}
+                                disabled={telegramStatusChecking}
+                                aria-label={t('refresh')}
+                                title={t('refresh')}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition hover:bg-white disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
+                              >
+                                <RefreshCw className={`h-3.5 w-3.5 ${telegramStatusChecking ? 'animate-spin' : ''}`} />
+                              </button>
+                            </div>
+                          </div>
+                          {telegramLinkData?.link && (
+                            <div className="mt-2 rounded-xl border border-sky-200/70 bg-white/75 p-2 text-xs dark:border-sky-400/20 dark:bg-slate-900/60">
+                              {telegramLinkData.copied && (
+                                <p className="mb-1 flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {t('telegramLinkCopied')}
+                                </p>
+                              )}
+                              <div className="flex items-center gap-2">
+                                <a
+                                  href={telegramLinkData.link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="min-w-0 flex-1 truncate font-mono text-xs text-sky-700 underline dark:text-sky-300"
+                                >
+                                  {telegramLinkData.link}
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (navigator.clipboard?.writeText) {
+                                      await navigator.clipboard.writeText(telegramLinkData.link);
+                                      setTelegramLinkData((prev) => prev ? { ...prev, copied: true } : prev);
+                                    }
+                                  }}
+                                  aria-label={t('createTelegramLink')}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600/90 px-2 py-1 text-xs font-semibold text-white transition hover:bg-sky-600"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {telegramLinkError && (
+                            <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-300">
+                              {telegramLinkError}
+                            </p>
+                          )}
                         </div>
-                      )}
-                      {telegramLinkError && (
-                        <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-300">
-                          {telegramLinkError}
-                        </p>
-                      )}
-                    </div>
+                      </>
+                    )}
                     <div className={`col-span-2 flex flex-col items-start justify-between gap-2.5 rounded-2xl border px-3 py-2.5 sm:flex-row sm:items-center ${
                       Number(patientDetails.balance_due || 0) < 0
                         ? 'border-rose-300/70 bg-rose-500/12 dark:border-rose-400/30 dark:bg-rose-400/15'
