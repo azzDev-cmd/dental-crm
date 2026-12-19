@@ -353,6 +353,7 @@ export default function DentalJaw3D({
     pos: DEFAULT_CAMERA_POS.clone(),
     target: DEFAULT_CAMERA_TARGET.clone(),
   });
+  const wakeRenderRef = useRef(null);
 
   useEffect(() => {
     onSelectToothRef.current = onSelectTooth;
@@ -360,10 +361,12 @@ export default function DentalJaw3D({
 
   useEffect(() => {
     selectedToothRef.current = selectedTooth;
+    wakeRenderRef.current?.(85);
   }, [selectedTooth]);
 
   useEffect(() => {
     teethMapRef.current = teethMap;
+    wakeRenderRef.current?.(65);
   }, [teethMap]);
 
   const handleResetView = () => {
@@ -372,6 +375,7 @@ export default function DentalJaw3D({
       pos: DEFAULT_CAMERA_POS.clone(),
       target: DEFAULT_CAMERA_TARGET.clone(),
     };
+    wakeRenderRef.current?.(85);
     if (selectedToothRef.current) {
       onSelectToothRef.current?.(selectedToothRef.current);
     }
@@ -394,7 +398,7 @@ export default function DentalJaw3D({
       alpha: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
@@ -443,10 +447,22 @@ export default function DentalJaw3D({
     controls.maxPolarAngle = Math.PI * 0.8;
     controls.update();
 
+    let isInteracting = false;
     const handleControlStart = () => {
+      isInteracting = true;
       cameraGoalRef.current.active = false;
+      wakeRender(60);
+    };
+    const handleControlEnd = () => {
+      isInteracting = false;
+      wakeRender(50);
+    };
+    const handleControlChange = () => {
+      wakeRender(35);
     };
     controls.addEventListener('start', handleControlStart);
+    controls.addEventListener('end', handleControlEnd);
+    controls.addEventListener('change', handleControlChange);
 
     // Master open-mouth assembly
     const jawRoot = new THREE.Group();
@@ -753,28 +769,61 @@ export default function DentalJaw3D({
       };
     };
 
+    let rafId = 0;
+    let isVisible = true;
+    let remainingFrames = 75;
+    let isDisposed = false;
+    const crownTargetColor = new THREE.Color();
+    const emissiveTargetColor = new THREE.Color();
+    const rootTargetColor = new THREE.Color();
+    const tealHighlight = new THREE.Color(0x0d9488);
+
+    function wakeRender(frames = 65) {
+      if (isDisposed) return;
+      remainingFrames = Math.max(remainingFrames, frames);
+      if (!rafId && isVisible && !document.hidden) {
+        rafId = window.requestAnimationFrame(animate);
+      }
+    }
+    wakeRenderRef.current = wakeRender;
+
     const resizeObserver = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (!rect || rect.width < 10 || rect.height < 10) return;
       camera.aspect = rect.width / rect.height;
       camera.updateProjectionMatrix();
       renderer.setSize(rect.width, rect.height);
+      wakeRender(12);
     });
     resizeObserver.observe(container);
 
-    let rafId = 0;
-    const crownTargetColor = new THREE.Color();
-    const emissiveTargetColor = new THREE.Color();
-    const rootTargetColor = new THREE.Color();
-    const tealHighlight = new THREE.Color(0x0d9488);
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = Boolean(entries[0]?.isIntersecting);
+              isVisible = visible;
+              if (visible) {
+                wakeRender(20);
+              } else if (rafId) {
+                window.cancelAnimationFrame(rafId);
+                rafId = 0;
+              }
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
 
-    const animate = () => {
-      rafId = window.requestAnimationFrame(animate);
+    function animate() {
+      rafId = 0;
+      if (isDisposed || !isVisible || document.hidden) return;
 
       const activeTooth = selectedToothRef.current;
       if (activeTooth !== lastFocusedTooth) {
         lastFocusedTooth = activeTooth;
         triggerFocusCamera(activeTooth);
+        remainingFrames = Math.max(remainingFrames, 85);
       }
 
       // Smoothly fade gums, palate, back wall & tongue when a tooth is focused to reveal its root(s)
@@ -861,14 +910,26 @@ export default function DentalJaw3D({
 
       controls.update();
       renderer.render(scene, camera);
-    };
 
-    animate();
+      if (remainingFrames > 0) {
+        remainingFrames -= 1;
+      }
+      if (isInteracting || cameraGoalRef.current.active || remainingFrames > 0) {
+        rafId = window.requestAnimationFrame(animate);
+      }
+    }
+
+    wakeRender(75);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      isDisposed = true;
+      wakeRenderRef.current = null;
+      if (rafId) window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      intersectionObserver?.disconnect();
       controls.removeEventListener('start', handleControlStart);
+      controls.removeEventListener('end', handleControlEnd);
+      controls.removeEventListener('change', handleControlChange);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       controls.dispose();

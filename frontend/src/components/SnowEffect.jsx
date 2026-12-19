@@ -94,12 +94,12 @@ function LandingSnowCanvas({ images }) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -143,21 +143,29 @@ function LandingSnowCanvas({ images }) {
       maxLandedFrames: 95 + Math.floor(Math.random() * 55),
     });
 
-    const flakes = Array.from({ length: 15 }, () => makeFlake(true));
+    const flakes = Array.from({ length: 10 }, () => makeFlake(true));
 
     let rafId = 0;
+    let isScrolling = false;
+    let scrollIdleTimer = 0;
     const onScrollOrResize = () => {
-      lastSurfaceScan = 0;
+      isScrolling = true;
+      window.clearTimeout(scrollIdleTimer);
+      scrollIdleTimer = window.setTimeout(() => {
+        isScrolling = false;
+        scanSurfaces();
+        lastSurfaceScan = performance.now();
+      }, 220);
     };
 
-    window.addEventListener('resize', resize);
-    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
 
     const tick = (now) => {
       rafId = window.requestAnimationFrame(tick);
       if (document.hidden) return;
 
-      if (now - lastSurfaceScan > 280) {
+      if (!isScrolling && now - lastSurfaceScan > 2000) {
         scanSurfaces();
         lastSurfaceScan = now;
       }
@@ -235,6 +243,7 @@ function LandingSnowCanvas({ images }) {
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(scrollIdleTimer);
       window.removeEventListener('resize', resize);
       window.removeEventListener('scroll', onScrollOrResize, true);
     };
@@ -320,7 +329,7 @@ export function SnowEffect() {
     <>
       <Snowfall
         images={snowflakeImages}
-        snowflakeCount={34}
+        snowflakeCount={22}
         radius={[8, 17]}
         speed={[0.45, 1.45]}
         wind={[-0.25, 0.75]}

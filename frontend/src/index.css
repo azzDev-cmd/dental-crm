@@ -91,7 +91,7 @@ body {
 .patients-list {
   overscroll-behavior-y: contain;
   scroll-behavior: smooth;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 200ms ease;
 }
 
 .app-shell,
@@ -126,12 +126,13 @@ body {
 @layer components {
   .glass-card {
     border: 1px solid rgb(204 238 235 / 78%);
-    background-color: rgb(255 255 255 / 78%);
+    background-color: rgb(255 255 255 / 84%);
     box-shadow:
-      0 8px 28px rgb(13 148 136 / 6%),
+      0 6px 20px rgb(13 148 136 / 6%),
       inset 0 1px 0 0 rgb(255 255 255 / 88%);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    contain: layout style;
     transition:
       background-color 200ms ease,
       border-color 200ms ease,
@@ -142,48 +143,48 @@ body {
 
   .dark .glass-card {
     border-color: rgb(94 234 212 / 12%);
-    background-color: rgb(11 26 34 / 68%);
+    background-color: rgb(11 26 34 / 76%);
     box-shadow:
-      0 8px 30px rgb(0 0 0 / 42%),
+      0 6px 22px rgb(0 0 0 / 38%),
       inset 0 1px 0 0 rgb(204 251 241 / 7%);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .glass-modal {
     border: 1px solid rgb(204 238 235 / 85%);
-    background-color: rgb(250 253 253 / 92%);
+    background-color: rgb(250 253 253 / 94%);
     box-shadow:
-      0 25px 50px -12px rgb(15 41 46 / 18%),
+      0 20px 42px -12px rgb(15 41 46 / 18%),
       inset 0 1px 0 0 rgb(255 255 255 / 92%);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
   }
 
   .dark .glass-modal {
     border-color: rgb(94 234 212 / 14%);
-    background-color: rgb(10 24 32 / 88%);
+    background-color: rgb(10 24 32 / 90%);
     box-shadow:
-      0 25px 50px -12px rgb(0 0 0 / 64%),
+      0 20px 42px -12px rgb(0 0 0 / 60%),
       inset 0 1px 0 0 rgb(204 251 241 / 9%);
   }
 
   .glass-popover {
     border: 1px solid rgb(204 238 235 / 88%);
-    background-color: rgb(255 255 255 / 92%);
+    background-color: rgb(255 255 255 / 94%);
     box-shadow:
-      0 18px 40px -12px rgb(15 41 46 / 18%),
-      0 4px 12px -2px rgb(13 148 136 / 9%),
+      0 14px 32px -10px rgb(15 41 46 / 16%),
+      0 4px 10px -2px rgb(13 148 136 / 8%),
       inset 0 1px 0 0 rgb(255 255 255 / 92%);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .dark .glass-popover {
     border-color: rgb(94 234 212 / 16%);
-    background-color: rgb(10 25 33 / 92%);
+    background-color: rgb(10 25 33 / 94%);
     box-shadow:
-      0 20px 44px -10px rgb(0 0 0 / 68%),
+      0 16px 36px -10px rgb(0 0 0 / 64%),
       inset 0 1px 0 0 rgb(204 251 241 / 11%);
   }
 
@@ -793,8 +794,6 @@ body {
 
 .snow-cap-mound {
   transform-origin: center bottom;
-  filter: drop-shadow(0 1.5px 2.5px rgba(15, 23, 42, 0.16));
-  animation: snowCapAccumulate 14s ease-in-out var(--snow-cap-delay, 0s) infinite;
 }
 
 .liquid-tab-indicator {
@@ -823,7 +822,7 @@ body {
 }
 
 .dark .snow-cap-mound {
-  filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.42));
+  opacity: 0.96;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -190,26 +190,32 @@ export default function PatientPromoCarousel({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
+    // Batch DOM geometry reads first, then apply GPU transforms to prevent layout thrashing
+    const metrics = [];
     for (let i = 0; i < loopedSlides.length; i += 1) {
       const card = cardRefs.current[i];
       if (!card) continue;
-
       const cardCenter = card.offsetLeft + card.offsetWidth / 2;
       const delta = (cardCenter - viewportCenter) / Math.max(1, card.offsetWidth);
       const absDelta = Math.min(1.25, Math.abs(delta));
-
       if (absDelta < closestDist) {
         closestDist = absDelta;
         closestRawIdx = i;
       }
-
       if (!reducedMotion) {
+        metrics.push({ index: i, card, delta, absDelta });
+      }
+    }
+
+    if (!reducedMotion) {
+      for (let m = 0; m < metrics.length; m += 1) {
+        const { index, card, delta, absDelta } = metrics[m];
         const scale = 1 - Math.min(1, absDelta) * 0.055;
         const opacity = 1 - Math.min(1, absDelta) * 0.22;
         card.style.transform = `scale3d(${scale.toFixed(4)}, ${scale.toFixed(4)}, 1)`;
         card.style.opacity = opacity.toFixed(3);
 
-        const parallaxEl = parallaxRefs.current[i];
+        const parallaxEl = parallaxRefs.current[index];
         if (parallaxEl) {
           const shiftX = Math.max(-14, Math.min(14, delta * 14));
           parallaxEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, 0, 0)`;
@@ -446,20 +452,20 @@ export default function PatientPromoCarousel({
               }}
               className={`relative w-[88%] shrink-0 snap-center snap-always cursor-pointer select-none overflow-hidden rounded-3xl bg-linear-to-br ${slide.surface} px-4 py-3.5 text-white shadow-md shadow-sky-950/12 ring-1 ring-white/55 will-change-transform dark:shadow-black/40 dark:ring-white/15`}
             >
-              {/* Subtle ambient glass orbs */}
+              {/* Subtle ambient radial glows (zero GPU blur pass) */}
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full blur-2xl ${slide.orbTop}`}
+                className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0)_70%)]"
               />
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute -bottom-10 left-1/3 h-24 w-24 rounded-full blur-2xl ${slide.orbBottom}`}
+                className="pointer-events-none absolute -bottom-12 left-1/3 h-28 w-28 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.2)_0%,rgba(255,255,255,0)_70%)]"
               />
 
               <div className="relative z-10 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase backdrop-blur-md ${slide.badgeClass}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${slide.badgeClass}`}
                   >
                     {slide.badge}
                   </span>
