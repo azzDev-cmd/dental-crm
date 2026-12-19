@@ -5194,8 +5194,8 @@ export default function App() {
           onRequestClose={closeAppointmentEdit}
           onCloseComplete={finalizeCloseAppointmentEdit}
           zIndexClass="z-60"
-          backdropClassName="items-center p-4"
-          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          backdropClassName="items-start p-3 sm:items-center sm:p-4"
+          dialogClassName="max-h-full max-w-md rounded-3xl p-5"
           ariaLabelledBy="edit-appointment-title"
         >
             <header className="mb-4 flex items-start justify-between gap-3">
@@ -5850,8 +5850,8 @@ export default function App() {
           onRequestClose={closePatientModal}
           onCloseComplete={finalizeClosePatientModal}
           zIndexClass="z-50"
-          backdropClassName="items-center p-4"
-          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          backdropClassName="items-start p-3 sm:items-center sm:p-4"
+          dialogClassName="max-h-full max-w-md rounded-3xl p-5"
           ariaLabelledBy="new-patient-title"
         >
             <div className="mb-4 flex items-start justify-between">
@@ -6000,8 +6000,8 @@ export default function App() {
           onRequestClose={closeProfileEdit}
           onCloseComplete={finalizeCloseProfileEdit}
           zIndexClass="z-50"
-          backdropClassName="items-center p-4"
-          dialogClassName="max-h-[90dvh] max-w-md rounded-3xl p-5"
+          backdropClassName="items-start p-3 sm:items-center sm:p-4"
+          dialogClassName="max-h-full max-w-md rounded-3xl p-5"
           ariaLabelledBy="edit-profile-title"
         >
             <header className="mb-4 flex items-start justify-between gap-3">

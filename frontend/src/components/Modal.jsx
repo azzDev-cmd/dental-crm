@@ -35,6 +35,30 @@ export default function Modal({
   }, [onCloseComplete]);
 
   useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return undefined;
+    const backdropEl = backdropRef.current;
+    const vv = window.visualViewport;
+    if (!backdropEl || !vv) return undefined;
+
+    const syncViewport = () => {
+      backdropEl.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+      backdropEl.style.height = `${Math.round(vv.height)}px`;
+      backdropEl.style.bottom = 'auto';
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+      backdropEl.style.top = '';
+      backdropEl.style.height = '';
+      backdropEl.style.bottom = '';
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen || isClosing) {
       const idx = modalStack.indexOf(instanceId);
       if (idx !== -1) modalStack.splice(idx, 1);
@@ -116,7 +140,7 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={ariaLabelledBy}
-        className={`glass-modal box-border w-full overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 shadow-2xl ${
+        className={`glass-modal box-border max-h-full w-full overflow-x-hidden overflow-y-auto scroll-pt-4 scroll-pb-6 shadow-2xl ${
           isClosing ? 'modal-surface-exit' : openAnimationClass
         } ${dialogClassName}`}
         onClick={(event) => event.stopPropagation()}
