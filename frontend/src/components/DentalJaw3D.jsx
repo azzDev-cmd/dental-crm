@@ -26,11 +26,12 @@ const TOOTH_SPECS = {
 
 const STATUS_COLORS = {
   healthy: { crown: 0xfbfaf7, emissive: 0x000000, roughness: 0.2, metalness: 0.01 },
-  caries: { crown: 0xfca5a5, emissive: 0x7f1d1d, roughness: 0.38, metalness: 0.02 },
-  filling: { crown: 0x93c5fd, emissive: 0x1e3a8a, roughness: 0.18, metalness: 0.08 },
-  crown: { crown: 0xddd6fe, emissive: 0x4c1d95, roughness: 0.14, metalness: 0.2 },
-  implant: { crown: 0x99f6e4, emissive: 0x115e59, roughness: 0.14, metalness: 0.14 },
-  missing: { crown: 0xcbd5e1, emissive: 0x000000, roughness: 0.5, metalness: 0.0 },
+  caries: { crown: 0xf43f5e, emissive: 0x9f1239, roughness: 0.34, metalness: 0.02 },
+  filling: { crown: 0x14b8a6, emissive: 0x0f766e, roughness: 0.18, metalness: 0.08 },
+  extracted: { crown: 0x94a3b8, emissive: 0x1e293b, roughness: 0.55, metalness: 0.0 },
+  missing: { crown: 0x94a3b8, emissive: 0x1e293b, roughness: 0.55, metalness: 0.0 },
+  implant: { crown: 0x6366f1, emissive: 0x3730a3, roughness: 0.16, metalness: 0.18 },
+  crown: { crown: 0xf59e0b, emissive: 0x92400e, roughness: 0.16, metalness: 0.28 },
 };
 
 const DEFAULT_CAMERA_POS = new THREE.Vector3(0.55, 0.25, 5.75);
@@ -808,12 +809,13 @@ export default function DentalJaw3D({
         entry.rootMat.metalness += ((status === 'implant' ? 0.8 : 0.04) - entry.rootMat.metalness) * 0.14;
         entry.rootMat.roughness += ((status === 'implant' ? 0.22 : 0.42) - entry.rootMat.roughness) * 0.14;
 
-        const baseOpacity = status === 'missing' ? 0.24 : 1.0;
+        const isExtracted = status === 'extracted' || status === 'missing';
+        const baseOpacity = isExtracted ? 0.22 : 1.0;
         const targetOpacity = !hasSelection
           ? baseOpacity
           : isSelected
-            ? status === 'missing'
-              ? 0.58
+            ? isExtracted
+              ? 0.56
               : 1.0
             : 0.13;
 
@@ -834,15 +836,20 @@ export default function DentalJaw3D({
         entry.rootMat.depthWrite = !rootNeedsAlpha;
 
         if (isSelected) {
-          emissiveTargetColor.copy(tealHighlight);
+          if (status === 'healthy' || isExtracted) {
+            emissiveTargetColor.copy(tealHighlight);
+          } else {
+            emissiveTargetColor.setHex(palette.emissive);
+          }
           entry.crownMat.emissive.lerp(emissiveTargetColor, 0.15);
-          entry.crownMat.emissiveIntensity += (0.22 - entry.crownMat.emissiveIntensity) * 0.15;
+          entry.crownMat.emissiveIntensity +=
+            ((status === 'healthy' ? 0.18 : 0.26) - entry.crownMat.emissiveIntensity) * 0.15;
           entry.rootMat.emissive.lerp(emissiveTargetColor, 0.15);
           entry.rootMat.emissiveIntensity += (0.14 - entry.rootMat.emissiveIntensity) * 0.15;
         } else {
           emissiveTargetColor.setHex(palette.emissive);
           entry.crownMat.emissive.lerp(emissiveTargetColor, 0.15);
-          const restEmissive = status === 'healthy' || status === 'missing' ? 0 : 0.12;
+          const restEmissive = status === 'healthy' || isExtracted ? 0 : 0.18;
           entry.crownMat.emissiveIntensity += (restEmissive - entry.crownMat.emissiveIntensity) * 0.15;
           entry.rootMat.emissiveIntensity += (0 - entry.rootMat.emissiveIntensity) * 0.15;
         }
