@@ -4666,7 +4666,7 @@ export default function App() {
           onCloseComplete={finalizeClosePatientDetails}
           zIndexClass="z-50"
           backdropClassName="items-end p-0 sm:items-center sm:p-4"
-          dialogClassName="max-h-[92dvh] max-w-xl rounded-t-3xl p-4 pb-6 sm:max-h-[90dvh] sm:rounded-3xl sm:p-5"
+          dialogClassName="h-[86dvh] max-h-[86dvh] max-w-xl rounded-t-3xl p-4 pb-6 sm:h-auto sm:max-h-[88dvh] sm:rounded-3xl sm:p-5"
           ariaLabelledBy="patient-details-title"
         >
             <header className="sticky -top-4 z-20 -mx-4 -mt-4 mb-3.5 flex items-center justify-between gap-3 border-b border-teal-100/80 bg-white/95 px-4 py-3 backdrop-blur-xl dark:border-teal-300/15 dark:bg-[#0a1820]/96 sm:-mx-5 sm:-mt-5 sm:px-5">
@@ -4872,7 +4872,7 @@ export default function App() {
 
                 <div>
                   <ProfileAccordionSection
-                    title={t('toothChartTitle')}
+                    title={t('toothChart')}
                     subtitle={t('toothChartSubtitle')}
                     icon={<Stethoscope className="h-4.5 w-4.5" />}
                     iconTone="sky"
