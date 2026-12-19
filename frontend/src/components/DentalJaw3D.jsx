@@ -46,7 +46,7 @@ function createCrownGeometry(spec, dirY, isLowerIncisor) {
   const h = isLowerIncisor ? spec.h * 0.88 : spec.h;
   const d = isLowerIncisor ? spec.d * 0.86 : spec.d;
 
-  const geo = new THREE.BoxGeometry(1, 1, 1, 14, 16, 10);
+  const geo = new THREE.BoxGeometry(1, 1, 1, 8, 9, 6);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
@@ -134,7 +134,7 @@ function createCrownGeometry(spec, dirY, isLowerIncisor) {
  * Smooth tapered anatomical root mesh extending from y=0 into +dirY * rootLen.
  */
 function createSingleRootGeometry(radiusTop, rootLen, dirY, curveX = 0, curveZ = 0) {
-  const geo = new THREE.CylinderGeometry(radiusTop * 0.2, radiusTop, rootLen, 14, 14, false);
+  const geo = new THREE.CylinderGeometry(radiusTop * 0.2, radiusTop, rootLen, 8, 6, false);
   geo.translate(0, rootLen / 2, 0);
   if (dirY < 0) {
     geo.scale(1, -1, 1);
@@ -212,7 +212,7 @@ function createSolidJawBase(rx, rz, dirY) {
   const outerPad = 0.18;
   const innerPad = 0.18;
   const maxAngle = Math.PI * 0.61;
-  const steps = 88;
+  const steps = 44;
 
   const shape = new THREE.Shape();
 
@@ -265,8 +265,8 @@ function createSolidJawBase(rx, rz, dirY) {
     bevelEnabled: true,
     bevelThickness,
     bevelSize: 0.055,
-    bevelSegments: 8,
-    curveSegments: 32,
+    bevelSegments: 4,
+    curveSegments: 16,
   });
 
   geo.rotateX(-Math.PI / 2);
@@ -304,7 +304,7 @@ function createSolidJawBase(rx, rz, dirY) {
  * resting cleanly inside the lower jaw without intersecting any lower teeth.
  */
 function createTongueGeometry() {
-  const geo = new THREE.SphereGeometry(1, 36, 26);
+  const geo = new THREE.SphereGeometry(1, 20, 14);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
 
@@ -398,7 +398,9 @@ export default function DentalJaw3D({
       alpha: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const isCoarsePointer =
+      typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.25 : 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
@@ -426,13 +428,9 @@ export default function DentalJaw3D({
     keyLight.position.set(3.2, 4.6, 5.8);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xffe8e4, 0.45);
-    fillLight.position.set(-4.2, 1.6, 4.0);
+    const fillLight = new THREE.DirectionalLight(0xffe8e4, 0.52);
+    fillLight.position.set(-4.2, 1.8, 4.0);
     scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.35);
-    rimLight.position.set(0, 3.0, -4.5);
-    scene.add(rimLight);
 
     // Smooth inertial OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -478,26 +476,22 @@ export default function DentalJaw3D({
     lowerJawGroup.rotation.x = 0.16;
     jawRoot.add(lowerJawGroup);
 
-    // Onboarding-style rosy-pink scalloped gum material
+    // Warm natural coral-pink gum material (MeshStandardMaterial for 60fps mobile WebGL)
     const gumTex = createOnboardingGumTexture();
-    const gumMaterial = new THREE.MeshPhysicalMaterial({
+    const gumMaterial = new THREE.MeshStandardMaterial({
       map: gumTex,
-      roughness: 0.44,
-      metalness: 0.0,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.34,
+      roughness: 0.38,
+      metalness: 0.02,
       transparent: false,
       opacity: 1,
       depthWrite: true,
     });
 
     // Warm matching coral-rose tongue material
-    const tongueMaterial = new THREE.MeshPhysicalMaterial({
+    const tongueMaterial = new THREE.MeshStandardMaterial({
       color: 0xc8635c,
-      roughness: 0.48,
-      metalness: 0.0,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.36,
+      roughness: 0.44,
+      metalness: 0.01,
       transparent: false,
       opacity: 1,
       depthWrite: true,
@@ -510,9 +504,12 @@ export default function DentalJaw3D({
     const toothEntries = new Map();
     const pickableMeshes = [];
 
-    // Shared sculpted interdental papilla geometry (fills the V-shaped gum peaks between teeth)
-    const papillaGeo = new THREE.ConeGeometry(0.11, 0.24, 12);
+    // Shared sculpted interdental papilla geometry rendered via InstancedMesh (2 draw calls total!)
+    const papillaGeo = new THREE.ConeGeometry(0.11, 0.24, 8);
     geometriesToDispose.push(papillaGeo);
+    const upperPapillaMatrices = [];
+    const lowerPapillaMatrices = [];
+    const dummyObj = new THREE.Object3D();
 
     // Sleek solid U-shaped gums & sculpted 3D tongue
     const upperJawBaseGeo = createSolidJawBase(1.48, 1.82, 1);
@@ -528,14 +525,14 @@ export default function DentalJaw3D({
 
     // Midline interdental papillae between 11/21 and 41/31
     [
-      { parent: upperJawGroup, rx: 1.48, rz: 1.82, dirY: 1 },
-      { parent: lowerJawGroup, rx: 1.38, rz: 1.72, dirY: -1 },
-    ].forEach(({ parent, rz, dirY }) => {
-      const midPapilla = new THREE.Mesh(papillaGeo, gumMaterial);
-      midPapilla.scale.set(0.75, 1, 1.15);
-      midPapilla.position.set(0, -dirY * 0.08, rz - 0.18);
-      if (dirY > 0) midPapilla.rotation.z = Math.PI;
-      parent.add(midPapilla);
+      { list: upperPapillaMatrices, rz: 1.82, dirY: 1 },
+      { list: lowerPapillaMatrices, rz: 1.72, dirY: -1 },
+    ].forEach(({ list, rz, dirY }) => {
+      dummyObj.position.set(0, -dirY * 0.08, rz - 0.18);
+      dummyObj.rotation.set(0, 0, dirY > 0 ? Math.PI : 0);
+      dummyObj.scale.set(0.75, 1, 1.15);
+      dummyObj.updateMatrix();
+      list.push(dummyObj.matrix.clone());
     });
 
     // Sculpted 3D Tongue nestled cleanly inside the lower jaw without touching the teeth
@@ -584,22 +581,19 @@ export default function DentalJaw3D({
 
         const isLowerIncisor = !isUpper && (posInQuad === 1 || posInQuad === 2);
 
-        const crownMat = new THREE.MeshPhysicalMaterial({
+        const crownMat = new THREE.MeshStandardMaterial({
           color: STATUS_COLORS.healthy.crown,
           vertexColors: true,
-          roughness: 0.2,
-          metalness: 0.01,
-          clearcoat: 0.72,
-          clearcoatRoughness: 0.14,
+          roughness: 0.16,
+          metalness: 0.03,
           transparent: false,
           opacity: 1,
           depthWrite: true,
         });
-        const rootMat = new THREE.MeshPhysicalMaterial({
+        const rootMat = new THREE.MeshStandardMaterial({
           color: 0xeadbc0,
-          roughness: 0.42,
+          roughness: 0.4,
           metalness: 0.04,
-          clearcoat: 0.18,
           transparent: false,
           opacity: 1,
           depthWrite: true,
@@ -662,11 +656,13 @@ export default function DentalJaw3D({
             pickableMeshes.push(rMesh);
           });
         }
+        rootGroup.visible = false;
         toothGroup.add(rootGroup);
 
         toothEntries.set(toothNumber, {
           toothNumber,
           group: toothGroup,
+          rootGroup,
           crownMat,
           rootMat,
           outwardNormal,
@@ -674,21 +670,31 @@ export default function DentalJaw3D({
         });
       });
 
-      // Add smooth interdental papilla gum peaks between every adjacent tooth in this quadrant
+      // Collect interdental papilla transforms between every adjacent tooth in this quadrant
+      const targetPapillaList = isUpper ? upperPapillaMatrices : lowerPapillaMatrices;
       for (let i = 0; i < archThetas.length - 1; i += 1) {
         const midTheta = (archThetas[i] + archThetas[i + 1]) / 2;
         const px = Math.sin(midTheta) * rx;
         const pz = Math.cos(midTheta) * rz - 0.18;
-        const papilla = new THREE.Mesh(papillaGeo, gumMaterial);
-        papilla.scale.set(0.85, 0.95, 1.35);
-        papilla.position.set(px, -arch.dirY * 0.08, pz);
-        papilla.rotation.y = Math.atan2(Math.sin(midTheta), Math.cos(midTheta));
-        if (arch.dirY > 0) {
-          papilla.rotation.x = Math.PI;
-        }
-        parentJaw.add(papilla);
+        dummyObj.position.set(px, -arch.dirY * 0.08, pz);
+        dummyObj.rotation.set(arch.dirY > 0 ? Math.PI : 0, Math.atan2(Math.sin(midTheta), Math.cos(midTheta)), 0);
+        dummyObj.scale.set(0.85, 0.95, 1.35);
+        dummyObj.updateMatrix();
+        targetPapillaList.push(dummyObj.matrix.clone());
       }
     }
+
+    // Add all interdental papillae as 2 batched InstancedMeshes instead of 30 draw calls
+    [
+      { parent: upperJawGroup, matrices: upperPapillaMatrices },
+      { parent: lowerJawGroup, matrices: lowerPapillaMatrices },
+    ].forEach(({ parent, matrices }) => {
+      if (matrices.length === 0) return;
+      const instanced = new THREE.InstancedMesh(papillaGeo, gumMaterial, matrices.length);
+      matrices.forEach((m, idx) => instanced.setMatrixAt(idx, m));
+      instanced.instanceMatrix.needsUpdate = true;
+      parent.add(instanced);
+    });
 
     // Raycasting for clean tap selection vs smooth drag rotation
     const raycaster = new THREE.Raycaster();
@@ -826,10 +832,14 @@ export default function DentalJaw3D({
         remainingFrames = Math.max(remainingFrames, 85);
       }
 
-      // Smoothly fade gums, palate, back wall & tongue when a tooth is focused to reveal its root(s)
+      // Smoothly fade gums & tongue when a tooth is focused to reveal its root(s)
       const targetTissueOpacity = activeTooth ? 0.12 : 1.0;
       for (const mat of oralTissueMaterials) {
-        mat.opacity += (targetTissueOpacity - mat.opacity) * 0.14;
+        if (Math.abs(targetTissueOpacity - mat.opacity) > 0.002) {
+          mat.opacity += (targetTissueOpacity - mat.opacity) * 0.14;
+        } else {
+          mat.opacity = targetTissueOpacity;
+        }
         const needsAlpha = mat.opacity < 0.985;
         if (mat.transparent !== needsAlpha) {
           mat.transparent = needsAlpha;
@@ -839,6 +849,7 @@ export default function DentalJaw3D({
       }
 
       const map = teethMapRef.current || {};
+      const showRoots = Boolean(activeTooth) || gumMaterial.opacity < 0.96;
 
       toothEntries.forEach((entry) => {
         const record = map[entry.toothNumber];
@@ -847,15 +858,16 @@ export default function DentalJaw3D({
         const isSelected = activeTooth === entry.toothNumber;
         const hasSelection = Boolean(activeTooth);
 
+        // Only render the focused tooth's root(s) to avoid 50+ hidden/overlapping root draw calls
+        const shouldShowRoot = showRoots && isSelected;
+        if (entry.rootGroup.visible !== shouldShowRoot) {
+          entry.rootGroup.visible = shouldShowRoot;
+        }
+
         crownTargetColor.setHex(palette.crown);
         entry.crownMat.color.lerp(crownTargetColor, 0.14);
         entry.crownMat.roughness += (palette.roughness - entry.crownMat.roughness) * 0.14;
         entry.crownMat.metalness += (palette.metalness - entry.crownMat.metalness) * 0.14;
-
-        rootTargetColor.setHex(status === 'implant' ? 0x94a3b8 : 0xeadbc0);
-        entry.rootMat.color.lerp(rootTargetColor, 0.14);
-        entry.rootMat.metalness += ((status === 'implant' ? 0.8 : 0.04) - entry.rootMat.metalness) * 0.14;
-        entry.rootMat.roughness += ((status === 'implant' ? 0.22 : 0.42) - entry.rootMat.roughness) * 0.14;
 
         const baseOpacity = status === 'missing' ? 0.24 : 1.0;
         const targetOpacity = !hasSelection
@@ -866,7 +878,11 @@ export default function DentalJaw3D({
               : 1.0
             : 0.13;
 
-        entry.crownMat.opacity += (targetOpacity - entry.crownMat.opacity) * 0.14;
+        if (Math.abs(targetOpacity - entry.crownMat.opacity) > 0.002) {
+          entry.crownMat.opacity += (targetOpacity - entry.crownMat.opacity) * 0.14;
+        } else {
+          entry.crownMat.opacity = targetOpacity;
+        }
         const crownNeedsAlpha = entry.crownMat.opacity < 0.985;
         if (entry.crownMat.transparent !== crownNeedsAlpha) {
           entry.crownMat.transparent = crownNeedsAlpha;
@@ -874,26 +890,38 @@ export default function DentalJaw3D({
         }
         entry.crownMat.depthWrite = !crownNeedsAlpha;
 
-        entry.rootMat.opacity += (targetOpacity - entry.rootMat.opacity) * 0.14;
-        const rootNeedsAlpha = entry.rootMat.opacity < 0.985;
-        if (entry.rootMat.transparent !== rootNeedsAlpha) {
-          entry.rootMat.transparent = rootNeedsAlpha;
-          entry.rootMat.needsUpdate = true;
+        if (shouldShowRoot) {
+          rootTargetColor.setHex(status === 'implant' ? 0x94a3b8 : 0xeadbc0);
+          entry.rootMat.color.lerp(rootTargetColor, 0.14);
+          entry.rootMat.metalness += ((status === 'implant' ? 0.8 : 0.04) - entry.rootMat.metalness) * 0.14;
+          entry.rootMat.roughness += ((status === 'implant' ? 0.22 : 0.42) - entry.rootMat.roughness) * 0.14;
+
+          if (Math.abs(targetOpacity - entry.rootMat.opacity) > 0.002) {
+            entry.rootMat.opacity += (targetOpacity - entry.rootMat.opacity) * 0.14;
+          } else {
+            entry.rootMat.opacity = targetOpacity;
+          }
+          const rootNeedsAlpha = entry.rootMat.opacity < 0.985;
+          if (entry.rootMat.transparent !== rootNeedsAlpha) {
+            entry.rootMat.transparent = rootNeedsAlpha;
+            entry.rootMat.needsUpdate = true;
+          }
+          entry.rootMat.depthWrite = !rootNeedsAlpha;
         }
-        entry.rootMat.depthWrite = !rootNeedsAlpha;
 
         if (isSelected) {
           emissiveTargetColor.copy(tealHighlight);
           entry.crownMat.emissive.lerp(emissiveTargetColor, 0.15);
           entry.crownMat.emissiveIntensity += (0.22 - entry.crownMat.emissiveIntensity) * 0.15;
-          entry.rootMat.emissive.lerp(emissiveTargetColor, 0.15);
-          entry.rootMat.emissiveIntensity += (0.14 - entry.rootMat.emissiveIntensity) * 0.15;
+          if (shouldShowRoot) {
+            entry.rootMat.emissive.lerp(emissiveTargetColor, 0.15);
+            entry.rootMat.emissiveIntensity += (0.14 - entry.rootMat.emissiveIntensity) * 0.15;
+          }
         } else {
           emissiveTargetColor.setHex(palette.emissive);
           entry.crownMat.emissive.lerp(emissiveTargetColor, 0.15);
           const restEmissive = status === 'healthy' || status === 'missing' ? 0 : 0.12;
           entry.crownMat.emissiveIntensity += (restEmissive - entry.crownMat.emissiveIntensity) * 0.15;
-          entry.rootMat.emissiveIntensity += (0 - entry.rootMat.emissiveIntensity) * 0.15;
         }
       });
 
