@@ -766,6 +766,10 @@ export default function App() {
   const [patientDetailsError, setPatientDetailsError] = useState('');
   const [patientDetailsErrorDetail, setPatientDetailsErrorDetail] = useState('');
   const [patientServiceTab, setPatientServiceTab] = useState('planned');
+  const [openPatientSection, setOpenPatientSection] = useState(null);
+  const togglePatientSection = (sectionKey) => {
+    setOpenPatientSection((current) => (current === sectionKey ? null : sectionKey));
+  };
   const [serviceActionId, setServiceActionId] = useState(null);
   const [serviceError, setServiceError] = useState('');
   const [catalogServices, setCatalogServices] = useState(() => getCachedServices() || DEFAULT_CATALOG_SERVICES);
@@ -2118,6 +2122,7 @@ export default function App() {
     setPatientDetailsErrorDetail('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
+    setOpenPatientSection(null);
     setShowCancelledPatient(false);
     setShowPaymentHistory(false);
     setShowAllPayments(false);
@@ -3046,6 +3051,7 @@ export default function App() {
     setPatientDetailsError('');
     setPatientDetailsLoading(true);
     setPatientServiceTab('planned');
+    setOpenPatientSection(null);
     setShowCancelledPatient(false);
     setShowAllPayments(false);
     window.clearTimeout(paymentSuccessTimerRef.current);
@@ -4663,26 +4669,41 @@ export default function App() {
           dialogClassName="max-h-[92dvh] max-w-xl rounded-t-3xl p-4 pb-6 sm:max-h-[90dvh] sm:rounded-3xl sm:p-5"
           ariaLabelledBy="patient-details-title"
         >
-            <header className="mb-4 flex items-start justify-between">
-              <div>
-                <h2 id="patient-details-title" className="text-lg font-bold text-slate-900 dark:text-white">
+            <header className="sticky -top-4 z-20 -mx-4 -mt-4 mb-3.5 flex items-center justify-between gap-3 border-b border-teal-100/80 bg-white/95 px-4 py-3 backdrop-blur-xl dark:border-teal-300/15 dark:bg-[#0a1820]/96 sm:-mx-5 sm:-mt-5 sm:px-5">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-400">
                   {t('patientCard')}
-                </h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('personalAndServices')}</p>
+                </p>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <h2 id="patient-details-title" className="truncate text-lg font-bold leading-snug text-slate-900 dark:text-white">
+                    {patientDetails?.full_name || selectedPatient?.full_name || t('patientCard')}
+                  </h2>
+                  {patientDetails && (
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        Number(patientDetails.balance_due || 0) < 0
+                          ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                      }`}
+                    >
+                      {formatBalance(patientDetails.balance_due, language, t('currency'))}
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={closePatientDetails}
                 disabled={serviceActionId !== null || isSavingPayment || savingToothNumber !== null}
                 aria-label={t('closePatientCard')}
-                className="rounded-xl p-2 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                className="shrink-0 rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </header>
 
             {patientDetails ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {paymentSuccessNotice && (
                   <div
                     role="status"
@@ -4693,8 +4714,7 @@ export default function App() {
                   </div>
                 )}
                 <div className="glass-card rounded-3xl p-4">
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">{patientDetails.full_name}</h3>
-                  <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-xs text-slate-600 dark:text-slate-300">{t('phone')}</p>
                       <p className="mt-0.5 font-medium text-slate-900 dark:text-white">{formatUzbekPhoneDisplay(patientDetails.phone)}</p>
@@ -4721,7 +4741,7 @@ export default function App() {
                         </a>
                       </div>
                     )}
-                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
+                    <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 dark:border-white/14 dark:bg-slate-950/60">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                           patientDetails.telegram_linked
@@ -4806,7 +4826,7 @@ export default function App() {
                         </p>
                       )}
                     </div>
-                    <div className={`col-span-2 flex flex-col items-start justify-between gap-2.5 rounded-2xl border px-3 py-2.5 backdrop-blur-md sm:flex-row sm:items-center ${
+                    <div className={`col-span-2 flex flex-col items-start justify-between gap-2.5 rounded-2xl border px-3 py-2.5 sm:flex-row sm:items-center ${
                       Number(patientDetails.balance_due || 0) < 0
                         ? 'border-rose-300/70 bg-rose-500/12 dark:border-rose-400/30 dark:bg-rose-400/15'
                         : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/15'
@@ -4831,19 +4851,18 @@ export default function App() {
                             : '';
                           openPaymentModal({ type: 'deposit' }, debtAmount);
                         }}
-                        className={`relative flex w-full shrink-0 items-center justify-center gap-1.5 overflow-visible rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-600 ${
+                        className={`flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-600 ${
                           Number(patientDetails.balance_due || 0) < 0
                             ? 'ring-2 ring-sky-400/45'
                             : ''
                         }`}
                       >
-                        <ButtonSnowCap variant="compact" />
                         <PlusCircle className="h-4 w-4" />
                         {t('topUpBalance')}
                       </button>
                     </div>
                   </div>
-                  <div className="mt-3 border-t border-slate-200/90 pt-3 dark:border-slate-700/80">
+                  <div className="mt-3 border-t border-slate-200/80 pt-3 dark:border-white/10">
                     <p className="text-xs text-slate-600 dark:text-slate-300">{t('medicalNotes')}</p>
                     <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-white">
                       {patientDetails.medical_notes || t('noNotes')}
@@ -4851,346 +4870,339 @@ export default function App() {
                   </div>
                 </div>
 
-                <ToothChart
-                  teeth={patientDetails.teeth || []}
-                  onUpdateTooth={handleUpdatePatientTooth}
-                  onClearError={() => setToothError('')}
-                  savingToothNumber={savingToothNumber}
-                  errorMessage={toothError}
-                  t={t}
-                />
+                <div>
+                  <ProfileAccordionSection
+                    title={t('toothChartTitle')}
+                    subtitle={t('toothChartSubtitle')}
+                    icon={<Stethoscope className="h-4.5 w-4.5" />}
+                    iconTone="sky"
+                    badge={`${(patientDetails.teeth || []).filter((item) => item?.status && item.status !== 'healthy').length}/32`}
+                    isOpen={openPatientSection === 'teeth'}
+                    onToggle={() => togglePatientSection('teeth')}
+                  >
+                    {openPatientSection === 'teeth' && (
+                      <ToothChart
+                        teeth={patientDetails.teeth || []}
+                        onUpdateTooth={handleUpdatePatientTooth}
+                        onClearError={() => setToothError('')}
+                        savingToothNumber={savingToothNumber}
+                        errorMessage={toothError}
+                        embedded
+                        t={t}
+                      />
+                    )}
+                  </ProfileAccordionSection>
 
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">{t('appointments')}</h3>
-                    <div className="flex items-center gap-2">
-                      {patientDetailsLoading ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                          {t('loading')}
-                        </span>
-                      ) : patientDetailsError ? (
-                        <button
-                          type="button"
-                          onClick={() => openPatientDetails(selectedPatient)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-white/70 bg-white/55 px-2.5 py-1 text-xs font-semibold text-sky-700 backdrop-blur-md transition hover:bg-white/80 dark:border-white/14 dark:bg-slate-950/60 dark:text-sky-300 dark:hover:bg-white/10"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          {t('refreshData')}
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  {patientDetailsError && (!patientDetails.appointments || patientDetails.appointments.length === 0) && (
-                    <div className="glass-card flex items-center justify-between gap-3 rounded-3xl border-dashed p-3 text-xs text-slate-600 dark:text-slate-300">
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-700 dark:text-slate-200">{patientDetailsError}</p>
-                        {patientDetailsErrorDetail && (
-                          <p className="mt-0.5 break-words font-mono text-xs text-slate-500 dark:text-slate-400">
-                            {patientDetailsErrorDetail}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openPatientDetails(selectedPatient)}
-                        disabled={patientDetailsLoading}
-                        className="shrink-0 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1.5 font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
-                      >
-                        {t('refreshData')}
-                      </button>
-                    </div>
-                  )}
-                  {!patientDetailsLoading && !patientDetailsError && activePatientAppointments.length === 0 && (
-                    <div className="glass-card rounded-3xl border-dashed p-4 text-center text-xs text-slate-600 dark:text-slate-300">
-                      {t('noAppointmentsFound')}
-                    </div>
-                  )}
-                  {activePatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
-                  {cancelledPatientAppointments.length > 0 && (
-                    <div ref={cancelledPatientRef} className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowCancelledPatient((prev) => !prev)}
-                        className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3 py-2 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10"
-                      >
-                        <span>{t('cancelledAppointmentsCount', { count: cancelledPatientAppointments.length })}</span>
-                        <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledPatient ? 'rotate-180' : ''}`} />
-                      </button>
-                      {showCancelledPatient && (
-                        <div className="mt-2 space-y-2">
-                          {cancelledPatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
+                  <ProfileAccordionSection
+                    title={t('appointments')}
+                    subtitle={t('personalAndServices')}
+                    icon={<CalendarDays className="h-4.5 w-4.5" />}
+                    iconTone="indigo"
+                    badge={
+                      patientDetailsLoading
+                        ? '...'
+                        : String(activePatientAppointments.length)
+                    }
+                    isOpen={openPatientSection === 'appointments'}
+                    onToggle={() => togglePatientSection('appointments')}
+                  >
+                    <div className="space-y-2.5">
+                      {patientDetailsError && (!patientDetails.appointments || patientDetails.appointments.length === 0) && (
+                        <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300/80 bg-white/50 p-3 text-xs text-slate-600 dark:border-white/15 dark:bg-slate-950/50 dark:text-slate-300">
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-700 dark:text-slate-200">{patientDetailsError}</p>
+                            {patientDetailsErrorDetail && (
+                              <p className="mt-0.5 break-words font-mono text-xs text-slate-500 dark:text-slate-400">
+                                {patientDetailsErrorDetail}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openPatientDetails(selectedPatient)}
+                            disabled={patientDetailsLoading}
+                            className="shrink-0 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1.5 font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:opacity-60 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                          >
+                            {t('refreshData')}
+                          </button>
+                        </div>
+                      )}
+                      {!patientDetailsLoading && !patientDetailsError && activePatientAppointments.length === 0 && (
+                        <div className="rounded-2xl border border-dashed border-slate-300/80 p-4 text-center text-xs text-slate-600 dark:border-white/15 dark:text-slate-300">
+                          {t('noAppointmentsFound')}
+                        </div>
+                      )}
+                      {activePatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
+                      {cancelledPatientAppointments.length > 0 && (
+                        <div ref={cancelledPatientRef} className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowCancelledPatient((prev) => !prev)}
+                            className="flex w-full items-center justify-between rounded-2xl border border-slate-200/80 bg-white/55 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-white/80 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-white/10"
+                          >
+                            <span>{t('cancelledAppointmentsCount', { count: cancelledPatientAppointments.length })}</span>
+                            <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledPatient ? 'rotate-180' : ''}`} />
+                          </button>
+                          {showCancelledPatient && (
+                            <div className="mt-2 space-y-2">
+                              {cancelledPatientAppointments.map((appointment) => renderPatientAppointmentCard(appointment))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
-                </section>
+                  </ProfileAccordionSection>
 
-                <h3 className="font-semibold text-slate-900 dark:text-white">{t('services')}</h3>
-                <div className="grid grid-cols-2 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
-                  <button
-                    type="button"
-                    onClick={() => setPatientServiceTab('planned')}
-                    className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
-                      patientServiceTab === 'planned'
-                        ? 'bg-white/85 text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                  <ProfileAccordionSection
+                    title={t('services')}
+                    subtitle={`${t('plannedServices')}: ${patientTreatments.filter((treatment) => treatment.status === 'PLANNED' && !treatment.is_completed).length} • ${t('providedServices')}: ${patientTreatments.filter((treatment) => treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)).length}`}
+                    icon={<ClipboardList className="h-4.5 w-4.5" />}
+                    iconTone="emerald"
+                    badge={String(patientTreatments.length)}
+                    isOpen={openPatientSection === 'services'}
+                    onToggle={() => togglePatientSection('services')}
                   >
-                    {t('plannedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'PLANNED' && !treatment.is_completed).length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPatientServiceTab('completed')}
-                    className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
-                      patientServiceTab === 'completed'
-                        ? 'bg-white/85 text-emerald-700 shadow-sm dark:bg-white/15 dark:text-emerald-300'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {t('providedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)).length})
-                  </button>
-                </div>
-
-                {serviceError && (
-                  <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
-                    {serviceError}
-                  </p>
-                )}
-
-                {visibleTreatments.length ? (
-                  <div className="space-y-2">
-                    {visibleTreatments.map((treatment) => {
-                      const origPrice = Number(treatment.original_price ?? 0);
-                      const finalPrice = Number(treatment.price ?? 0);
-                      const hasDiscount = Number.isFinite(origPrice) && origPrice > finalPrice + 0.001;
-                      const discountBadgeText = hasDiscount
-                        ? (
-                            treatment.discount_type === 'PERCENT' && Number(treatment.discount_value) > 0
-                              ? `-${Number(treatment.discount_value).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}%`
-                              : `-${formatMoney(origPrice - finalPrice)}`
-                          )
-                        : '';
-                      return (
-                        <article key={treatment.id} className="glass-card rounded-3xl p-3.5 transition-all duration-200">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <h4 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                                {treatment.procedure_name}
-                              </h4>
-                              <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-                                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-                                {formatDateTime(
-                                  patientServiceTab === 'planned'
-                                    ? treatment.appointment_time
-                                    : treatment.performed_at
-                                )}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                {hasDiscount && (
-                                  <span className="text-xs font-medium text-slate-400 line-through dark:text-slate-400">
-                                    {formatMoney(origPrice)}
-                                  </span>
-                                )}
-                                <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
-                                  {formatMoney(treatment.price)}
-                                </p>
-                                {hasDiscount && discountBadgeText && (
-                                  <span className="rounded-lg bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-                                    {discountBadgeText}
-                                  </span>
-                                )}
-                                {!treatment.is_paid && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openDiscountModal(treatment)}
-                                    disabled={
-                                      serviceActionId !== null ||
-                                      isSavingDiscount ||
-                                      isSavingPayment
-                                    }
-                                    aria-label={t('giveDiscount')}
-                                    title={t('giveDiscount')}
-                                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200/90 bg-amber-50/85 px-2.5 py-1 text-xs font-semibold text-amber-700 transition hover:bg-amber-100/90 active:scale-95 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
-                                  >
-                                    <Percent className="h-3 w-3 shrink-0" />
-                                    <span>{t('giveDiscount')}</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex shrink-0 flex-col items-stretch gap-2">
-                              {patientServiceTab === 'planned' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCompleteTreatment(treatment.id)}
-                                  disabled={
-                                    serviceActionId !== null ||
-                                    isSavingDiscount ||
-                                    isSavingPayment
-                                  }
-                                  className="flex items-center justify-center gap-1 rounded-xl bg-emerald-600/95 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
-                                >
-                                  {serviceActionId === treatment.id
-                                    ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                    : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                  {t('finish')}
-                                </button>
-                              )}
-                              {treatment.is_paid ? (
-                                <button
-                                  type="button"
-                                  disabled
-                                  className="flex cursor-not-allowed items-center justify-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  {t('paid')}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    openPaymentModal({ type: 'treatment', treatment });
-                                  }}
-                                  disabled={
-                                    isSavingPayment ||
-                                    serviceActionId !== null ||
-                                    isSavingDiscount
-                                  }
-                                  className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                                >
-                                  <Wallet className="h-3.5 w-3.5" />
-                                  {t('pay')}
-                                </button>
-                              )}
-                              {patientServiceTab === 'completed' && (
-                                <span className="flex items-center justify-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-                                  <ClipboardList className="h-3.5 w-3.5" />
-                                  {t('treatmentDone')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="glass-card rounded-3xl border-dashed px-4 py-8 text-center">
-                    <p className="text-sm text-slate-600 dark:text-slate-300">
-                      {patientServiceTab === 'planned'
-                        ? t('noPlannedServices')
-                        : t('noProvidedServices')}
-                    </p>
-                  </div>
-                )}
-
-                <section ref={paymentHistoryRef} className="glass-card overflow-hidden rounded-3xl">
-                  <button
-                    type="button"
-                    onClick={() => setShowPaymentHistory((prev) => !prev)}
-                    aria-expanded={showPaymentHistory}
-                    className="flex w-full items-center justify-between gap-2 p-4 text-left transition hover:bg-white/40 dark:hover:bg-white/5"
-                  >
-                    <h3 className="flex items-center gap-1.5 text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                      <Receipt className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                      {t('paymentHistory')}
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                        {patientPayments.length}
-                      </span>
-                      <ChevronDown
-                        className={`h-4 w-4 text-slate-500 transition-transform duration-200 ease-out dark:text-slate-300 ${
-                          showPaymentHistory ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </div>
-                  </button>
-                  <div
-                    className={`payment-history-collapse grid ${
-                      showPaymentHistory
-                        ? 'grid-rows-[1fr] opacity-100'
-                        : 'grid-rows-[0fr] opacity-0'
-                    }`}
-                  >
-                    <div className="overflow-hidden">
-                      <div className="border-t border-slate-200/90 px-4 pb-4 pt-3 dark:border-white/15">
-                        {visiblePayments.length > 0 ? (
-                          <div className="max-h-64 space-y-2.5 overflow-y-auto overscroll-contain pr-0.5">
-                            {visiblePayments.map((payment) => {
-                              const item = getPaymentHistoryItemContent(payment, t);
-                              return (
-                                <div
-                                  key={payment.id}
-                                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs dark:border-white/15 dark:bg-slate-900/70"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100">
-                                      {item.title}
-                                    </p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
-                                      <span>{formatDateTime(payment.payment_date)}</span>
-                                      <span aria-hidden="true">•</span>
-                                      <span className="rounded-md border border-slate-200/80 bg-slate-100/90 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
-                                        {item.methodLabel}
-                                      </span>
-                                      {item.statusLabel && (
-                                        <span
-                                          className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
-                                            item.status === 'PENDING'
-                                              ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                                              : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
-                                          }`}
-                                        >
-                                          {item.statusLabel}
-                                        </span>
-                                      )}
-                                      {item.customNote && (
-                                        <>
-                                          <span aria-hidden="true">•</span>
-                                          <span>{item.customNote}</span>
-                                        </>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <span
-                                    className={`shrink-0 whitespace-nowrap text-sm font-bold ${
-                                      item.status === 'PENDING'
-                                        ? 'text-amber-600 dark:text-amber-400'
-                                        : item.status === 'FAILED' || item.status === 'CANCELLED'
-                                          ? 'text-rose-600 line-through dark:text-rose-400'
-                                          : item.isDeposit
-                                            ? 'text-sky-600 dark:text-sky-400'
-                                            : 'text-slate-700 dark:text-slate-200'
-                                    }`}
-                                  >
-                                    {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                            {patientPayments.length > 5 && (
-                              <div className="pt-1 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => setShowAllPayments((prev) => !prev)}
-                                  className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
-                                >
-                                  {showAllPayments
-                                    ? t('showLessPayments')
-                                    : t('showAllPayments', { count: patientPayments.length })}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
-                        )}
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 rounded-2xl border border-slate-200/80 bg-white/55 p-1 dark:border-white/14 dark:bg-slate-950/60">
+                        <button
+                          type="button"
+                          onClick={() => setPatientServiceTab('planned')}
+                          className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
+                            patientServiceTab === 'planned'
+                              ? 'bg-white text-sky-700 shadow-xs dark:bg-white/15 dark:text-sky-300'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {t('plannedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'PLANNED' && !treatment.is_completed).length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPatientServiceTab('completed')}
+                          className={`rounded-xl px-2 py-2 text-xs font-medium transition sm:text-sm ${
+                            patientServiceTab === 'completed'
+                              ? 'bg-white text-emerald-700 shadow-xs dark:bg-white/15 dark:text-emerald-300'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {t('providedServices')} ({patientTreatments.filter((treatment) => treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)).length})
+                        </button>
                       </div>
+
+                      {serviceError && (
+                        <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
+                          {serviceError}
+                        </p>
+                      )}
+
+                      {visibleTreatments.length ? (
+                        <div className="space-y-2.5">
+                          {visibleTreatments.map((treatment) => {
+                            const origPrice = Number(treatment.original_price ?? 0);
+                            const finalPrice = Number(treatment.price ?? 0);
+                            const hasDiscount = Number.isFinite(origPrice) && origPrice > finalPrice + 0.001;
+                            const discountBadgeText = hasDiscount
+                              ? (
+                                  treatment.discount_type === 'PERCENT' && Number(treatment.discount_value) > 0
+                                    ? `-${Number(treatment.discount_value).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}%`
+                                    : `-${formatMoney(origPrice - finalPrice)}`
+                                )
+                              : '';
+                            return (
+                              <article
+                                key={treatment.id}
+                                className="rounded-2xl border border-slate-200/80 bg-white/65 p-3.5 dark:border-white/12 dark:bg-slate-950/55"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <h4 className="text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
+                                      {treatment.procedure_name}
+                                    </h4>
+                                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
+                                      <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                                      {formatDateTime(
+                                        patientServiceTab === 'planned'
+                                          ? treatment.appointment_time
+                                          : treatment.performed_at
+                                      )}
+                                    </p>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                      {formatMoney(treatment.price)}
+                                    </p>
+                                    {hasDiscount && (
+                                      <div className="mt-0.5 flex items-center justify-end gap-1">
+                                        <span className="text-xs font-medium text-slate-400 line-through">
+                                          {formatMoney(origPrice)}
+                                        </span>
+                                        {discountBadgeText && (
+                                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                                            {discountBadgeText}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/75 pt-2.5 dark:border-white/10">
+                                  {!treatment.is_paid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDiscountModal(treatment)}
+                                      disabled={
+                                        serviceActionId !== null ||
+                                        isSavingDiscount ||
+                                        isSavingPayment
+                                      }
+                                      aria-label={t('giveDiscount')}
+                                      title={t('giveDiscount')}
+                                      className="inline-flex items-center gap-1 rounded-xl border border-amber-200/90 bg-amber-50/85 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100/90 active:scale-95 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
+                                    >
+                                      <Percent className="h-3 w-3 shrink-0" />
+                                      <span>{t('giveDiscount')}</span>
+                                    </button>
+                                  )}
+                                  {patientServiceTab === 'planned' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCompleteTreatment(treatment.id)}
+                                      disabled={
+                                        serviceActionId !== null ||
+                                        isSavingDiscount ||
+                                        isSavingPayment
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600/95 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
+                                    >
+                                      {serviceActionId === treatment.id
+                                        ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                        : <CheckCircle2 className="h-3.5 w-3.5" />}
+                                      {t('finish')}
+                                    </button>
+                                  )}
+                                  {treatment.is_paid ? (
+                                    <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      {t('paid')}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        openPaymentModal({ type: 'treatment', treatment });
+                                      }}
+                                      disabled={
+                                        isSavingPayment ||
+                                        serviceActionId !== null ||
+                                        isSavingDiscount
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                                    >
+                                      <Wallet className="h-3.5 w-3.5" />
+                                      {t('pay')}
+                                    </button>
+                                  )}
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300/80 px-4 py-6 text-center dark:border-white/15">
+                          <p className="text-sm text-slate-600 dark:text-slate-300">
+                            {patientServiceTab === 'planned'
+                              ? t('noPlannedServices')
+                              : t('noProvidedServices')}
+                          </p>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </section>
+                  </ProfileAccordionSection>
+
+                  <ProfileAccordionSection
+                    title={t('paymentHistory')}
+                    subtitle={patientPayments.length ? `${patientPayments.length} ta to'lov` : t('noPaymentsYet')}
+                    icon={<Receipt className="h-4.5 w-4.5" />}
+                    iconTone="slate"
+                    badge={String(patientPayments.length)}
+                    isOpen={openPatientSection === 'payments'}
+                    onToggle={() => togglePatientSection('payments')}
+                  >
+                    <div ref={paymentHistoryRef}>
+                      {visiblePayments.length > 0 ? (
+                        <div className="max-h-64 space-y-2.5 overflow-y-auto overscroll-contain pr-0.5">
+                          {visiblePayments.map((payment) => {
+                            const item = getPaymentHistoryItemContent(payment, t);
+                            return (
+                              <div
+                                key={payment.id}
+                                className="flex items-start justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/80 px-3.5 py-2.5 shadow-xs dark:border-white/12 dark:bg-slate-950/60"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100">
+                                    {item.title}
+                                  </p>
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-normal text-slate-600 dark:text-slate-300">
+                                    <span>{formatDateTime(payment.payment_date)}</span>
+                                    <span aria-hidden="true">•</span>
+                                    <span className="rounded-md border border-slate-200/80 bg-slate-100/90 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                                      {item.methodLabel}
+                                    </span>
+                                    {item.statusLabel && (
+                                      <span
+                                        className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
+                                          item.status === 'PENDING'
+                                            ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                                            : 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'
+                                        }`}
+                                      >
+                                        {item.statusLabel}
+                                      </span>
+                                    )}
+                                    {item.customNote && (
+                                      <>
+                                        <span aria-hidden="true">•</span>
+                                        <span>{item.customNote}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`shrink-0 whitespace-nowrap text-sm font-bold ${
+                                    item.status === 'PENDING'
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : item.status === 'FAILED' || item.status === 'CANCELLED'
+                                        ? 'text-rose-600 line-through dark:text-rose-400'
+                                        : item.isDeposit
+                                          ? 'text-sky-600 dark:text-sky-400'
+                                          : 'text-slate-700 dark:text-slate-200'
+                                  }`}
+                                >
+                                  {item.isDeposit ? '+' : '-'}{formatMoney(payment.amount_paid)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {patientPayments.length > 5 && (
+                            <div className="pt-1 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setShowAllPayments((prev) => !prev)}
+                                className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                              >
+                                {showAllPayments
+                                  ? t('showLessPayments')
+                                  : t('showAllPayments', { count: patientPayments.length })}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600 dark:text-slate-300">{t('noPaymentsYet')}</p>
+                      )}
+                    </div>
+                  </ProfileAccordionSection>
+                </div>
               </div>
             ) : null}
         </Modal>

@@ -185,22 +185,22 @@ body {
   }
 
   .glass-popover {
-    border: 1px solid rgb(204 238 235 / 88%);
-    background-color: rgb(255 255 255 / 94%);
+    border: 1px solid rgb(204 238 235 / 92%);
+    background-color: rgb(255 255 255 / 97%);
     box-shadow:
-      0 14px 32px -10px rgb(15 41 46 / 16%),
-      0 4px 10px -2px rgb(13 148 136 / 8%),
-      inset 0 1px 0 0 rgb(255 255 255 / 92%);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+      0 14px 32px -10px rgb(15 41 46 / 18%),
+      0 4px 10px -2px rgb(13 148 136 / 9%),
+      inset 0 1px 0 0 rgb(255 255 255 / 95%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
   }
 
   .dark .glass-popover {
-    border-color: rgb(94 234 212 / 16%);
-    background-color: rgb(10 25 33 / 94%);
+    border-color: rgb(94 234 212 / 18%);
+    background-color: rgb(10 25 33 / 98%);
     box-shadow:
-      0 16px 36px -10px rgb(0 0 0 / 64%),
-      inset 0 1px 0 0 rgb(204 251 241 / 11%);
+      0 16px 36px -10px rgb(0 0 0 / 72%),
+      inset 0 1px 0 0 rgb(204 251 241 / 12%);
   }
 
   .patients-search {
