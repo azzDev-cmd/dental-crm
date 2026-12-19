@@ -103,7 +103,7 @@ export default function Modal({
   return (
     <div
       ref={backdropRef}
-      className={`fixed inset-0 ${zIndexClass} flex justify-center bg-slate-950/25 backdrop-blur-md ${backdropClassName} ${
+      className={`modal-backdrop-shell fixed inset-0 ${zIndexClass} flex justify-center bg-slate-950/25 backdrop-blur-md ${backdropClassName} ${
         isClosing ? 'modal-backdrop-exit pointer-events-none' : 'modal-backdrop-enter'
       }`}
       onClick={() => {

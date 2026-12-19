@@ -319,6 +319,11 @@ body {
     padding-bottom: 1.75rem !important;
   }
 
+  .keyboard-open .modal-backdrop-shell {
+    align-items: flex-start !important;
+    padding-top: max(1rem, var(--tg-header-pad, 1rem)) !important;
+  }
+
   .dark .hover\:bg-slate-50:hover,
   .dark .hover\:bg-slate-100:hover,
   .dark .hover\:bg-slate-200:hover {
