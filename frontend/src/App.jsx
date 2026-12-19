@@ -4730,22 +4730,32 @@ export default function App() {
                     {patientDetails.telegram_linked ? (
                       <>
                         <div className="min-w-0">
-                          {stripTelegramPrefix(patientDetails.telegram_username) && (
-                            <>
-                              <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegram_username')}</p>
-                              <a
-                                href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                              >
-                                <Send className="h-3.5 w-3.5 shrink-0" />
-                                <span className="truncate">@{stripTelegramPrefix(patientDetails.telegram_username)}</span>
-                              </a>
-                            </>
+                          <p className="text-xs text-slate-600 dark:text-slate-300">Telegram</p>
+                          {stripTelegramPrefix(patientDetails.telegram_username) ? (
+                            <a
+                              href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                            >
+                              <Send className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">@{stripTelegramPrefix(patientDetails.telegram_username)}</span>
+                            </a>
+                          ) : patientDetails.telegram_chat_id ? (
+                            <a
+                              href={`tg://user?id=${encodeURIComponent(patientDetails.telegram_chat_id)}`}
+                              className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                            >
+                              <Send className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{patientDetails.full_name}</span>
+                            </a>
+                          ) : (
+                            <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">
+                              {t('notEntered')}
+                            </p>
                           )}
                         </div>
-                        <div className="flex items-center">
+                        <div className="flex items-end">
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/80 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-400/15 dark:text-emerald-300">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                             {t('telegramConnectedBadge')}
@@ -4754,9 +4764,9 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        {stripTelegramPrefix(patientDetails.telegram_username) && (
-                          <div className="col-span-2">
-                            <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegram_username')}</p>
+                        <div className="col-span-2">
+                          <p className="text-xs text-slate-600 dark:text-slate-300">Telegram</p>
+                          {stripTelegramPrefix(patientDetails.telegram_username) ? (
                             <a
                               href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
                               target="_blank"
@@ -4766,8 +4776,12 @@ export default function App() {
                               <Send className="h-3.5 w-3.5" />
                               @{stripTelegramPrefix(patientDetails.telegram_username)}
                             </a>
-                          </div>
-                        )}
+                          ) : (
+                            <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">
+                              {t('notEntered')}
+                            </p>
+                          )}
+                        </div>
                         <div className="col-span-2 rounded-2xl border border-slate-200/70 bg-white/50 p-2.5 dark:border-white/14 dark:bg-slate-950/60">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300">

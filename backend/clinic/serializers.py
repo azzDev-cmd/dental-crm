@@ -307,6 +307,7 @@ class PatientSummarySerializer(serializers.ModelSerializer):
             'full_name',
             'phone',
             'telegram_username',
+            'telegram_chat_id',
             'telegram_linked',
         ]
 
@@ -397,6 +398,7 @@ class PatientListSerializer(_PatientFinancialsMixin):
             'full_name',
             'phone',
             'telegram_username',
+            'telegram_chat_id',
             'telegram_linked',
             'birth_date',
             'medical_notes',
@@ -759,6 +761,7 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
             'full_name',
             'phone',
             'telegram_username',
+            'telegram_chat_id',
             'telegram_linked',
             'birth_date',
             'medical_notes',
