@@ -54,6 +54,35 @@ import {
   openExternalPaymentUrl,
 } from './utils/paymentFormatters';
 
+const getPatientTelegramProfileUrl = (patient) => {
+  const username = stripTelegramPrefix(patient?.telegram_username);
+  if (username) return `https://t.me/${encodeURIComponent(username)}`;
+  const digits = String(patient?.phone || '').replace(/\D/g, '');
+  if (digits.length >= 9) return `https://t.me/+${digits}`;
+  if (patient?.telegram_chat_id) {
+    return `tg://user?id=${encodeURIComponent(patient.telegram_chat_id)}`;
+  }
+  return '';
+};
+
+const openTelegramProfileLink = (event, url) => {
+  if (!url) return;
+  const tg = window.Telegram?.WebApp;
+  if (url.startsWith('https://t.me/') && typeof tg?.openTelegramLink === 'function') {
+    event.preventDefault();
+    try {
+      tg.openTelegramLink(url);
+      return;
+    } catch {
+      // fall back to openLink / native anchor navigation
+    }
+  }
+  if (url.startsWith('https://') && typeof tg?.openLink === 'function') {
+    event.preventDefault();
+    tg.openLink(url);
+  }
+};
+
 const APP_VERSION = '1.0.0';
 const SERVICES_STORAGE_KEY = 'dental_crm_services_v1';
 const DEFAULT_CATALOG_SERVICES = [
@@ -4731,39 +4760,32 @@ export default function App() {
                       <>
                         <div className="min-w-0">
                           <p className="text-xs text-slate-600 dark:text-slate-300">Telegram</p>
-                          {stripTelegramPrefix(patientDetails.telegram_username) ? (
-                            <a
-                              href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => {
-                                const tg = window.Telegram?.WebApp;
-                                const url = `https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`;
-                                if (tg?.openTelegramLink) {
-                                  e.preventDefault();
-                                  tg.openTelegramLink(url);
-                                }
-                              }}
-                              className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                            >
-                              <Send className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">@{stripTelegramPrefix(patientDetails.telegram_username)}</span>
-                            </a>
-                          ) : patientDetails.telegram_chat_id ? (
-                            <a
-                              href={`tg://user?id=${encodeURIComponent(patientDetails.telegram_chat_id)}`}
-                              className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                            >
-                              <Send className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">
-                                {patientDetails.telegram_display_name || patientDetails.full_name}
-                              </span>
-                            </a>
-                          ) : (
-                            <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">
-                              {t('notEntered')}
-                            </p>
-                          )}
+                          {(() => {
+                            const tgUsername = stripTelegramPrefix(patientDetails.telegram_username);
+                            const tgUrl = getPatientTelegramProfileUrl(patientDetails);
+                            const tgLabel = tgUsername
+                              ? `@${tgUsername}`
+                              : patientDetails.telegram_display_name || patientDetails.full_name;
+                            if (!tgUrl) {
+                              return (
+                                <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">
+                                  {t('notEntered')}
+                                </p>
+                              );
+                            }
+                            return (
+                              <a
+                                href={tgUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => openTelegramProfileLink(e, tgUrl)}
+                                className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                              >
+                                <Send className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">{tgLabel}</span>
+                              </a>
+                            );
+                          })()}
                         </div>
                         <div className="flex items-end">
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/80 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-400/15 dark:text-emerald-300">
@@ -4777,15 +4799,21 @@ export default function App() {
                         <div className="col-span-2">
                           <p className="text-xs text-slate-600 dark:text-slate-300">Telegram</p>
                           {stripTelegramPrefix(patientDetails.telegram_username) ? (
-                            <a
-                              href={`https://t.me/${encodeURIComponent(stripTelegramPrefix(patientDetails.telegram_username))}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-0.5 inline-flex items-center gap-1.5 font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                            >
-                              <Send className="h-3.5 w-3.5" />
-                              @{stripTelegramPrefix(patientDetails.telegram_username)}
-                            </a>
+                            (() => {
+                              const tgUrl = getPatientTelegramProfileUrl(patientDetails);
+                              return (
+                                <a
+                                  href={tgUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => openTelegramProfileLink(e, tgUrl)}
+                                  className="mt-0.5 inline-flex items-center gap-1.5 font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                                >
+                                  <Send className="h-3.5 w-3.5" />
+                                  @{stripTelegramPrefix(patientDetails.telegram_username)}
+                                </a>
+                              );
+                            })()
                           ) : (
                             <p className="mt-0.5 font-medium text-slate-500 dark:text-slate-400">
                               {t('notEntered')}
