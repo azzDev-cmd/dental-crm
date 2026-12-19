@@ -72,7 +72,7 @@ export default function CommandPaletteSearch({
       />
 
       {/* Spring Command Palette Panel */}
-      <div className="cmd-palette-panel relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-white/80 bg-white/92 shadow-2xl shadow-slate-950/25 backdrop-blur-2xl dark:border-white/16 dark:bg-[#0F172A]/95 dark:shadow-[0_24px_60px_rgb(0,0,0,0.75)]">
+      <div className="cmd-palette-panel relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-teal-100/85 bg-white/94 shadow-2xl shadow-slate-950/25 backdrop-blur-2xl dark:border-teal-300/16 dark:bg-[#0a1820]/96 dark:shadow-[0_24px_60px_rgb(0,0,0,0.75)]">
         {/* Search header input */}
         <div className="flex items-center gap-2.5 border-b border-slate-200/80 px-4 py-3 dark:border-white/12">
           <Search className="h-4.5 w-4.5 shrink-0 text-sky-600 dark:text-sky-400" />

@@ -298,7 +298,7 @@ export default function RevenueChartCard({
       {/* Interactive Bar Chart Surface */}
       <div className="rounded-2xl border border-slate-200/75 bg-white/45 p-3 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
         {/* Selected / Hovered Bar Tooltip Readout */}
-        <div className="mb-3 flex min-h-[28px] items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/75 px-2.5 py-1 text-xs dark:border-white/12 dark:bg-[#111827]/90">
+        <div className="mb-3 flex min-h-[28px] items-center justify-between gap-2 rounded-xl border border-teal-100/80 bg-white/80 px-2.5 py-1 text-xs dark:border-teal-300/14 dark:bg-[#0b1b24]/90">
           {selectedItem ? (
             <>
               <span className="truncate font-semibold text-slate-700 dark:text-slate-200">

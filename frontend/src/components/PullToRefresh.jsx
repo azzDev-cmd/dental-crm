@@ -347,7 +347,7 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
           <div
             className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${
               snapped
-                ? 'goo-drop-jelly border border-white/90 bg-gradient-to-b from-white via-sky-50 to-sky-100/95 shadow-lg shadow-sky-950/20 dark:border-sky-300/25 dark:from-slate-800 dark:via-[#0F172A] dark:to-sky-950 dark:shadow-[0_12px_28px_rgb(0,0,0,0.65)]'
+                ? 'goo-drop-jelly border border-white/90 bg-gradient-to-b from-white via-sky-50 to-sky-100/95 shadow-lg shadow-sky-950/20 dark:border-sky-300/25 dark:from-slate-800 dark:via-[#0b1b24] dark:to-sky-950 dark:shadow-[0_12px_28px_rgb(0,0,0,0.65)]'
                 : 'bg-transparent'
             }`}
           >

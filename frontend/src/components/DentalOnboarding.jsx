@@ -125,7 +125,7 @@ export default function DentalOnboarding({
       role="status"
       aria-live="polite"
       onClick={handleFinish}
-      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F2F4F7] bg-gradient-to-b from-[#F8FAFC] via-[#F2F4F7] to-rose-50/25 px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#070B12] dark:from-[#070B12] dark:via-[#0B1220] dark:to-[#10141E] dark:text-slate-100 ${
+      className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center overflow-hidden bg-[#F3F8F9] bg-gradient-to-b from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 px-6 font-sans text-slate-900 transition-opacity duration-300 ease-out motion-reduce:transition-none dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100 ${
         exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
@@ -148,7 +148,7 @@ export default function DentalOnboarding({
           <DoctorAvatar
             name={displayName}
             avatar={displayAvatar}
-            className="relative h-16 w-16 border-2 border-white/90 bg-linear-to-br from-sky-500 to-blue-600 text-xl text-white shadow-md dark:border-white/20"
+            className="relative h-16 w-16 border-2 border-white/90 bg-linear-to-br from-teal-500 to-cyan-600 text-xl text-white shadow-md dark:border-white/20"
           />
         </div>
 

@@ -116,7 +116,7 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={ariaLabelledBy}
-        className={`glass-modal box-border w-full overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 border border-slate-200/80 bg-white/85 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#111827]/92 ${
+        className={`glass-modal box-border w-full overflow-x-hidden overflow-y-auto scroll-pt-24 scroll-pb-24 shadow-2xl ${
           isClosing ? 'modal-surface-exit' : openAnimationClass
         } ${dialogClassName}`}
         onClick={(event) => event.stopPropagation()}

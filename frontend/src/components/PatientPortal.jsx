@@ -514,7 +514,7 @@ export default function PatientPortal({
 
             <form
               onSubmit={handleBookAppointment}
-              className="glass-card relative overflow-visible box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/15 dark:bg-[#111827]/88"
+              className="glass-card relative overflow-visible box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl p-5 sm:p-6"
             >
               <ButtonSnowCap variant="card" />
               <div className="flex items-center justify-between gap-3 border-b border-slate-200/75 pb-3 dark:border-white/10">

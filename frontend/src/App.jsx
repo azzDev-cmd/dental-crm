@@ -274,7 +274,7 @@ const formatDateTime = (dateString) => {
 };
 
 const DROPDOWN_MENU_CLASS =
-  'absolute right-0 z-50 mt-1.5 w-40 space-y-1 rounded-2xl border border-white/80 bg-white/80 p-1.5 shadow-2xl backdrop-blur-2xl dark:border-white/18 dark:bg-[#182235]/94';
+  'absolute right-0 z-50 mt-1.5 w-40 space-y-1 rounded-2xl border border-teal-100/85 bg-white/92 p-1.5 shadow-2xl backdrop-blur-2xl dark:border-teal-300/18 dark:bg-[#0b1c25]/96';
 const DROPDOWN_ITEM_BASE_CLASS =
   'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors';
 const DROPDOWN_ITEM_ACTIVE_CLASS =
@@ -437,7 +437,7 @@ function ThemeDropdown({ theme, onChange, t }) {
       onClick={handleToggle}
       className={`relative inline-flex h-8 w-[54px] shrink-0 cursor-pointer items-center rounded-full border p-0.5 shadow-inner backdrop-blur-md transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
         isDark
-          ? 'border-white/15 bg-gradient-to-r from-indigo-950/90 to-slate-800/95'
+          ? 'border-teal-300/20 bg-gradient-to-r from-[#0a222d] to-[#11313f]'
           : 'border-white/80 bg-gradient-to-r from-sky-300/80 to-amber-200/85'
       }`}
     >
@@ -3256,7 +3256,7 @@ export default function App() {
       <p className="mb-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
         {t('paymentMethod')}
       </p>
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/70 bg-white/45 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-teal-100/80 bg-white/55 p-1 backdrop-blur-md dark:border-teal-300/14 dark:bg-[#0b1b24]/82 sm:grid-cols-4">
         {PAYMENT_METHOD_OPTIONS.map((option) => {
           const MethodIcon = option.Icon;
           const isSelected = paymentMethod === option.value;
@@ -3719,7 +3719,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsSearchPaletteOpen(true)}
-                className="patients-search box-border flex w-full min-w-0 max-w-full items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white/65 py-2.5 pl-3.5 pr-9 text-left text-[15px] shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:border-sky-400/70 active:scale-[0.99] dark:border-white/16 dark:bg-[#111827]/86 dark:hover:border-sky-400/40"
+                className="patients-search box-border flex w-full min-w-0 max-w-full items-center gap-2.5 rounded-2xl border border-teal-100/85 bg-white/70 py-2.5 pl-3.5 pr-9 text-left text-[15px] shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:border-sky-400/70 active:scale-[0.99] dark:border-teal-300/16 dark:bg-[#0b1b24]/85 dark:hover:border-sky-400/40"
               >
                 <Search className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
                 <span className={`min-w-0 flex-1 truncate ${searchQuery ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>
@@ -3752,7 +3752,7 @@ export default function App() {
           <div
             role="tablist"
             aria-label={t('patients')}
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-white/55 p-1 backdrop-blur-md dark:border-white/16 dark:bg-[#111827]/82"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-teal-100/80 bg-white/60 p-1 backdrop-blur-md dark:border-teal-300/14 dark:bg-[#0b1b24]/82"
           >
             <button
               type="button"
@@ -3936,7 +3936,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCancelledToday((prev) => !prev)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-white/70 bg-white/50 px-3.5 py-2.5 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-white/16 dark:bg-[#111827]/82 dark:text-slate-300 dark:hover:bg-[#182235]"
+                  className="flex w-full items-center justify-between rounded-2xl border border-teal-100/80 bg-white/55 px-3.5 py-2.5 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-teal-300/14 dark:bg-[#0b1b24]/82 dark:text-slate-300 dark:hover:bg-[#132934]"
                 >
                   <span>{t('cancelledAppointmentsCount', { count: cancelledTodayAppointments.length })}</span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledToday ? 'rotate-180' : ''}`} />
@@ -4016,7 +4016,7 @@ export default function App() {
             onSubmit={handleCreateAppointment}
             className="appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3"
           >
-            <div className="glass-card box-border w-full min-w-0 max-w-full space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/85 p-5 backdrop-blur-xl sm:p-6 dark:border-white/16 dark:bg-[#111827]/88">
+            <div className="glass-card box-border w-full min-w-0 max-w-full space-y-3.5 rounded-3xl p-5 sm:p-6">
             <header className="box-border w-full min-w-0 max-w-full">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('newAppointmentTitle')}</h2>
               <p className="text-xs leading-normal text-slate-600 dark:text-slate-300">{t('appointmentSubtitle')}</p>
