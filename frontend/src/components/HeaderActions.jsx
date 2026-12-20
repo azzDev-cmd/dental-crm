@@ -133,11 +133,11 @@ export default function HeaderActions({
           </div>
 
           {notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-teal-100/70 bg-sky-50/40 px-4 py-6 text-center dark:border-teal-300/12 dark:bg-white/[0.03]">
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
-                <Bell className="h-4 w-4" />
+            <div className="flex flex-col items-center justify-center px-4 py-6 text-center">
+              <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-400/14 dark:text-sky-300">
+                <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} />
               </div>
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t('noNotifications')}
               </p>
             </div>
