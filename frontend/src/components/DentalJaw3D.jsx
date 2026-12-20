@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ChevronsDownUp, ChevronsUpDown, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 
 // FDI quadrants ordered from midline (1) to back wisdom tooth (8)
 const JAW_ARCHES = [
@@ -536,21 +536,15 @@ export default function DentalJaw3D({
   onSelectTooth,
   t,
 }) {
-  const [isJawOpen, setIsJawOpen] = useState(true);
   const containerRef = useRef(null);
   const onSelectToothRef = useRef(onSelectTooth);
   const selectedToothRef = useRef(selectedTooth);
   const teethMapRef = useRef(teethMap);
-  const jawOpenRef = useRef(true);
   const cameraGoalRef = useRef({
     active: false,
     pos: DEFAULT_CAMERA_POS.clone(),
     target: DEFAULT_CAMERA_TARGET.clone(),
   });
-
-  useEffect(() => {
-    jawOpenRef.current = isJawOpen;
-  }, [isJawOpen]);
 
   useEffect(() => {
     onSelectToothRef.current = onSelectTooth;
@@ -646,13 +640,14 @@ export default function DentalJaw3D({
     };
     controls.addEventListener('start', handleControlStart);
 
-    // Master open-mouth assembly with rear TMJ hinge pivots so jaws hinge naturally open & closed
+    // Master slightly-open jaw assembly with fixed natural angle
     const jawRoot = new THREE.Group();
     scene.add(jawRoot);
 
     const HINGE_Z = -1.25;
     const upperHinge = new THREE.Group();
     upperHinge.position.set(0, 0.21, HINGE_Z);
+    upperHinge.rotation.x = -0.07;
     jawRoot.add(upperHinge);
 
     const upperJawGroup = new THREE.Group();
@@ -661,6 +656,7 @@ export default function DentalJaw3D({
 
     const lowerHinge = new THREE.Group();
     lowerHinge.position.set(0, -0.19, HINGE_Z);
+    lowerHinge.rotation.x = 0.08;
     jawRoot.add(lowerHinge);
 
     const lowerJawGroup = new THREE.Group();
@@ -1004,7 +1000,6 @@ export default function DentalJaw3D({
     resizeObserver.observe(container);
 
     let rafId = 0;
-    let jawOpenProgress = 1;
     const crownTargetColor = new THREE.Color();
     const emissiveTargetColor = new THREE.Color();
     const rootTargetColor = new THREE.Color();
@@ -1014,11 +1009,6 @@ export default function DentalJaw3D({
       rafId = window.requestAnimationFrame(animate);
 
       const activeTooth = selectedToothRef.current;
-      // Smoothly hinge the upper & lower jaws around the rear TMJ pivot (auto-open on tooth selection)
-      const targetJawOpen = activeTooth || jawOpenRef.current ? 1 : 0;
-      jawOpenProgress += (targetJawOpen - jawOpenProgress) * 0.12;
-      upperHinge.rotation.x = -0.17 * jawOpenProgress;
-      lowerHinge.rotation.x = 0.18 * jawOpenProgress;
 
       if (activeTooth !== lastFocusedTooth) {
         lastFocusedTooth = activeTooth;
@@ -1153,22 +1143,8 @@ export default function DentalJaw3D({
         </span>
       </div>
 
-      {/* Top-right controls: Jaw Open/Close toggle & Reset camera */}
+      {/* Top-right control: Reset camera */}
       <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => setIsJawOpen((prev) => !prev)}
-          aria-pressed={!isJawOpen}
-          title={isJawOpen ? "Jag'ni yopish" : "Jag'ni ochish"}
-          className="inline-flex h-8 items-center gap-1 rounded-full border border-white/80 bg-white/80 px-2.5 text-[11px] font-semibold text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:bg-slate-900"
-        >
-          {isJawOpen ? (
-            <ChevronsDownUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-          ) : (
-            <ChevronsUpDown className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-          )}
-          <span>{isJawOpen ? 'Yopish' : 'Ochish'}</span>
-        </button>
         <button
           type="button"
           onClick={handleResetView}
