@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RotateCcw } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, RotateCcw } from 'lucide-react';
 
 // FDI quadrants ordered from midline (1) to back wisdom tooth (8)
 const JAW_ARCHES = [
@@ -260,29 +260,122 @@ function flipGeometryWinding(geo) {
 }
 
 /**
- * Generates a clean, smooth warm natural coral-pink gum gradient matching anatomical gums.
+ * Generates realistic anatomical coral-pink mucosal gum color + bump textures
+ * with fine stippled orange-peel micro-texture and subtle vertical alveolar root contours.
  */
-function createOnboardingGumTexture() {
-  const w = 256;
+function createAnatomicalGumTextures() {
+  const w = 512;
   const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
+
+  // Color canvas
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = w;
+  colorCanvas.height = h;
+  const ctx = colorCanvas.getContext('2d');
 
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, '#d2736b');
-  grad.addColorStop(0.45, '#c26058');
-  grad.addColorStop(0.8, '#b04e47');
-  grad.addColorStop(1.0, '#9b3f39');
+  grad.addColorStop(0.0, '#e38d84');
+  grad.addColorStop(0.32, '#d5766e');
+  grad.addColorStop(0.7, '#c25e57');
+  grad.addColorStop(1.0, '#a84943');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
+  // Subtle vertical alveolar root-eminence shading along the arch (16 soft columns)
+  for (let i = 0; i < 16; i += 1) {
+    const cx = ((i + 0.5) / 16) * w;
+    const ridgeGrad = ctx.createRadialGradient(cx, h * 0.42, 2, cx, h * 0.42, w / 26);
+    ridgeGrad.addColorStop(0, 'rgba(255, 224, 218, 0.14)');
+    ridgeGrad.addColorStop(0.65, 'rgba(255, 210, 204, 0.04)');
+    ridgeGrad.addColorStop(1, 'rgba(130, 42, 38, 0.07)');
+    ctx.fillStyle = ridgeGrad;
+    ctx.fillRect(cx - w / 24, 0, w / 12, h);
+  }
+
+  // Bump map canvas (stippled gingiva micro-relief + vertical alveolar ridges)
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = w;
+  bumpCanvas.height = h;
+  const bCtx = bumpCanvas.getContext('2d');
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 16; i += 1) {
+    const cx = ((i + 0.5) / 16) * w;
+    const ridge = bCtx.createRadialGradient(cx, h * 0.42, 2, cx, h * 0.42, w / 26);
+    ridge.addColorStop(0, 'rgba(235, 235, 235, 0.48)');
+    ridge.addColorStop(0.7, 'rgba(155, 155, 155, 0.15)');
+    ridge.addColorStop(1, 'rgba(55, 55, 55, 0.25)');
+    bCtx.fillStyle = ridge;
+    bCtx.fillRect(cx - w / 24, 0, w / 12, h);
+  }
+
+  // Fine organic gingival stippling (deterministic LCG noise for consistent natural pores)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 3800; i += 1) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const r = 0.6 + rand() * 1.4;
+    const isLight = rand() > 0.48;
+    ctx.fillStyle = isLight ? 'rgba(255, 222, 216, 0.065)' : 'rgba(135, 45, 40, 0.065)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    bCtx.fillStyle = isLight ? 'rgba(215, 215, 215, 0.22)' : 'rgba(65, 65, 65, 0.24)';
+    bCtx.beginPath();
+    bCtx.arc(x, y, r, 0, Math.PI * 2);
+    bCtx.fill();
+  }
+
+  const colorTex = new THREE.CanvasTexture(colorCanvas);
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.wrapS = THREE.ClampToEdgeWrapping;
+  colorTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+  bumpTex.wrapS = THREE.ClampToEdgeWrapping;
+  bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  return { colorTex, bumpTex };
+}
+
+/**
+ * Creates a smooth sculpted 3D tongue with a soft anatomical median sulcus groove,
+ * sized cleanly to rest inside the parabolic lower arch without clipping any teeth.
+ */
+function createTongueGeometry() {
+  const geo = new THREE.SphereGeometry(1, 32, 22);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i += 1) {
+    v.fromBufferAttribute(pos, i);
+    const frontFactor = Math.max(0, v.z);
+    const widthScale = 0.72 * (1 - frontFactor * 0.34);
+    const lengthScale = 0.94;
+    const heightScale = 0.26 * (1 - frontFactor * 0.38);
+
+    const x = v.x * widthScale;
+    let y = v.y * heightScale;
+    const z = v.z * lengthScale;
+
+    y += Math.cos(v.z * Math.PI * 0.5) * 0.06 - frontFactor * 0.08;
+
+    if (v.y > 0) {
+      const groove = Math.exp(-x * x * 16) * 0.075 * Math.max(0, 1 - Math.abs(v.z) * 0.85);
+      y -= groove;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
@@ -393,15 +486,21 @@ export default function DentalJaw3D({
   onSelectTooth,
   t,
 }) {
+  const [isJawOpen, setIsJawOpen] = useState(true);
   const containerRef = useRef(null);
   const onSelectToothRef = useRef(onSelectTooth);
   const selectedToothRef = useRef(selectedTooth);
   const teethMapRef = useRef(teethMap);
+  const jawOpenRef = useRef(true);
   const cameraGoalRef = useRef({
     active: false,
     pos: DEFAULT_CAMERA_POS.clone(),
     target: DEFAULT_CAMERA_TARGET.clone(),
   });
+
+  useEffect(() => {
+    jawOpenRef.current = isJawOpen;
+  }, [isJawOpen]);
 
   useEffect(() => {
     onSelectToothRef.current = onSelectTooth;
@@ -511,23 +610,39 @@ export default function DentalJaw3D({
     lowerJawGroup.rotation.x = 0.17;
     jawRoot.add(lowerJawGroup);
 
-    // Warm natural coral-pink gum material
-    const gumTex = createOnboardingGumTexture();
+    // Textured anatomical coral-pink gum material with realistic stippled bumpMap
+    const { colorTex: gumTex, bumpTex: gumBumpTex } = createAnatomicalGumTextures();
     const gumMaterial = new THREE.MeshPhysicalMaterial({
       map: gumTex,
-      roughness: 0.44,
+      bumpMap: gumBumpTex,
+      bumpScale: 0.022,
+      roughness: 0.36,
       metalness: 0.0,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.34,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.24,
       transparent: false,
       opacity: 1,
       depthWrite: true,
     });
 
-    const oralTissueMaterials = [gumMaterial];
+    // Natural warm rose-coral textured 3D tongue material
+    const tongueMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0xc9655e,
+      bumpMap: gumBumpTex,
+      bumpScale: 0.014,
+      roughness: 0.44,
+      metalness: 0.0,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.32,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+    });
+
+    const oralTissueMaterials = [gumMaterial, tongueMaterial];
     const geometriesToDispose = [];
     const materialsToDispose = [...oralTissueMaterials];
-    const texturesToDispose = [gumTex];
+    const texturesToDispose = [gumTex, gumBumpTex];
     const toothEntries = new Map();
     const pickableMeshes = [];
 
@@ -545,13 +660,20 @@ export default function DentalJaw3D({
 
     const upperJawBaseGeo = createSolidJawBase(UPPER_HALF_W, UPPER_DEPTH, 1);
     const lowerJawBaseGeo = createSolidJawBase(LOWER_HALF_W, LOWER_DEPTH, -1);
-    geometriesToDispose.push(upperJawBaseGeo, lowerJawBaseGeo);
+    const tongueGeo = createTongueGeometry();
+    geometriesToDispose.push(upperJawBaseGeo, lowerJawBaseGeo, tongueGeo);
 
     const upperJawMesh = new THREE.Mesh(upperJawBaseGeo, gumMaterial);
     upperJawGroup.add(upperJawMesh);
 
     const lowerJawMesh = new THREE.Mesh(lowerJawBaseGeo, gumMaterial);
     lowerJawGroup.add(lowerJawMesh);
+
+    // Sculpted 3D Tongue nestled cleanly inside the lower jaw without clipping any lower teeth
+    const tongueMesh = new THREE.Mesh(tongueGeo, tongueMaterial);
+    tongueMesh.position.set(0, -0.02, -0.24);
+    tongueMesh.rotation.x = 0.04;
+    lowerJawGroup.add(tongueMesh);
 
     // Midline interdental papillae between 11/21 and 41/31
     [
@@ -799,6 +921,7 @@ export default function DentalJaw3D({
     resizeObserver.observe(container);
 
     let rafId = 0;
+    let jawOpenProgress = 1;
     const crownTargetColor = new THREE.Color();
     const emissiveTargetColor = new THREE.Color();
     const rootTargetColor = new THREE.Color();
@@ -808,6 +931,14 @@ export default function DentalJaw3D({
       rafId = window.requestAnimationFrame(animate);
 
       const activeTooth = selectedToothRef.current;
+      // Smoothly hinge the upper & lower jaws open or closed (auto-open when a tooth is selected)
+      const targetJawOpen = activeTooth || jawOpenRef.current ? 1 : 0;
+      jawOpenProgress += (targetJawOpen - jawOpenProgress) * 0.12;
+      upperJawGroup.position.y = 0.21 + jawOpenProgress * 0.21;
+      upperJawGroup.rotation.x = -0.15 * jawOpenProgress;
+      lowerJawGroup.position.y = -0.19 - jawOpenProgress * 0.23;
+      lowerJawGroup.rotation.x = 0.17 * jawOpenProgress;
+
       if (activeTooth !== lastFocusedTooth) {
         lastFocusedTooth = activeTooth;
         triggerFocusCamera(activeTooth);
@@ -941,16 +1072,32 @@ export default function DentalJaw3D({
         </span>
       </div>
 
-      {/* Top-right reset camera button */}
-      <button
-        type="button"
-        onClick={handleResetView}
-        aria-label={t('tooth3dReset')}
-        title={t('tooth3dReset')}
-        className="absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/80 text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:bg-slate-900"
-      >
-        <RotateCcw className="h-3.5 w-3.5" />
-      </button>
+      {/* Top-right controls: Jaw Open/Close toggle & Reset camera */}
+      <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setIsJawOpen((prev) => !prev)}
+          aria-pressed={!isJawOpen}
+          title={isJawOpen ? "Jag'ni yopish" : "Jag'ni ochish"}
+          className="inline-flex h-8 items-center gap-1 rounded-full border border-white/80 bg-white/80 px-2.5 text-[11px] font-semibold text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:bg-slate-900"
+        >
+          {isJawOpen ? (
+            <ChevronsDownUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+          ) : (
+            <ChevronsUpDown className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+          )}
+          <span>{isJawOpen ? 'Yopish' : 'Ochish'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleResetView}
+          aria-label={t('tooth3dReset')}
+          title={t('tooth3dReset')}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/80 text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:bg-slate-900"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }
