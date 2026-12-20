@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ButtonSnowCap } from './SnowEffect';
 
 const isTextEntryElement = (el) => {
   if (!el || !el.tagName) return false;
@@ -85,23 +84,23 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
   }, [activeIndex]);
 
   const tabCount = Math.max(1, items.length);
+  const pillMaxWidth = tabCount <= 3 ? 'max-w-[244px]' : 'max-w-[300px]';
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
         isKeyboardOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
       <nav
-        className={`app-bottom-nav relative mx-auto max-w-md rounded-3xl border border-white/90 bg-white/86 px-2 py-1.5 shadow-[0_10px_30px_rgb(13_148_136/12%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091a24]/88 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
+        className={`app-bottom-nav relative mx-auto w-full ${pillMaxWidth} rounded-full border border-white/90 bg-white/88 p-1.5 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
-        <ButtonSnowCap variant="nav" />
         <div className="relative flex w-full items-center">
           <div
             aria-hidden="true"
-            className="liquid-tab-indicator pointer-events-none absolute inset-y-0 left-0 px-0.5"
+            className="liquid-tab-indicator pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center"
             style={{
               width: `${100 / tabCount}%`,
               transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
@@ -109,7 +108,7 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
           >
             <span
               ref={dropletCoreRef}
-              className="liquid-droplet-core block h-full w-full rounded-2xl border border-sky-300/55 bg-gradient-to-b from-sky-400/22 via-sky-500/15 to-sky-500/22 dark:border-sky-300/30 dark:from-sky-400/24 dark:via-sky-500/16 dark:to-sky-400/24"
+              className="liquid-droplet-core block h-11 w-11 rounded-full bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 shadow-md shadow-teal-600/30 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:shadow-teal-950/50"
             />
           </div>
 
@@ -123,10 +122,10 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
                 aria-label={item.label}
                 title={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative z-10 flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-2xl py-2.5 transition-[color,transform] duration-300 ease-out active:scale-90 ${
+                className={`relative z-10 flex h-11 min-w-0 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-300 ease-out active:scale-90 [&>svg]:h-[21px] [&>svg]:w-[21px] ${
                   isActive
-                    ? 'scale-105 text-sky-600 dark:text-sky-300'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    ? 'text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 {item.icon}
