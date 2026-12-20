@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
+import HeaderActions from './HeaderActions';
 import PatientPromoCarousel from './PatientPromoCarousel';
 import ProfileAccordionSection from './ProfileAccordionSection';
 import ToothChart from './ToothChart';
@@ -439,6 +440,18 @@ export default function PatientPortal({
     return rawName;
   };
 
+  const portalNotifications = upcomingAppointments.slice(0, 6).map((item) => ({
+    id: `portal-appt-${item.id}`,
+    title: item.notes || t('portalUpcomingAppointments'),
+    subtitle: formatDateTime(item.appointment_time),
+    meta: item.status === 'CONFIRMED' ? t('confirmed') : t('pending'),
+    tone: item.status === 'CONFIRMED' ? 'sky' : 'amber',
+    onClick: () => {
+      setActiveTab('profile');
+      setOpenProfileSection('appointments');
+    },
+  }));
+
   return (
     <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
       <SnowEffect />
@@ -446,7 +459,7 @@ export default function PatientPortal({
       <header className="app-header sticky top-0 z-[42] shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-teal-100/80 bg-white/75 shadow-sm shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/15 dark:bg-[#091822]/88"
+          className="pointer-events-none absolute inset-0 border-b border-teal-100/75 bg-gradient-to-b from-[#e8f8f5]/92 via-white/84 to-white/76 shadow-xs shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/14 dark:from-[#081b23]/94 dark:via-[#091822]/90 dark:to-[#091822]/85"
         />
         <HeaderWinterScene />
         <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
@@ -454,7 +467,7 @@ export default function PatientPortal({
             <DoctorAvatar
               name={dentistDisplayName || t('portalHeaderTitle')}
               avatar={dentistAvatar}
-              className="h-9 w-9 border border-white/80 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
+              className="h-10 w-10 border-2 border-white/90 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-teal-300/25 dark:bg-sky-400/20 dark:text-sky-300"
             />
             <div className="min-w-0 flex-1">
               <h1 className="text-[15px] leading-tight font-bold text-sky-600 sm:text-base dark:text-sky-400">
@@ -465,10 +478,15 @@ export default function PatientPortal({
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeDropdown theme={theme} onChange={onChangeTheme} t={t} />
-            <LanguageDropdown language={language} onChange={onChangeLanguage} t={t} />
-          </div>
+          <HeaderActions
+            theme={theme}
+            onChangeTheme={onChangeTheme}
+            language={language}
+            onChangeLanguage={onChangeLanguage}
+            t={t}
+            ThemeDropdown={ThemeDropdown}
+            notifications={portalNotifications}
+          />
         </div>
       </header>
 

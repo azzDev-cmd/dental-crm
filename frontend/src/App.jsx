@@ -25,6 +25,7 @@ import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/
 import Modal from './components/Modal';
 import DentalOnboarding from './components/DentalOnboarding';
 import FloatingTabBar from './components/FloatingTabBar';
+import HeaderActions from './components/HeaderActions';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
 import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './components/SnowEffect';
@@ -3786,6 +3787,45 @@ export default function App() {
     );
   }
 
+  const formatNotificationTime = (dateValue, includeDate = false) => {
+    if (!dateValue) return '';
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return '';
+    const timePart = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    if (!includeDate) return timePart;
+    const datePart = date.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
+    return `${datePart} • ${timePart}`;
+  };
+
+  const headerNotifications = [
+    ...overdueAppointments.slice(0, 5).map((item) => ({
+      id: `overdue-${item.id}`,
+      title: item.patient_name || t('patient'),
+      subtitle: item.notes || t('overdue'),
+      meta: formatNotificationTime(item.appointment_time, true),
+      tone: 'rose',
+      onClick: () => {
+        setActiveTab('today');
+        setTimeout(() => {
+          overdueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+      },
+    })),
+    ...(todayData.results || [])
+      .filter((item) => item.status === 'PENDING' || item.status === 'CONFIRMED')
+      .slice(0, 5)
+      .map((item) => ({
+        id: `today-${item.id}`,
+        title: item.patient_name || t('patient'),
+        subtitle: item.notes || (item.status === 'CONFIRMED' ? t('confirmed') : t('pending')),
+        meta: formatNotificationTime(item.appointment_time, false),
+        tone: item.status === 'CONFIRMED' ? 'sky' : 'amber',
+        onClick: () => {
+          setActiveTab('today');
+        },
+      })),
+  ].slice(0, 8);
+
   return (
     <>
       <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
@@ -3802,7 +3842,7 @@ export default function App() {
             <DoctorAvatar
               name={doctorProfile.name}
               avatar={doctorProfile.avatar}
-              className="h-11 w-11 border-2 border-white/90 bg-teal-500/15 text-sm text-teal-700 shadow-sm dark:border-teal-300/25 dark:bg-teal-400/20 dark:text-teal-200"
+              className="h-11 w-11 border-2 border-white/90 bg-sky-500/15 text-sm text-sky-700 shadow-sm dark:border-teal-300/25 dark:bg-sky-400/20 dark:text-sky-300"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium leading-tight text-slate-500 dark:text-slate-400">
@@ -3813,10 +3853,15 @@ export default function App() {
               </h1>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeDropdown theme={theme} onChange={setTheme} t={t} />
-            <LanguageDropdown language={language} onChange={handleLanguageChange} t={t} />
-          </div>
+          <HeaderActions
+            theme={theme}
+            onChangeTheme={setTheme}
+            language={language}
+            onChangeLanguage={handleLanguageChange}
+            t={t}
+            ThemeDropdown={ThemeDropdown}
+            notifications={headerNotifications}
+          />
         </div>
       </header>
 
@@ -4006,14 +4051,16 @@ export default function App() {
                       aria-pressed={isSelected}
                       className={`flex flex-col items-center justify-center rounded-full py-2.5 transition-all duration-200 active:scale-95 ${
                         isSelected
-                          ? 'bg-[#073b2f] text-white shadow-md shadow-teal-950/25 dark:bg-teal-400 dark:text-[#04231c]'
-                          : 'text-slate-700 hover:bg-teal-50/80 dark:text-slate-200 dark:hover:bg-white/8'
+                          ? 'bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:text-white dark:shadow-teal-950/50'
+                          : isToday
+                            ? 'bg-sky-50/90 text-sky-800 ring-1 ring-sky-300/70 hover:bg-sky-100/75 dark:bg-sky-400/12 dark:text-sky-200 dark:ring-sky-400/25 dark:hover:bg-sky-400/20'
+                            : 'text-slate-700 hover:bg-sky-50/80 dark:text-slate-200 dark:hover:bg-white/8'
                       }`}
                     >
                       <span
                         className={`text-[11px] font-medium leading-none ${
                           isSelected
-                            ? 'text-teal-100/90 dark:text-[#063429]/85'
+                            ? 'text-white/85'
                             : isToday
                               ? 'font-semibold text-sky-600 dark:text-sky-400'
                               : 'text-slate-500 dark:text-slate-400'
@@ -4024,8 +4071,10 @@ export default function App() {
                       <span
                         className={`mt-1.5 text-[16px] font-bold leading-none ${
                           isSelected
-                            ? 'text-white dark:text-[#04231c]'
-                            : 'text-slate-900 dark:text-white'
+                            ? 'text-white'
+                            : isToday
+                              ? 'text-sky-700 dark:text-sky-300'
+                              : 'text-slate-900 dark:text-white'
                         }`}
                       >
                         {day.dayNum}
@@ -4038,11 +4087,11 @@ export default function App() {
                               className={`h-1.5 w-1.5 rounded-full ${
                                 isSelected
                                   ? idx === 0
-                                    ? 'bg-teal-300 dark:bg-[#04231c]'
-                                    : 'bg-teal-300/50 dark:bg-[#04231c]/45'
+                                    ? 'bg-white'
+                                    : 'bg-white/55'
                                   : idx === 0
-                                    ? 'bg-teal-500 dark:bg-teal-400'
-                                    : 'bg-teal-300 dark:bg-teal-400/50'
+                                    ? 'bg-sky-600 dark:bg-sky-400'
+                                    : 'bg-sky-300 dark:bg-sky-400/45'
                               }`}
                             />
                           ))
@@ -4050,8 +4099,8 @@ export default function App() {
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
                               isSelected
-                                ? 'bg-teal-300 dark:bg-[#04231c]'
-                                : 'bg-teal-500/55 dark:bg-teal-400/55'
+                                ? 'bg-white/85'
+                                : 'bg-sky-500/60 dark:bg-sky-400/60'
                             }`}
                           />
                         ) : null}
