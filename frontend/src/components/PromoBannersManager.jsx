@@ -237,7 +237,7 @@ export default function PromoBannersManager({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-slate-600 dark:text-slate-300">
-          {t('bannersManagerHint')}
+          {t('bannersManagerSubtitle')}
         </p>
         <button
           type="button"

@@ -4782,7 +4782,6 @@ export default function App() {
             {/* Xizmatlar va Patient Portal narxlari katalogi */}
             <ProfileAccordionSection
               title={t('servicesAndPrices')}
-              subtitle={t('portalServicesSubtitle')}
               icon={<ClipboardList className="h-4.5 w-4.5" />}
               iconTone="indigo"
               badge={String(catalogServices.length)}
@@ -4790,7 +4789,10 @@ export default function App() {
               onToggle={() => toggleProfileSection('services')}
             >
               <div className="space-y-3">
-                <div className="flex justify-end">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {t('portalServicesSubtitle')}
+                  </p>
                   <button
                     type="button"
                     onClick={() => {
@@ -5067,7 +5069,6 @@ export default function App() {
 
             <ProfileAccordionSection
               title={t('bannersManagerTitle')}
-              subtitle={t('bannersManagerSubtitle')}
               icon={<Megaphone className="h-4.5 w-4.5" />}
               iconTone="sky"
               badge={promoBanners.length > 0 ? String(promoBanners.length) : null}
