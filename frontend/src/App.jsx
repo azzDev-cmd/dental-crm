@@ -28,7 +28,7 @@ import FloatingTabBar from './components/FloatingTabBar';
 import HeaderActions from './components/HeaderActions';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
-import { ButtonSnowCap, SantaHat, SnowEffect } from './components/SnowEffect';
+import { SantaHat, SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
@@ -3932,7 +3932,6 @@ export default function App() {
               onClick={openPatientModal}
               className="relative flex shrink-0 items-center gap-1.5 overflow-visible rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
             >
-              <ButtonSnowCap variant="compact" />
               <PlusCircle className="h-4 w-4" />
               <span>{t('addPatient')}</span>
             </button>
@@ -4658,7 +4657,6 @@ export default function App() {
                   loadingLabel={t('saving')}
                   doneLabel={t('saved')}
                   icon={<CalendarPlus className="h-4 w-4 text-white" />}
-                  prefix={<ButtonSnowCap />}
                   className="relative box-border flex min-h-[48px] w-full min-w-0 max-w-full scroll-mb-6 items-center justify-center gap-2 overflow-visible rounded-2xl bg-linear-to-r from-teal-600 to-cyan-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-teal-600/25 hover:from-teal-500 hover:to-cyan-500 dark:from-teal-500 dark:to-cyan-500 dark:hover:from-teal-400 dark:hover:to-cyan-400"
                 />
               </div>
@@ -4694,7 +4692,6 @@ export default function App() {
             )}
 
             <div className="glass-card relative mb-3 overflow-visible rounded-3xl">
-              <ButtonSnowCap variant="card" />
               <div className="rounded-t-3xl bg-linear-to-br from-teal-600/95 via-teal-600/95 to-cyan-700/95 p-5 text-white backdrop-blur-md">
                 <div className="flex items-center gap-3.5">
                   <DoctorAvatar
@@ -6145,7 +6142,6 @@ export default function App() {
                     }
                     className="relative flex flex-1 items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 transition hover:bg-sky-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                   >
-                    <ButtonSnowCap variant="compact" />
                     {isSavingPayment && <RefreshCw className="h-4 w-4 animate-spin" />}
                     {isSavingPayment
                       ? t('saving')

@@ -27,7 +27,7 @@ import ProfileAccordionSection from './ProfileAccordionSection';
 import ToothChart from './ToothChart';
 import { getInitials } from '../utils/imageUtils';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
-import { ButtonSnowCap, SnowEffect } from './SnowEffect';
+import { SnowEffect } from './SnowEffect';
 import PullToRefresh from './PullToRefresh';
 import SaveActionButton from './SaveActionButton';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
@@ -543,7 +543,6 @@ export default function PatientPortal({
               onSubmit={handleBookAppointment}
               className="glass-card relative overflow-visible box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3.5 rounded-3xl p-5 sm:p-6"
             >
-              <ButtonSnowCap variant="card" />
               <div className="flex items-center justify-between gap-3 border-b border-slate-200/75 pb-3 dark:border-white/10">
                 <div className="min-w-0">
                   <h2 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
@@ -789,7 +788,6 @@ export default function PatientPortal({
                   loadingLabel={t('saving')}
                   doneLabel={t('saved')}
                   icon={<CalendarPlus className="h-4 w-4" />}
-                  prefix={<ButtonSnowCap />}
                   className="relative box-border flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                 />
               </div>
@@ -1201,7 +1199,6 @@ export default function PatientPortal({
               ? 'border-rose-300/60 bg-rose-500/10 dark:border-rose-400/20 dark:bg-rose-400/10'
               : 'border-emerald-300/60 bg-emerald-500/10 dark:border-emerald-400/20 dark:bg-emerald-400/10'
               }`}>
-              <ButtonSnowCap variant="card" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('currentBalance')}</p>
               <p className={`mt-1 text-2xl font-bold tracking-tight ${Number(patient.balance_due || 0) < 0
                 ? 'text-rose-600 dark:text-rose-300'
@@ -1356,7 +1353,6 @@ export default function PatientPortal({
                 loadingLabel={t('saving')}
                 doneLabel={t('saved')}
                 icon={<Wallet className="h-4 w-4" />}
-                prefix={<ButtonSnowCap />}
                 className="relative mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 overflow-visible rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
               />
             </form>
