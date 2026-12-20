@@ -84,16 +84,15 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
   }, [activeIndex]);
 
   const tabCount = Math.max(1, items.length);
-  const pillMaxWidth = tabCount <= 3 ? 'max-w-[244px]' : 'max-w-[300px]';
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
         isKeyboardOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
       <nav
-        className={`app-bottom-nav relative mx-auto w-full ${pillMaxWidth} rounded-full border border-white/90 bg-white/88 p-1.5 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
+        className={`app-bottom-nav relative mx-auto w-full max-w-md rounded-full border border-white/90 bg-white/88 p-2 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
@@ -108,7 +107,7 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
           >
             <span
               ref={dropletCoreRef}
-              className="liquid-droplet-core block h-11 w-11 rounded-full bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 shadow-md shadow-teal-600/30 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:shadow-teal-950/50"
+              className="liquid-droplet-core block h-12 w-12 rounded-full bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 shadow-md shadow-teal-600/30 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:shadow-teal-950/50"
             />
           </div>
 
@@ -122,7 +121,7 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
                 aria-label={item.label}
                 title={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative z-10 flex h-11 min-w-0 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-300 ease-out active:scale-90 [&>svg]:h-[21px] [&>svg]:w-[21px] ${
+                className={`relative z-10 flex h-12 min-w-0 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-300 ease-out active:scale-90 [&>svg]:h-[22px] [&>svg]:w-[22px] ${
                   isActive
                     ? 'text-white'
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
