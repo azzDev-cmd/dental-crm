@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ChevronsDownUp, ChevronsUpDown, RotateCcw } from 'lucide-react';
 
 // FDI quadrants ordered from midline (1) to back wisdom tooth (8)
@@ -468,27 +469,29 @@ function createSolidJawBase(halfW, depthLen, dirY, toothUs = []) {
         if (d < nearestToothDist) nearestToothDist = d;
       }
 
-      // 3D root bulge over each tooth root (strongest at mid-gum height)
+      // Gentle, smooth 3D root bulge over each tooth root
       const rootHeightEnv = Math.sin(Math.min(1, hNorm / 0.78) * Math.PI);
-      const rootBulge = Math.exp(-(nearestToothDist * nearestToothDist) / 0.0028) * 0.072 * rootHeightEnv;
-      const valleyIndent = (1 - Math.exp(-(nearestToothDist * nearestToothDist) / 0.0028)) * -0.022 * rootHeightEnv;
+      const rootGauss = Math.exp(-(nearestToothDist * nearestToothDist) / 0.0055);
+      const rootBulge = rootGauss * 0.042 * rootHeightEnv;
+      const valleyIndent = (1 - rootGauss) * -0.012 * rootHeightEnv;
 
-      // Central labial frenulum vertical fold at x=0
+      // Soft central labial frenulum vertical fold at x=0
       const frenulum =
-        Math.exp(-(px * px) / 0.009) *
-        Math.exp(-Math.pow((hNorm - 0.56) / 0.28, 2)) *
-        (pz > 0.4 ? 0.055 : 0);
+        Math.exp(-(px * px) / 0.016) *
+        Math.exp(-Math.pow((hNorm - 0.54) / 0.3, 2)) *
+        (pz > 0.4 ? 0.032 : 0);
 
-      // Gentle vestibular concave sulcus around h=0.62, then crisp typodont base rim flare
-      const sulcus = -Math.exp(-Math.pow((hNorm - 0.58) / 0.18, 2)) * 0.045;
-      const baseRimFlare = hNorm > 0.64 ? Math.sin(((hNorm - 0.64) / 0.36) * (Math.PI * 0.72)) * 0.068 : 0;
+      // Smooth vestibular concave sulcus around h=0.58, then gentle typodont base rim flare
+      const sulcus = -Math.exp(-Math.pow((hNorm - 0.58) / 0.2, 2)) * 0.026;
+      const baseRimFlare =
+        hNorm > 0.62 ? Math.sin(((hNorm - 0.62) / 0.38) * (Math.PI * 0.72)) * 0.038 : 0;
 
       const totalOutOffset = rootBulge + valleyIndent + frenulum + sulcus + baseRimFlare;
       px += bestSample.nx * totalOutOffset;
       pz += bestSample.nz * totalOutOffset;
 
-      // Subtle vertex-color lighting cues: slightly brighter on root ridges & rim, warmer in valleys
-      aoShade = 0.94 + rootBulge * 1.45 + valleyIndent * 1.4 + baseRimFlare * 0.6;
+      // Subtle vertex-color lighting cues: softly brighter on root ridges & rim
+      aoShade = 0.95 + rootBulge * 1.15 + valleyIndent * 1.1 + baseRimFlare * 0.45;
     } else if (absY < 0.18 && signedOut < -0.1) {
       // Inner palate / floor of mouth: smoothly dome inward and darken slightly for realistic cavity depth
       const innerDepth = Math.min(1, Math.abs(signedOut + 0.1) / 0.85);
@@ -515,8 +518,11 @@ function createSolidJawBase(halfW, depthLen, dirY, toothUs = []) {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   if (uvAttr) uvAttr.needsUpdate = true;
-  geo.computeVertexNormals();
-  return geo;
+  // Weld split ExtrudeGeometry vertices so computeVertexNormals produces silky-smooth shading
+  const smoothGeo = mergeVertices(geo, 1e-4);
+  geo.dispose();
+  smoothGeo.computeVertexNormals();
+  return smoothGeo;
 }
 
 /**
@@ -667,11 +673,11 @@ export default function DentalJaw3D({
       map: gumTex,
       vertexColors: true,
       bumpMap: gumBumpTex,
-      bumpScale: 0.02,
-      roughness: 0.34,
+      bumpScale: 0.008,
+      roughness: 0.36,
       metalness: 0.0,
-      clearcoat: 0.38,
-      clearcoatRoughness: 0.22,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.24,
       transparent: false,
       opacity: 1,
       depthWrite: true,
