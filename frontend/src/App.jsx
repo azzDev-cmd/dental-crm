@@ -697,6 +697,15 @@ export default function App() {
   const [portalRoleError, setPortalRoleError] = useState('');
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
+  const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setIsHeaderScrolled(window.scrollY > 12);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [telegramUser, setTelegramUser] = useState(getTelegramUser);
@@ -3708,7 +3717,7 @@ export default function App() {
 
   if (portalRole === 'checking') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 px-6 text-slate-900 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
+      <div className="app-shell flex min-h-dvh w-full items-center justify-center px-6 text-slate-900 dark:text-slate-100">
         <div className="glass-modal flex items-center gap-3 rounded-3xl px-6 py-4 text-sm font-semibold shadow-xl">
           <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
           <span>{t('loading')}</span>
@@ -3719,7 +3728,7 @@ export default function App() {
 
   if (portalRole === 'error') {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 px-6 text-slate-900 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
+      <div className="app-shell flex min-h-dvh w-full items-center justify-center px-6 text-slate-900 dark:text-slate-100">
         <div className="glass-modal modal-surface-enter w-full max-w-sm space-y-4 rounded-3xl p-6 text-center shadow-xl">
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <div className="space-y-1.5">
@@ -3828,21 +3837,23 @@ export default function App() {
 
   return (
     <>
-      <div className="app-shell relative flex min-h-dvh w-full flex-col bg-[#F3F8F9] bg-gradient-to-br from-[#F3F8F9] via-[#F5FAFB] to-teal-50/75 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#061116] dark:from-[#061116] dark:via-[#07141B] dark:to-[#0A1F28] dark:text-slate-100">
+      <div className="app-shell relative flex min-h-dvh w-full flex-col font-sans text-slate-900 transition-colors duration-200 dark:text-slate-100">
       <SnowEffect />
       <PullToRefresh onRefresh={handleRefresh} isRefreshing={isRefreshing} />
       <header className="app-header sticky top-0 z-[42] shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-teal-100/75 bg-gradient-to-b from-[#e8f8f5]/92 via-white/84 to-white/76 shadow-xs shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/14 dark:from-[#081b23]/94 dark:via-[#091822]/90 dark:to-[#091822]/85"
+          className={`pointer-events-none absolute inset-0 bg-[#eefaf8]/78 backdrop-blur-xl transition-opacity duration-200 dark:bg-[#07161d]/78 ${
+            isHeaderScrolled ? 'opacity-100' : 'opacity-0'
+          }`}
         />
         <HeaderWinterScene />
-        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2.5 px-4 pb-3 pt-[var(--tg-header-pad)]">
+        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2.5 px-4 pb-2.5 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <DoctorAvatar
               name={doctorProfile.name}
               avatar={doctorProfile.avatar}
-              className="h-11 w-11 border-2 border-white/90 bg-sky-500/15 text-sm text-sky-700 shadow-sm dark:border-teal-300/25 dark:bg-sky-400/20 dark:text-sky-300"
+              className="h-11 w-11 border-2 border-white/95 bg-sky-500/15 text-sm text-sky-700 shadow-sm dark:border-teal-300/25 dark:bg-sky-400/20 dark:text-sky-300"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium leading-tight text-slate-500 dark:text-slate-400">
@@ -3866,7 +3877,7 @@ export default function App() {
       </header>
 
       {/* Asosiy kontent */}
-      <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-4 pb-28 text-slate-900 dark:text-slate-100">
+      <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-2 pb-28 text-slate-900 dark:text-slate-100">
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
