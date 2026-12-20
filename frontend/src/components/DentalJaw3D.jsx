@@ -647,7 +647,7 @@ export default function DentalJaw3D({
     const HINGE_Z = -1.25;
     const upperHinge = new THREE.Group();
     upperHinge.position.set(0, 0.21, HINGE_Z);
-    upperHinge.rotation.x = -0.07;
+    upperHinge.rotation.x = -0.2;
     jawRoot.add(upperHinge);
 
     const upperJawGroup = new THREE.Group();
@@ -656,7 +656,7 @@ export default function DentalJaw3D({
 
     const lowerHinge = new THREE.Group();
     lowerHinge.position.set(0, -0.19, HINGE_Z);
-    lowerHinge.rotation.x = 0.08;
+    lowerHinge.rotation.x = 0.22;
     jawRoot.add(lowerHinge);
 
     const lowerJawGroup = new THREE.Group();
