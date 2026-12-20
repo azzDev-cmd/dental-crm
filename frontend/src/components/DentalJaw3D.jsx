@@ -25,7 +25,7 @@ const TOOTH_SPECS = {
 };
 
 const STATUS_COLORS = {
-  healthy: { crown: 0xfbfaf7, emissive: 0x000000, roughness: 0.2, metalness: 0.01 },
+  healthy: { crown: 0xf6f3ea, emissive: 0x000000, roughness: 0.26, metalness: 0.01 },
   caries: { crown: 0xf43f5e, emissive: 0x9f1239, roughness: 0.34, metalness: 0.02 },
   filling: { crown: 0x14b8a6, emissive: 0x0f766e, roughness: 0.18, metalness: 0.08 },
   extracted: { crown: 0x94a3b8, emissive: 0x1e293b, roughness: 0.55, metalness: 0.0 },
@@ -34,8 +34,8 @@ const STATUS_COLORS = {
   crown: { crown: 0xf59e0b, emissive: 0x92400e, roughness: 0.16, metalness: 0.28 },
 };
 
-const DEFAULT_CAMERA_POS = new THREE.Vector3(1.65, 0.25, 4.95);
-const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, -0.02, 0.08);
+const DEFAULT_CAMERA_POS = new THREE.Vector3(0.0, 0.04, 5.1);
+const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, -0.02, 0.05);
 
 /**
  * Evaluates a realistic anatomical parabolic/catenary human dental arch:
@@ -379,18 +379,17 @@ function createTongueGeometry() {
 }
 
 /**
- * Sleek, watertight, smoothly rounded anatomical parabolic U-shaped gum arch
- * tightly hugging every tooth neck from central incisors straight back to wisdom teeth.
+ * Sculpted anatomical clinical typodont jaw (solid enclosed palate/floor,
+ * real 3D alveolar root eminences, central labial frenulum, vestibular sulcus,
+ * and clean flared typodont plinth base matching the reference 3D model).
  */
-function createSolidJawBase(halfW, depthLen, dirY) {
-  const outerPad = 0.16;
-  const innerPad = 0.15;
+function createSolidJawBase(halfW, depthLen, dirY, toothUs = []) {
+  const outerPad = 0.17;
   const uMax = 1.07;
-  const steps = 88;
+  const steps = 96;
 
+  // Solid enclosed horseshoe-D shape (outer arch + closed rear edge so palate/floor is solid)
   const shape = new THREE.Shape();
-
-  // Outer parabolic contour (right molar -> front incisors -> left molar)
   for (let i = 0; i <= steps; i += 1) {
     const u = -uMax + (i / steps) * (uMax * 2);
     const pt = evalDentalArchWithNormal(u, halfW, depthLen);
@@ -399,78 +398,123 @@ function createSolidJawBase(halfW, depthLen, dirY) {
     if (i === 0) shape.moveTo(sx, sy);
     else shape.lineTo(sx, sy);
   }
-
-  // Smooth rounded left rear end cap behind tooth 28/38
-  const leftPt = evalDentalArchWithNormal(uMax, halfW, depthLen);
-  const lOutX = leftPt.x + leftPt.nx * outerPad;
-  const lOutY = -(leftPt.z + leftPt.nz * outerPad);
-  const lInX = leftPt.x - leftPt.nx * innerPad;
-  const lInY = -(leftPt.z - leftPt.nz * innerPad);
-  shape.quadraticCurveTo(
-    (lOutX + lInX) / 2,
-    (lOutY + lInY) / 2 + 0.18,
-    lInX,
-    lInY
-  );
-
-  // Inner parabolic contour (left molar -> front -> right molar)
-  for (let i = steps - 1; i >= 0; i -= 1) {
-    const u = -uMax + (i / steps) * (uMax * 2);
-    const pt = evalDentalArchWithNormal(u, halfW, depthLen);
-    const sx = pt.x - pt.nx * innerPad;
-    const sy = -(pt.z - pt.nz * innerPad);
-    shape.lineTo(sx, sy);
-  }
-
-  // Smooth rounded right rear end cap behind tooth 18/48
-  const rightPt = evalDentalArchWithNormal(-uMax, halfW, depthLen);
-  const rOutX = rightPt.x + rightPt.nx * outerPad;
-  const rOutY = -(rightPt.z + rightPt.nz * outerPad);
-  const rInX = rightPt.x - rightPt.nx * innerPad;
-  const rInY = -(rightPt.z - rightPt.nz * innerPad);
-  shape.quadraticCurveTo(
-    (rOutX + rInX) / 2,
-    (rOutY + rInY) / 2 + 0.18,
-    rOutX,
-    rOutY
-  );
   shape.closePath();
 
-  const extrudeDepth = 0.15;
-  const bevelThickness = 0.14;
+  const extrudeDepth = 0.54;
+  const bevelThickness = 0.075;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: extrudeDepth,
+    steps: 14,
     bevelEnabled: true,
     bevelThickness,
-    bevelSize: 0.06,
-    bevelSegments: 10,
-    curveSegments: 32,
+    bevelSize: 0.045,
+    bevelSegments: 5,
+    curveSegments: 36,
   });
 
   geo.rotateX(-Math.PI / 2);
 
   if (dirY > 0) {
-    geo.translate(0, bevelThickness - 0.06, 0);
+    geo.translate(0, bevelThickness - 0.05, 0);
   } else {
     geo.scale(1, -1, 1);
-    geo.translate(0, -(bevelThickness - 0.06), 0);
+    geo.translate(0, -(bevelThickness - 0.05), 0);
     flipGeometryWinding(geo);
   }
 
-  // Map clean vertical gradient UVs
-  const pos = geo.attributes.position;
-  const uvAttr = geo.attributes.uv;
-  if (uvAttr) {
-    for (let i = 0; i < pos.count; i += 1) {
-      const px = pos.getX(i);
-      const py = pos.getY(i);
-      const u = Math.max(0, Math.min(1, px / (halfW * 2.4) + 0.5));
-      const v = Math.max(0, Math.min(1, Math.abs(py) / 0.44));
-      uvAttr.setXY(i, u, v);
-    }
-    uvAttr.needsUpdate = true;
+  // Pre-sample arch points for fast nearest-arch projection per vertex
+  const archSamples = [];
+  const sampleCount = 72;
+  for (let s = 0; s <= sampleCount; s += 1) {
+    const u = -uMax + (s / sampleCount) * (uMax * 2);
+    archSamples.push({ u, ...evalDentalArchWithNormal(u, halfW, depthLen) });
   }
 
+  const pos = geo.attributes.position;
+  const uvAttr = geo.attributes.uv;
+  const colors = new Float32Array(pos.count * 3);
+  const totalHeight = extrudeDepth + bevelThickness * 2;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    let px = pos.getX(i);
+    let py = pos.getY(i);
+    let pz = pos.getZ(i);
+
+    const absY = Math.abs(py);
+    const hNorm = Math.max(0, Math.min(1, absY / totalHeight));
+
+    // Find nearest point on dental arch centerline
+    let bestSample = archSamples[0];
+    let bestDistSq = Infinity;
+    for (let s = 0; s < archSamples.length; s += 1) {
+      const a = archSamples[s];
+      const dx = px - a.x;
+      const dz = pz - a.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestSample = a;
+      }
+    }
+
+    const signedOut = (px - bestSample.x) * bestSample.nx + (pz - bestSample.z) * bestSample.nz;
+    let aoShade = 1.0;
+
+    if (signedOut > 0.04) {
+      // Outer buccal/labial gingiva: sculpt 3D alveolar root eminences, sulcus & typodont rim
+      let nearestToothDist = 1;
+      for (let tIdx = 0; tIdx < toothUs.length; tIdx += 1) {
+        const d = Math.abs(bestSample.u - toothUs[tIdx]);
+        if (d < nearestToothDist) nearestToothDist = d;
+      }
+
+      // 3D root bulge over each tooth root (strongest at mid-gum height)
+      const rootHeightEnv = Math.sin(Math.min(1, hNorm / 0.78) * Math.PI);
+      const rootBulge = Math.exp(-(nearestToothDist * nearestToothDist) / 0.0028) * 0.072 * rootHeightEnv;
+      const valleyIndent = (1 - Math.exp(-(nearestToothDist * nearestToothDist) / 0.0028)) * -0.022 * rootHeightEnv;
+
+      // Central labial frenulum vertical fold at x=0
+      const frenulum =
+        Math.exp(-(px * px) / 0.009) *
+        Math.exp(-Math.pow((hNorm - 0.56) / 0.28, 2)) *
+        (pz > 0.4 ? 0.055 : 0);
+
+      // Gentle vestibular concave sulcus around h=0.62, then crisp typodont base rim flare
+      const sulcus = -Math.exp(-Math.pow((hNorm - 0.58) / 0.18, 2)) * 0.045;
+      const baseRimFlare = hNorm > 0.64 ? Math.sin(((hNorm - 0.64) / 0.36) * (Math.PI * 0.72)) * 0.068 : 0;
+
+      const totalOutOffset = rootBulge + valleyIndent + frenulum + sulcus + baseRimFlare;
+      px += bestSample.nx * totalOutOffset;
+      pz += bestSample.nz * totalOutOffset;
+
+      // Subtle vertex-color lighting cues: slightly brighter on root ridges & rim, warmer in valleys
+      aoShade = 0.94 + rootBulge * 1.45 + valleyIndent * 1.4 + baseRimFlare * 0.6;
+    } else if (absY < 0.18 && signedOut < -0.1) {
+      // Inner palate / floor of mouth: smoothly dome inward and darken slightly for realistic cavity depth
+      const innerDepth = Math.min(1, Math.abs(signedOut + 0.1) / 0.85);
+      const domeShift = innerDepth * 0.14 * dirY;
+      py += domeShift;
+      aoShade = 0.72 + (1 - innerDepth) * 0.24;
+    } else {
+      aoShade = 0.96;
+    }
+
+    pos.setXYZ(i, px, py, pz);
+
+    const c = Math.max(0.65, Math.min(1.08, aoShade));
+    colors[i * 3] = c;
+    colors[i * 3 + 1] = c * (0.97 + (c - 0.85) * 0.12);
+    colors[i * 3 + 2] = c * (0.96 + (c - 0.85) * 0.12);
+
+    if (uvAttr) {
+      const u = Math.max(0, Math.min(1, bestSample.u / (uMax * 2) + 0.5));
+      const v = Math.max(0, Math.min(1, hNorm));
+      uvAttr.setXY(i, u, v);
+    }
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (uvAttr) uvAttr.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
 }
@@ -596,30 +640,38 @@ export default function DentalJaw3D({
     };
     controls.addEventListener('start', handleControlStart);
 
-    // Master open-mouth assembly
+    // Master open-mouth assembly with rear TMJ hinge pivots so jaws hinge naturally open & closed
     const jawRoot = new THREE.Group();
     scene.add(jawRoot);
 
+    const HINGE_Z = -1.25;
+    const upperHinge = new THREE.Group();
+    upperHinge.position.set(0, 0.21, HINGE_Z);
+    jawRoot.add(upperHinge);
+
     const upperJawGroup = new THREE.Group();
-    upperJawGroup.position.set(0, 0.42, 0);
-    upperJawGroup.rotation.x = -0.15;
-    jawRoot.add(upperJawGroup);
+    upperJawGroup.position.set(0, 0, -HINGE_Z);
+    upperHinge.add(upperJawGroup);
+
+    const lowerHinge = new THREE.Group();
+    lowerHinge.position.set(0, -0.19, HINGE_Z);
+    jawRoot.add(lowerHinge);
 
     const lowerJawGroup = new THREE.Group();
-    lowerJawGroup.position.set(0, -0.42, 0);
-    lowerJawGroup.rotation.x = 0.17;
-    jawRoot.add(lowerJawGroup);
+    lowerJawGroup.position.set(0, 0, -HINGE_Z);
+    lowerHinge.add(lowerJawGroup);
 
-    // Textured anatomical coral-pink gum material with realistic stippled bumpMap
+    // Textured anatomical coral-pink gum material with realistic stippled bumpMap + AO vertex colors
     const { colorTex: gumTex, bumpTex: gumBumpTex } = createAnatomicalGumTextures();
     const gumMaterial = new THREE.MeshPhysicalMaterial({
       map: gumTex,
+      vertexColors: true,
       bumpMap: gumBumpTex,
-      bumpScale: 0.022,
-      roughness: 0.36,
+      bumpScale: 0.02,
+      roughness: 0.34,
       metalness: 0.0,
-      clearcoat: 0.34,
-      clearcoatRoughness: 0.24,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.22,
       transparent: false,
       opacity: 1,
       depthWrite: true,
@@ -627,13 +679,13 @@ export default function DentalJaw3D({
 
     // Natural warm rose-coral textured 3D tongue material
     const tongueMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xc9655e,
+      color: 0xc25d56,
       bumpMap: gumBumpTex,
       bumpScale: 0.014,
       roughness: 0.44,
       metalness: 0.0,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.32,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.3,
       transparent: false,
       opacity: 1,
       depthWrite: true,
@@ -646,11 +698,13 @@ export default function DentalJaw3D({
     const toothEntries = new Map();
     const pickableMeshes = [];
 
-    // Shared sculpted interdental papilla geometry (fills the V-shaped gum peaks between teeth)
+    // Shared sculpted interdental papilla geometry (with white vertex colors for gumMaterial)
     const papillaGeo = new THREE.ConeGeometry(0.11, 0.24, 12);
+    const papColors = new Float32Array(papillaGeo.attributes.position.count * 3).fill(1);
+    papillaGeo.setAttribute('color', new THREE.BufferAttribute(papColors, 3));
     geometriesToDispose.push(papillaGeo);
 
-    // Tightly fitted anatomical parabolic U-shaped gums so every adjacent tooth touches cleanly
+    // Precompute tooth arch positions so the 3D gum ridges align 1:1 with every tooth root
     const UPPER_HALF_W = 1.15;
     const UPPER_DEPTH = 2.04;
     const LOWER_HALF_W = 1.06;
@@ -658,8 +712,31 @@ export default function DentalJaw3D({
     const upperArcTable = buildArchArcTable(UPPER_HALF_W, UPPER_DEPTH);
     const lowerArcTable = buildArchArcTable(LOWER_HALF_W, LOWER_DEPTH);
 
-    const upperJawBaseGeo = createSolidJawBase(UPPER_HALF_W, UPPER_DEPTH, 1);
-    const lowerJawBaseGeo = createSolidJawBase(LOWER_HALF_W, LOWER_DEPTH, -1);
+    const computeJawToothUs = (isUpper, arcTable) => {
+      const us = [];
+      for (const arch of JAW_ARCHES) {
+        if ((arch.jaw === 'upper') !== isUpper) continue;
+        const weights = arch.numbers.map((num) => {
+          const posInQuad = num % 10;
+          const isLowerInc = !isUpper && (posInQuad === 1 || posInQuad === 2);
+          return TOOTH_SPECS[posInQuad].w * (isLowerInc ? 0.78 : 1);
+        });
+        const totalW = weights.reduce((acc, w) => acc + w, 0);
+        let run = 0;
+        weights.forEach((w) => {
+          const frac = (run + w / 2) / totalW;
+          run += w;
+          us.push(sampleUAtArcFraction(arcTable, frac) * arch.signX);
+        });
+      }
+      return us;
+    };
+
+    const upperToothUs = computeJawToothUs(true, upperArcTable);
+    const lowerToothUs = computeJawToothUs(false, lowerArcTable);
+
+    const upperJawBaseGeo = createSolidJawBase(UPPER_HALF_W, UPPER_DEPTH, 1, upperToothUs);
+    const lowerJawBaseGeo = createSolidJawBase(LOWER_HALF_W, LOWER_DEPTH, -1, lowerToothUs);
     const tongueGeo = createTongueGeometry();
     geometriesToDispose.push(upperJawBaseGeo, lowerJawBaseGeo, tongueGeo);
 
@@ -931,13 +1008,11 @@ export default function DentalJaw3D({
       rafId = window.requestAnimationFrame(animate);
 
       const activeTooth = selectedToothRef.current;
-      // Smoothly hinge the upper & lower jaws open or closed (auto-open when a tooth is selected)
+      // Smoothly hinge the upper & lower jaws around the rear TMJ pivot (auto-open on tooth selection)
       const targetJawOpen = activeTooth || jawOpenRef.current ? 1 : 0;
       jawOpenProgress += (targetJawOpen - jawOpenProgress) * 0.12;
-      upperJawGroup.position.y = 0.21 + jawOpenProgress * 0.21;
-      upperJawGroup.rotation.x = -0.15 * jawOpenProgress;
-      lowerJawGroup.position.y = -0.19 - jawOpenProgress * 0.23;
-      lowerJawGroup.rotation.x = 0.17 * jawOpenProgress;
+      upperHinge.rotation.x = -0.17 * jawOpenProgress;
+      lowerHinge.rotation.x = 0.18 * jawOpenProgress;
 
       if (activeTooth !== lastFocusedTooth) {
         lastFocusedTooth = activeTooth;
