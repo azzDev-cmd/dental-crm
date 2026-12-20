@@ -911,7 +911,8 @@ export default function App() {
     complaint_or_note: '',
     procedure_name: '',
     price: '',
-    customService: false
+    customService: false,
+    selectedServices: [],
   });
 
   // Telegram WebApp kengaytirish, vertikal swipe bloklash va qurilmaga xos eski profil keshini tozalash
@@ -1934,7 +1935,54 @@ export default function App() {
   const handleCreateAppointment = async (e) => {
     e.preventDefault();
     if (isCreatingAppointment) return;
-    if (!newAppt.patient_id || !newAppt.appointment_time || !newAppt.procedure_name.trim() || !newAppt.price) {
+
+    const pickedList = Array.isArray(newAppt.selectedServices) ? newAppt.selectedServices : [];
+    const customName = newAppt.customService ? newAppt.procedure_name.trim() : '';
+    const totalPriceNum = Number(newAppt.price);
+
+    const treatmentsToCreate = [];
+    if (pickedList.length > 0 && !customName) {
+      const catalogSum = pickedList.reduce((acc, svc) => acc + Number(svc.price || 0), 0);
+      const hasManualTotalOverride =
+        Number.isFinite(totalPriceNum) &&
+        totalPriceNum >= 0 &&
+        Math.abs(totalPriceNum - catalogSum) > 0.01;
+      pickedList.forEach((svc, idx) => {
+        let itemPrice = Number(svc.price || 0);
+        if (hasManualTotalOverride && idx === pickedList.length - 1) {
+          const prevSum = pickedList
+            .slice(0, idx)
+            .reduce((acc, s) => acc + Number(s.price || 0), 0);
+          itemPrice = Math.max(0, totalPriceNum - prevSum);
+        }
+        treatmentsToCreate.push({
+          procedure_name: svc.name,
+          price: String(itemPrice),
+        });
+      });
+    } else if (pickedList.length > 0 && customName) {
+      const catalogSum = pickedList.reduce((acc, svc) => acc + Number(svc.price || 0), 0);
+      pickedList.forEach((svc) => {
+        treatmentsToCreate.push({
+          procedure_name: svc.name,
+          price: String(Number(svc.price || 0)),
+        });
+      });
+      const customPrice = Number.isFinite(totalPriceNum)
+        ? Math.max(0, totalPriceNum - catalogSum)
+        : 0;
+      treatmentsToCreate.push({
+        procedure_name: customName,
+        price: String(customPrice),
+      });
+    } else if (newAppt.procedure_name.trim() && newAppt.price) {
+      treatmentsToCreate.push({
+        procedure_name: newAppt.procedure_name.trim(),
+        price: newAppt.price,
+      });
+    }
+
+    if (!newAppt.patient_id || !newAppt.appointment_time || treatmentsToCreate.length === 0 || !newAppt.price) {
       alert(t('appointmentFieldsRequired'));
       return;
     }
@@ -1943,8 +1991,9 @@ export default function App() {
       patient_id: newAppt.patient_id,
       appointment_time: newAppt.appointment_time,
       complaint_or_note: newAppt.complaint_or_note,
-      procedure_name: newAppt.procedure_name.trim(),
-      price: newAppt.price
+      procedure_name: treatmentsToCreate[0].procedure_name,
+      price: treatmentsToCreate[0].price,
+      treatments: treatmentsToCreate,
     };
 
     await runMutation({
@@ -1971,7 +2020,8 @@ export default function App() {
           complaint_or_note: '',
           procedure_name: '',
           price: '',
-          customService: false
+          customService: false,
+          selectedServices: [],
         });
         setActiveTab('today');
         if (createdAppointment?.id) {
@@ -4111,7 +4161,7 @@ export default function App() {
                       className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/30 bg-white/18 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/28 active:scale-95"
                     >
                       <PlusCircle className="h-3.5 w-3.5" />
-                      <span>{t('newPatient')}</span>
+                      <span>{t('addPatient')}</span>
                     </button>
                   </div>
                 </div>
@@ -4216,118 +4266,145 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Step 3: Interactive Service Pills + Price */}
-                  <div className="box-border w-full min-w-0 max-w-full space-y-2.5 rounded-2xl border border-slate-200/80 bg-white/55 p-3 dark:border-white/12 dark:bg-slate-950/50">
-                    <div className="flex items-center justify-between gap-2">
+                  {/* Step 3: Multi-select Service Grid + Price */}
+                  <div className="box-border w-full min-w-0 max-w-full">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
                         <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
                           3
                         </span>
                         {t('service')}
                       </span>
-                      {newAppt.procedure_name && !newAppt.customService && (
-                        <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
-                          {newAppt.procedure_name}
-                        </span>
-                      )}
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {activeServices.map((service) => {
-                        const isPicked = !newAppt.customService && newAppt.procedure_name === service.name;
-                        return (
-                          <button
-                            key={service.id ?? service.name}
-                            type="button"
-                            onClick={() =>
-                              setNewAppt((prev) => ({
-                                ...prev,
-                                customService: false,
-                                procedure_name: service.name,
-                                price: formatEditablePrice(service.price),
-                              }))
-                            }
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                              isPicked
-                                ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                                : 'border-slate-200/85 bg-white/80 text-slate-700 hover:border-sky-300 hover:bg-white dark:border-white/12 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-sky-400/40'
-                            }`}
-                          >
-                            {isPicked && <Check className="h-3 w-3 shrink-0" />}
-                            <span>{getCatalogServiceLabel(service, t)}</span>
-                            <span
-                              className={`text-[11px] font-medium ${
-                                isPicked ? 'text-teal-50/90' : 'text-slate-500 dark:text-slate-400'
+                    <div className="box-border w-full min-w-0 max-w-full space-y-3 rounded-2xl border border-slate-200/80 bg-white/55 p-3 dark:border-white/12 dark:bg-slate-950/50">
+                      <div className="grid grid-cols-2 gap-2">
+                        {activeServices.map((service) => {
+                          const selectedList = Array.isArray(newAppt.selectedServices)
+                            ? newAppt.selectedServices
+                            : [];
+                          const isPicked = selectedList.some((item) => item.name === service.name);
+                          return (
+                            <button
+                              key={service.id ?? service.name}
+                              type="button"
+                              onClick={() => {
+                                setNewAppt((prev) => {
+                                  const current = Array.isArray(prev.selectedServices)
+                                    ? prev.selectedServices
+                                    : [];
+                                  const exists = current.some((item) => item.name === service.name);
+                                  const nextSelected = exists
+                                    ? current.filter((item) => item.name !== service.name)
+                                    : [...current, { name: service.name, price: Number(service.price || 0) }];
+                                  const nextSum = nextSelected.reduce(
+                                    (acc, item) => acc + Number(item.price || 0),
+                                    0
+                                  );
+                                  return {
+                                    ...prev,
+                                    selectedServices: nextSelected,
+                                    procedure_name: prev.customService
+                                      ? prev.procedure_name
+                                      : nextSelected.map((item) => item.name).join(', '),
+                                    price:
+                                      nextSelected.length > 0
+                                        ? formatEditablePrice(nextSum)
+                                        : prev.customService
+                                          ? prev.price
+                                          : '',
+                                  };
+                                });
+                              }}
+                              className={`flex min-w-0 flex-col items-start justify-between rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                                isPicked
+                                  ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
+                                  : 'border-slate-200/85 bg-white/80 text-slate-800 hover:border-sky-300 hover:bg-white dark:border-white/12 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-sky-400/40'
                               }`}
                             >
-                              • {formatMoney(service.price)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setNewAppt((prev) => ({
-                            ...prev,
-                            customService: true,
-                            procedure_name: '',
-                          }))
-                        }
-                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                          newAppt.customService
-                            ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                            : 'border-dashed border-slate-300 bg-white/60 text-slate-600 hover:border-sky-400 hover:text-sky-700 dark:border-white/20 dark:bg-slate-900/50 dark:text-slate-300'
-                        }`}
-                      >
-                        <PlusCircle className="h-3.5 w-3.5" />
-                        <span>{t('customService')}</span>
-                      </button>
-                    </div>
+                              <span className="flex w-full items-center justify-between gap-1.5">
+                                <span className="truncate text-xs font-bold leading-snug">
+                                  {getCatalogServiceLabel(service, t)}
+                                </span>
+                                {isPicked && <Check className="h-3.5 w-3.5 shrink-0" />}
+                              </span>
+                              <span
+                                className={`mt-0.5 truncate text-[11px] font-medium ${
+                                  isPicked ? 'text-teal-50/90' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {formatMoney(service.price)}
+                              </span>
+                            </button>
+                          );
+                        })}
 
-                    {newAppt.customService && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewAppt((prev) => ({
+                              ...prev,
+                              customService: !prev.customService,
+                              procedure_name: !prev.customService
+                                ? ''
+                                : (prev.selectedServices || []).map((item) => item.name).join(', '),
+                            }))
+                          }
+                          className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                            newAppt.customService
+                              ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
+                              : 'border-dashed border-slate-300 bg-white/60 text-slate-600 hover:border-sky-400 hover:text-sky-700 dark:border-white/20 dark:bg-slate-900/50 dark:text-slate-300'
+                          }`}
+                        >
+                          <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{t('customService')}</span>
+                        </button>
+                      </div>
+
+                      {newAppt.customService && (
+                        <div className="box-border w-full min-w-0 max-w-full">
+                          <label
+                            htmlFor="appointment-service-name"
+                            className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t('serviceName')}
+                          </label>
+                          <input
+                            id="appointment-service-name"
+                            type="text"
+                            value={newAppt.procedure_name}
+                            onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
+                            placeholder={t('exampleTreatment')}
+                            className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
+                            required
+                          />
+                        </div>
+                      )}
+
                       <div className="box-border w-full min-w-0 max-w-full">
                         <label
-                          htmlFor="appointment-service-name"
+                          htmlFor="appointment-service-price"
                           className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
                         >
-                          {t('serviceName')}
+                          {t('servicePrice')}
                         </label>
-                        <input
-                          id="appointment-service-name"
-                          type="text"
-                          value={newAppt.procedure_name}
-                          onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
-                          placeholder={t('exampleTreatment')}
-                          className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
-                          required
-                        />
-                      </div>
-                    )}
-
-                    <div className="box-border w-full min-w-0 max-w-full">
-                      <label
-                        htmlFor="appointment-service-price"
-                        className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
-                      >
-                        {t('servicePrice')}
-                      </label>
-                      <div className="relative">
-                        <Banknote className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
-                        <input
-                          id="appointment-service-price"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={newAppt.price}
-                          onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
-                          placeholder={t('examplePrice')}
-                          className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 py-2 pl-9 pr-14 scroll-mt-24 scroll-mb-36 text-[16px] font-semibold text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
-                          required
-                        />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          {t('currency')}
-                        </span>
+                        <div className="relative">
+                          <Banknote className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
+                          <input
+                            id="appointment-service-price"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={newAppt.price}
+                            onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
+                            placeholder={t('examplePrice')}
+                            className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 py-2 pl-9 pr-14 scroll-mt-24 scroll-mb-36 text-[16px] font-semibold text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
+                            required
+                          />
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            {t('currency')}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -4378,14 +4455,23 @@ export default function App() {
               </div>
 
               {/* Live Summary Strip before Save */}
-              {selectedNewApptPatient && newAppt.procedure_name.trim() && newAppt.price && (
+              {selectedNewApptPatient &&
+                ((newAppt.selectedServices?.length || 0) > 0 || newAppt.procedure_name.trim()) &&
+                newAppt.price && (
                 <div className="flex items-center justify-between gap-2 rounded-2xl border border-teal-200/80 bg-white/80 px-3.5 py-2.5 text-xs shadow-xs dark:border-teal-400/20 dark:bg-slate-900/80">
                   <div className="min-w-0 truncate text-slate-700 dark:text-slate-200">
                     <span className="font-bold text-slate-900 dark:text-white">
                       {selectedNewApptPatient.full_name}
                     </span>
                     <span className="mx-1.5 text-slate-400">•</span>
-                    <span>{newAppt.procedure_name}</span>
+                    <span>
+                      {[
+                        ...(newAppt.selectedServices || []).map((s) => s.name),
+                        ...(newAppt.customService && newAppt.procedure_name.trim()
+                          ? [newAppt.procedure_name.trim()]
+                          : []),
+                      ].join(', ')}
+                    </span>
                   </div>
                   <span className="shrink-0 font-bold text-sky-700 dark:text-sky-300">
                     {formatMoney(newAppt.price)}

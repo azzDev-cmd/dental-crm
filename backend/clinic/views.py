@@ -388,24 +388,37 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], url_path='plan-service')
     @transaction.atomic
     def plan_service(self, request):
-        """Create an appointment and its planned treatment as one operation."""
+        """Create an appointment and one or more planned treatments as one atomic operation."""
         appointment_serializer = AppointmentListSerializer(data=request.data)
         appointment_serializer.is_valid(raise_exception=True)
 
+        raw_treatments = request.data.get('treatments')
+        if isinstance(raw_treatments, list) and len(raw_treatments) > 0:
+            items_to_create = raw_treatments
+        else:
+            items_to_create = [{
+                'procedure_name': request.data.get('procedure_name'),
+                'price': request.data.get('price'),
+                **{
+                    opt_field: request.data.get(opt_field)
+                    for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value')
+                    if opt_field in request.data and request.data.get(opt_field) not in (None, '')
+                },
+            }]
+
         appointment = appointment_serializer.save()
-        treatment_payload = {
-            'appointment': appointment.pk,
-            'procedure_name': request.data.get('procedure_name'),
-            'price': request.data.get('price'),
-        }
-        for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value'):
-            if opt_field in request.data and request.data.get(opt_field) not in (None, ''):
-                treatment_payload[opt_field] = request.data.get(opt_field)
-        treatment_serializer = TreatmentSerializer(data=treatment_payload)
-        treatment_serializer.is_valid(raise_exception=True)
-        treatment_serializer.save(
-            status=Treatment.Status.PLANNED
-        )
+        for item in items_to_create:
+            treatment_payload = {
+                'appointment': appointment.pk,
+                'procedure_name': item.get('procedure_name'),
+                'price': item.get('price'),
+            }
+            for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value'):
+                if opt_field in item and item.get(opt_field) not in (None, ''):
+                    treatment_payload[opt_field] = item.get(opt_field)
+            treatment_serializer = TreatmentSerializer(data=treatment_payload)
+            treatment_serializer.is_valid(raise_exception=True)
+            treatment_serializer.save(status=Treatment.Status.PLANNED)
 
         appointment_prefetched = Appointment.objects.select_related('patient').prefetch_related(
             'treatments__payments',
