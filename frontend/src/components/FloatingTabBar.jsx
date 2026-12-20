@@ -87,12 +87,12 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-8 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
         isKeyboardOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
       <nav
-        className={`app-bottom-nav relative mx-auto w-full max-w-md rounded-full border border-white/90 bg-white/88 p-2 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
+        className={`app-bottom-nav relative mx-auto w-full max-w-[384px] rounded-full border border-white/90 bg-white/88 p-1.5 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
