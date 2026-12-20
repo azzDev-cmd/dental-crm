@@ -186,21 +186,30 @@ body {
   }
 
   .glass-modal {
-    border: 1px solid rgb(204 238 235 / 85%);
-    background-color: rgb(250 253 253 / 94%);
+    border: 1px solid rgb(255 255 255 / 92%);
+    background-color: #f3fbfa;
+    background-image:
+      radial-gradient(95% 55% at 100% 0%, rgb(153 246 228 / 42%) 0%, rgb(204 251 241 / 16%) 44%, transparent 74%),
+      radial-gradient(90% 60% at 96% 100%, rgb(153 246 228 / 36%) 0%, transparent 74%),
+      linear-gradient(165deg, #eefaf8 0%, #f6fcfb 46%, #e9f8f5 100%);
     box-shadow:
-      0 20px 42px -12px rgb(15 41 46 / 18%),
-      inset 0 1px 0 0 rgb(255 255 255 / 92%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+      0 24px 48px -12px rgb(13 148 136 / 18%),
+      0 6px 16px -4px rgb(15 41 46 / 8%),
+      inset 0 1px 0 0 rgb(255 255 255 / 96%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
   }
 
   .dark .glass-modal {
-    border-color: rgb(94 234 212 / 14%);
-    background-color: rgb(10 24 32 / 90%);
+    border-color: rgb(94 234 212 / 16%);
+    background-color: #081820;
+    background-image:
+      radial-gradient(88% 52% at 100% 0%, rgb(20 184 166 / 18%) 0%, rgb(13 148 136 / 6%) 45%, transparent 75%),
+      radial-gradient(90% 58% at 95% 100%, rgb(45 212 191 / 12%) 0%, transparent 75%),
+      linear-gradient(165deg, #081922 0%, #07141c 50%, #0a1f29 100%);
     box-shadow:
-      0 20px 42px -12px rgb(0 0 0 / 60%),
-      inset 0 1px 0 0 rgb(204 251 241 / 9%);
+      0 24px 48px -12px rgb(0 0 0 / 68%),
+      inset 0 1px 0 0 rgb(204 251 241 / 10%);
   }
 
   .glass-popover {

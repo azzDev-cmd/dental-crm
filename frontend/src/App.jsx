@@ -6535,14 +6535,14 @@ export default function App() {
                 onClick={closeProfileEdit}
                 disabled={isSavingProfile}
                 aria-label={t('closeModal')}
-                className="rounded-xl p-1.5 text-slate-500 transition hover:bg-white/60 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/90 bg-white/90 text-slate-600 shadow-xs transition hover:bg-white hover:text-sky-700 disabled:opacity-50 dark:border-teal-300/16 dark:bg-[#0d232e]/85 dark:text-slate-300 dark:hover:bg-[#112c38] dark:hover:text-sky-300"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4.5 w-4.5" />
               </button>
             </header>
 
             <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-3 backdrop-blur-md dark:border-white/14 dark:bg-slate-950/60">
+              <div className="flex items-center gap-3 rounded-2xl border border-white/90 bg-white/86 p-3 shadow-[0_6px_20px_-8px_rgb(13_148_136/10%)] backdrop-blur-md dark:border-teal-300/14 dark:bg-[#0b1f29]/78">
                 <input
                   ref={modalAvatarInputRef}
                   type="file"
@@ -6553,7 +6553,7 @@ export default function App() {
                 <DoctorAvatar
                   name={profileEdit.doctor_name || doctorProfile.name}
                   avatar={profileEdit.avatar_data}
-                  className="h-14 w-14 border border-slate-200/80 bg-sky-500/15 text-base text-sky-700 dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
+                  className="h-14 w-14 border-2 border-white/95 bg-sky-500/15 text-base text-sky-700 shadow-xs dark:border-teal-300/25 dark:bg-sky-400/20 dark:text-sky-300"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('profilePhoto')}</p>
@@ -6595,7 +6595,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, doctor_name: event.target.value })}
                   placeholder={t('doctorNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-white/90 bg-white/88 px-3.5 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-[0_2px_8px_-2px_rgb(13_148_136/6%)] backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-teal-300/15 dark:bg-[#0b1f29]/80 dark:text-white dark:focus:border-sky-400 dark:focus:bg-[#0d232e]"
                   required
                 />
               </div>
@@ -6611,7 +6611,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, specialty: event.target.value })}
                   placeholder={t('specialtyPlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-white/90 bg-white/88 px-3.5 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-[0_2px_8px_-2px_rgb(13_148_136/6%)] backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-teal-300/15 dark:bg-[#0b1f29]/80 dark:text-white dark:focus:border-sky-400 dark:focus:bg-[#0d232e]"
                 />
               </div>
 
@@ -6626,7 +6626,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, clinic_name: event.target.value })}
                   placeholder={t('clinicNamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-white/90 bg-white/88 px-3.5 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-[0_2px_8px_-2px_rgb(13_148_136/6%)] backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-teal-300/15 dark:bg-[#0b1f29]/80 dark:text-white dark:focus:border-sky-400 dark:focus:bg-[#0d232e]"
                   required
                 />
               </div>
@@ -6642,7 +6642,7 @@ export default function App() {
                   onChange={(event) => setProfileEdit({ ...profileEdit, phone: event.target.value })}
                   placeholder={t('phoneExample')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-white/90 bg-white/88 px-3.5 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-[0_2px_8px_-2px_rgb(13_148_136/6%)] backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-teal-300/15 dark:bg-[#0b1f29]/80 dark:text-white dark:focus:border-sky-400 dark:focus:bg-[#0d232e]"
                 />
               </div>
 
@@ -6656,7 +6656,7 @@ export default function App() {
                   onChange={(nextValue) => setProfileEdit({ ...profileEdit, telegram_username: nextValue })}
                   placeholder={t('telegramUsernamePlaceholder')}
                   disabled={isSavingProfile}
-                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-slate-200/80 bg-white/75 px-3 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
+                  className="box-border w-full min-w-0 max-w-full rounded-2xl border border-white/90 bg-white/88 px-3.5 py-2.5 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 shadow-[0_2px_8px_-2px_rgb(13_148_136/6%)] backdrop-blur-md outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-teal-300/15 dark:bg-[#0b1f29]/80 dark:text-white dark:focus:border-sky-400 dark:focus:bg-[#0d232e]"
                 />
               </div>
 
@@ -6666,12 +6666,12 @@ export default function App() {
                 </p>
               )}
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={closeProfileEdit}
                   disabled={isSavingProfile}
-                  className="flex-1 rounded-2xl border border-white/70 bg-white/50 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white/75 disabled:opacity-50 dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-white/10"
+                  className="flex-1 rounded-2xl border border-white/90 bg-white/88 px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs backdrop-blur-md transition hover:bg-white disabled:opacity-50 dark:border-teal-300/16 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/12"
                 >
                   {t('cancel')}
                 </button>
@@ -6682,7 +6682,7 @@ export default function App() {
                   label={t('save')}
                   loadingLabel={t('saving')}
                   doneLabel={t('saved')}
-                  className="relative flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-sky-600/95 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-600/20 hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500/90 dark:hover:bg-sky-500"
+                  className="relative flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-linear-to-r from-teal-500 via-teal-600 to-cyan-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-teal-600/25 transition hover:from-teal-600 hover:to-cyan-700 disabled:cursor-not-allowed disabled:opacity-60 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600"
                 />
               </div>
             </form>
