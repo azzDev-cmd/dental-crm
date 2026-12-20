@@ -27,7 +27,7 @@ import ProfileAccordionSection from './ProfileAccordionSection';
 import ToothChart from './ToothChart';
 import { getInitials } from '../utils/imageUtils';
 import { ClickBrandLogo, PaymeBrandLogo } from './PaymentBrandIcons';
-import { ButtonSnowCap, HeaderWinterScene, SnowEffect } from './SnowEffect';
+import { ButtonSnowCap, SnowEffect } from './SnowEffect';
 import PullToRefresh from './PullToRefresh';
 import SaveActionButton from './SaveActionButton';
 import { DateInput, UzbekPhoneInput } from './SmartInputs';
@@ -471,7 +471,6 @@ export default function PatientPortal({
             isHeaderScrolled ? 'opacity-100' : 'opacity-0'
           }`}
         />
-        <HeaderWinterScene />
         <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-2.5 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <DoctorAvatar

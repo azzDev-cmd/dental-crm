@@ -28,7 +28,7 @@ import FloatingTabBar from './components/FloatingTabBar';
 import HeaderActions from './components/HeaderActions';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
-import { ButtonSnowCap, HeaderWinterScene, SantaHat, SnowEffect } from './components/SnowEffect';
+import { ButtonSnowCap, SantaHat, SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
@@ -3847,7 +3847,6 @@ export default function App() {
             isHeaderScrolled ? 'opacity-100' : 'opacity-0'
           }`}
         />
-        <HeaderWinterScene />
         <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2.5 px-4 pb-2.5 pt-[var(--tg-header-pad)]">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <DoctorAvatar
