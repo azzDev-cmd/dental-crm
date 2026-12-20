@@ -5051,7 +5051,6 @@ export default function App() {
 
             <ProfileAccordionSection
               title={t('revenueStats')}
-              subtitle={t('monthlyRevenue')}
               icon={<Wallet className="h-4.5 w-4.5" />}
               iconTone="emerald"
               badge={stats?.monthly_revenue ? formatMoney(stats.monthly_revenue) : null}
