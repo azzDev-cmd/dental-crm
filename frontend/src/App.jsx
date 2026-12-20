@@ -83,6 +83,47 @@ const openTelegramProfileLink = (event, url) => {
   }
 };
 
+const WEEKDAY_SHORT_LABELS = {
+  uz: ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'],
+  ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+};
+
+const getTimeGreeting = (language = 'uz') => {
+  const hour = new Date().getHours();
+  if (language === 'ru') {
+    if (hour >= 5 && hour < 12) return 'Доброе утро';
+    if (hour >= 12 && hour < 18) return 'Добрый день';
+    return 'Добрый вечер';
+  }
+  if (language === 'en') {
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+  if (hour >= 5 && hour < 12) return 'Xayrli tong';
+  if (hour >= 12 && hour < 18) return 'Xayrli kun';
+  return 'Xayrli kech';
+};
+
+const getWeekDaysForDate = (isoDate) => {
+  const anchor = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(anchor.getTime())) return [];
+  const jsDay = anchor.getDay(); // 0=Sun..6=Sat
+  const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() + mondayOffset);
+  return Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + idx);
+    return {
+      iso: getLocalDateString(d),
+      dayNum: d.getDate(),
+      dayIdx: idx,
+    };
+  });
+};
+
 const APP_VERSION = '1.0.0';
 const SERVICES_STORAGE_KEY = 'dental_crm_services_v1';
 const DEFAULT_CATALOG_SERVICES = [
@@ -3753,24 +3794,23 @@ export default function App() {
       <header className="app-header sticky top-0 z-[42] shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 border-b border-teal-100/80 bg-white/75 shadow-sm shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/15 dark:bg-[#091822]/88"
+          className="pointer-events-none absolute inset-0 border-b border-teal-100/75 bg-gradient-to-b from-[#e8f8f5]/92 via-white/84 to-white/76 shadow-xs shadow-teal-950/5 backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/14 dark:from-[#081b23]/94 dark:via-[#091822]/90 dark:to-[#091822]/85"
         />
         <HeaderWinterScene />
-        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4 pb-3 pt-[var(--tg-header-pad)]">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="relative z-10 mx-auto flex max-w-md items-center justify-between gap-2.5 px-4 pb-3 pt-[var(--tg-header-pad)]">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <DoctorAvatar
               name={doctorProfile.name}
               avatar={doctorProfile.avatar}
-              className="h-9 w-9 border border-white/80 bg-sky-500/15 text-xs text-sky-700 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-sky-400/20 dark:text-sky-300"
+              className="h-11 w-11 border-2 border-white/90 bg-teal-500/15 text-sm text-teal-700 shadow-sm dark:border-teal-300/25 dark:bg-teal-400/20 dark:text-teal-200"
             />
             <div className="min-w-0 flex-1">
-              <h1 className="text-[15px] leading-tight font-bold text-sky-600 sm:text-base dark:text-sky-400">
-                {doctorProfile.clinic}
-              </h1>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[13px] leading-tight font-medium text-slate-600 dark:text-slate-300">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span className="truncate">{doctorProfile.name}</span>
+              <p className="truncate text-xs font-medium leading-tight text-slate-500 dark:text-slate-400">
+                {getTimeGreeting(language)}
               </p>
+              <h1 className="mt-0.5 truncate text-[17px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
+                {doctorProfile.name}
+              </h1>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -3889,68 +3929,140 @@ export default function App() {
             </button>
           </div>
         )}
-        {activeTab === 'today' && (
-          <div className="space-y-3">
-            <div className="glass-card flex items-center justify-between gap-2 rounded-3xl p-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const date = new Date(`${selectedDate}T00:00:00`);
-                  date.setDate(date.getDate() - 1);
-                  setSelectedDate(getLocalDateString(date));
-                }}
-                aria-label={t('previousDay')}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-slate-600 transition hover:bg-white/60 active:scale-95 dark:text-slate-300 dark:hover:bg-white/10"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
+        {activeTab === 'today' && (() => {
+          const todayIso = getLocalDateString();
+          const weekDays = getWeekDaysForDate(selectedDate);
+          const weekdayLabels = WEEKDAY_SHORT_LABELS[language] || WEEKDAY_SHORT_LABELS.uz;
+          const anchorDate = new Date(`${selectedDate}T00:00:00`);
+          const monthYearLabel = Number.isNaN(anchorDate.getTime())
+            ? formatDate(selectedDate)
+            : anchorDate.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+          const shiftWeek = (daysDelta) => {
+            const next = new Date(`${selectedDate}T00:00:00`);
+            next.setDate(next.getDate() + daysDelta);
+            setSelectedDate(getLocalDateString(next));
+          };
 
-              <div className="relative flex min-h-11 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-center">
-                <div className="flex items-center gap-2">
+          return (
+            <div className="space-y-2.5">
+              {/* Compact Month/Year & Week Navigation Row */}
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="relative inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-bold capitalize text-slate-800 transition hover:bg-white/60 dark:text-slate-100 dark:hover:bg-white/10">
                   <CalendarDays className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  <span className="text-sm font-bold text-slate-900 dark:text-white">{formatDate(selectedDate)}</span>
-                  {selectedDate === getLocalDateString() && (
-                    <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
-                      {t('todayBadge')}
-                    </span>
-                  )}
+                  <span>{monthYearLabel}</span>
+                  <input
+                    ref={datePickerRef}
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                    aria-label={t('selectDate')}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
                 </div>
-                <input
-                  ref={datePickerRef}
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                  aria-label={t('selectDate')}
-                  className="absolute inset-0 h-full w-full cursor-pointer scroll-mt-24 scroll-mb-36 text-[16px] opacity-0"
-                />
+                <div className="flex items-center gap-1.5">
+                  {selectedDate !== todayIso && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate(todayIso)}
+                      className="rounded-full border border-sky-200/80 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/20 active:scale-95 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
+                    >
+                      {t('backToToday')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => shiftWeek(-7)}
+                    aria-label={t('previousDay')}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftWeek(7)}
+                    aria-label={t('nextDay')}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const date = new Date(`${selectedDate}T00:00:00`);
-                  date.setDate(date.getDate() + 1);
-                  setSelectedDate(getLocalDateString(date));
-                }}
-                aria-label={t('nextDay')}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-slate-600 transition hover:bg-white/60 active:scale-95 dark:text-slate-300 dark:hover:bg-white/10"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-            {selectedDate !== getLocalDateString() && (
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate(getLocalDateString())}
-                  className="rounded-full border border-sky-200/70 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-700 backdrop-blur-md transition hover:bg-sky-500/20 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
-                >
-                  {t('backToToday')}
-                </button>
+              {/* 7-Day Horizontal Week Strip */}
+              <div className="glass-card grid grid-cols-7 gap-1 rounded-[28px] px-2 py-2.5">
+                {weekDays.map((day) => {
+                  const isSelected = day.iso === selectedDate;
+                  const isToday = day.iso === todayIso;
+                  const cachedDayCount = isSelected
+                    ? Number(todayData?.count ?? todayData?.results?.length ?? 0)
+                    : Number(getCachedDashboard(day.iso)?.todayData?.count ?? 0);
+                  const dotCount = Math.min(2, cachedDayCount);
+
+                  return (
+                    <button
+                      key={day.iso}
+                      type="button"
+                      onClick={() => setSelectedDate(day.iso)}
+                      aria-pressed={isSelected}
+                      className={`flex flex-col items-center justify-center rounded-full py-2.5 transition-all duration-200 active:scale-95 ${
+                        isSelected
+                          ? 'bg-[#073b2f] text-white shadow-md shadow-teal-950/25 dark:bg-teal-400 dark:text-[#04231c]'
+                          : 'text-slate-700 hover:bg-teal-50/80 dark:text-slate-200 dark:hover:bg-white/8'
+                      }`}
+                    >
+                      <span
+                        className={`text-[11px] font-medium leading-none ${
+                          isSelected
+                            ? 'text-teal-100/90 dark:text-[#063429]/85'
+                            : isToday
+                              ? 'font-semibold text-sky-600 dark:text-sky-400'
+                              : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {weekdayLabels[day.dayIdx]}
+                      </span>
+                      <span
+                        className={`mt-1.5 text-[16px] font-bold leading-none ${
+                          isSelected
+                            ? 'text-white dark:text-[#04231c]'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
+                        {day.dayNum}
+                      </span>
+                      <span className="mt-1.5 flex h-1.5 items-center justify-center gap-1">
+                        {dotCount > 0 ? (
+                          Array.from({ length: dotCount }).map((_, idx) => (
+                            <span
+                              key={idx}
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isSelected
+                                  ? idx === 0
+                                    ? 'bg-teal-300 dark:bg-[#04231c]'
+                                    : 'bg-teal-300/50 dark:bg-[#04231c]/45'
+                                  : idx === 0
+                                    ? 'bg-teal-500 dark:bg-teal-400'
+                                    : 'bg-teal-300 dark:bg-teal-400/50'
+                              }`}
+                            />
+                          ))
+                        ) : isToday ? (
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isSelected
+                                ? 'bg-teal-300 dark:bg-[#04231c]'
+                                : 'bg-teal-500/55 dark:bg-teal-400/55'
+                            }`}
+                          />
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          );
+        })()}
 
         {/* STATISTIKA BLOKI */}
         {activeTab === 'today' && stats && (
