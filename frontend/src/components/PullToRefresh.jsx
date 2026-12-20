@@ -123,7 +123,6 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
   const uid = useId().replace(/:/g, '');
   const [pullDistance, setPullDistance] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
-  const [headerBottom, setHeaderBottom] = useState(null);
   const [isDark, setIsDark] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
@@ -176,10 +175,6 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
       pullingRef.current = true;
       pullDistanceRef.current = 0;
       hapticFiredRef.current = false;
-      const headerEl = document.querySelector('.app-header');
-      if (headerEl) {
-        setHeaderBottom(Math.round(headerEl.getBoundingClientRect().bottom));
-      }
     };
 
     const handleTouchMove = (event) => {
@@ -289,19 +284,17 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
   return (
     <div
       aria-hidden={!active}
-      className="pointer-events-none fixed inset-x-0 z-40 flex justify-center overflow-visible"
+      className="pointer-events-none fixed inset-x-0 z-[55] flex justify-center overflow-visible"
       style={{
-        top: headerBottom !== null
-          ? `${headerBottom - 2}px`
-          : 'calc(var(--tg-header-pad, 12px) + 50px)',
+        top: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))',
       }}
     >
       <div className="relative h-[112px] w-[120px]">
-        {/* Attached viscous gooey neck stretching out of header before snap-off */}
+        {/* Attached viscous gooey neck stretching out from top edge before snap-off */}
         <svg
           viewBox="0 0 120 112"
           fill="none"
-          className="absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_6px_14px_rgba(2,132,199,0.22)]"
+          className="absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_6px_14px_rgba(13,148,136,0.22)]"
         >
           <defs>
             <linearGradient id={gooGradId} x1="60" y1="0" x2="60" y2="96" gradientUnits="userSpaceOnUse">
@@ -315,7 +308,7 @@ export default function PullToRefresh({ onRefresh, isRefreshing = false, disable
             <path
               d={gooPath}
               fill={`url(#${gooGradId})`}
-              stroke={isDark ? 'rgba(125, 211, 252, 0.28)' : 'rgba(255, 255, 255, 0.95)'}
+              stroke={isDark ? 'rgba(94, 234, 212, 0.28)' : 'rgba(255, 255, 255, 0.95)'}
               strokeWidth="1.2"
             />
           )}
