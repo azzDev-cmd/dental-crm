@@ -59,11 +59,6 @@ export default function ProfileAccordionSection({
             <h3 className="truncate text-[15px] font-bold leading-snug text-slate-900 dark:text-white">
               {title}
             </h3>
-            {subtitle && (
-              <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-slate-300">
-                {subtitle}
-              </p>
-            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -86,6 +81,11 @@ export default function ProfileAccordionSection({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="profile-accordion-body border-t border-slate-200/75 px-4 pb-4 pt-3.5 dark:border-white/10">
+            {subtitle && (
+              <p className="mb-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {subtitle}
+              </p>
+            )}
             {children}
           </div>
         </div>
