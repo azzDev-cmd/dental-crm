@@ -34,8 +34,8 @@ const STATUS_COLORS = {
   crown: { crown: 0xf59e0b, emissive: 0x92400e, roughness: 0.16, metalness: 0.28 },
 };
 
-const DEFAULT_CAMERA_POS = new THREE.Vector3(1.55, 0.35, 5.45);
-const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, -0.02, 0.05);
+const DEFAULT_CAMERA_POS = new THREE.Vector3(1.65, 0.25, 4.95);
+const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, -0.02, 0.08);
 
 /**
  * Evaluates a realistic anatomical parabolic/catenary human dental arch:
@@ -105,14 +105,14 @@ function sampleUAtArcFraction(arcTable, frac) {
 }
 
 /**
- * Sculpts a smooth, soft-edged anatomical tooth crown (reference Pixar/3D dental style):
- * - Rounded cervical arches that nestle seamlessly into the coral gums
- * - Flat-rounded incisors, gentle natural canines, multi-cusp molars
+ * Sculpts smooth, organic, natural anatomical tooth crowns matching the reference 3D model:
+ * - Softly rounded shield/teardrop incisors & canines (narrower rounded gumline, fuller rounded crown)
+ * - Rounded 2-cusp premolars and 4-cusp pillow-top molars (zero boxy corners)
  */
 function createCrownGeometry(spec, dirY, isLowerIncisor) {
-  const w = isLowerIncisor ? spec.w * 0.74 : spec.w;
-  const h = isLowerIncisor ? spec.h * 0.88 : spec.h;
-  const d = isLowerIncisor ? spec.d * 0.86 : spec.d;
+  const w = isLowerIncisor ? spec.w * 0.78 : spec.w * 1.04;
+  const h = isLowerIncisor ? spec.h * 0.86 : spec.h * 0.94;
+  const d = isLowerIncisor ? spec.d * 0.88 : spec.d * 1.02;
 
   const geo = new THREE.BoxGeometry(1, 1, 1, 14, 16, 10);
   const pos = geo.attributes.position;
@@ -123,60 +123,72 @@ function createCrownGeometry(spec, dirY, isLowerIncisor) {
     v.fromBufferAttribute(pos, i);
     const t = v.y + 0.5; // 0 = biting edge, 1 = gum neck
 
+    // Smooth superellipse cross-section (organic rounded oval/squircle, never boxy)
     const nx = v.x * 2;
     const nz = v.z * 2;
-    const p = spec.type === 'incisor' ? 2.8 : spec.type === 'molar' ? 3.2 : 2.4;
+    const p = spec.type === 'incisor' ? 2.15 : spec.type === 'canine' ? 2.0 : spec.type === 'premolar' ? 2.2 : 2.55;
     const norm = Math.pow(Math.pow(Math.abs(nx), p) + Math.pow(Math.abs(nz), p), 1 / p);
     const radialScale =
-      norm > 0.0001 ? Math.min(1, norm) / Math.max(norm, Math.hypot(nx, nz) * 0.84) : 1;
+      norm > 0.0001 ? Math.min(1, norm) / Math.max(norm, Math.hypot(nx, nz) * 0.88) : 1;
 
     let rx = v.x * radialScale;
     let rz = v.z * radialScale;
     let ry = t;
 
-    const edgeRound = t < 0.14 ? 0.9 + 0.1 * Math.sin((t / 0.14) * (Math.PI / 2)) : 1;
-    // Softly arch the top gumline collar like the reference illustration
-    const neckRound = t > 0.76 ? 0.8 + 0.2 * Math.cos(((t - 0.76) / 0.24) * (Math.PI / 2)) : 1;
+    // Softly round both biting edge and cervical gumline collar (classic anatomical teardrop taper)
+    const edgeRound = t < 0.18 ? 0.84 + 0.16 * Math.sin((t / 0.18) * (Math.PI / 2)) : 1;
+    const neckRound = t > 0.58 ? 0.72 + 0.28 * Math.cos(((t - 0.58) / 0.42) * (Math.PI / 2)) : 1;
 
     let sx = w * edgeRound * neckRound;
-    let sz = d * neckRound;
+    let sz = d * (0.82 + 0.18 * Math.sin(t * Math.PI)) * (t > 0.65 ? 0.82 + 0.18 * Math.cos(((t - 0.65) / 0.35) * (Math.PI / 2)) : 1);
     let sy = h;
 
     if (spec.type === 'incisor') {
-      sx *= 0.86 + 0.14 * (1 - t * 0.8);
-      sz *= 0.36 + 0.64 * Math.pow(t, 0.52);
+      // Gentle convex spade/shield shape: slightly fuller near biting third, rounded at gumline
+      sx *= 0.92 + 0.12 * Math.sin(t * Math.PI * 0.88);
+      sz *= 0.34 + 0.66 * Math.pow(t, 0.48);
       if (rz > 0) {
-        rz += (1 - rx * rx * 3.0) * 0.055 * Math.sin(t * Math.PI);
-      } else if (t < 0.72) {
-        rz += (1 - rx * rx * 2.5) * 0.035 * Math.sin((t / 0.72) * Math.PI);
+        rz += (1 - rx * rx * 3.2) * 0.085 * Math.sin(t * Math.PI);
+      } else if (t < 0.75) {
+        rz += (1 - rx * rx * 2.6) * 0.045 * Math.sin((t / 0.75) * Math.PI);
       }
-      if (t < 0.12) {
-        ry += Math.pow(Math.abs(rx) * 2, 2.8) * 0.06 * (1 - t / 0.12);
+      if (t < 0.16) {
+        ry += Math.pow(Math.abs(rx) * 2, 2.2) * 0.095 * (1 - t / 0.16);
       }
     } else if (spec.type === 'canine') {
-      sx *= 0.84 + 0.16 * Math.sin(t * Math.PI * 0.85 + 0.25);
-      sz *= 0.46 + 0.54 * Math.pow(t, 0.52);
-      if (t < 0.24) {
+      // Graceful pointed teardrop cusp with plump labial ridge
+      sx *= 0.88 + 0.16 * Math.sin(t * Math.PI * 0.82 + 0.2);
+      sz *= 0.44 + 0.56 * Math.pow(t, 0.48);
+      if (t < 0.34) {
         const slope = Math.abs(rx) * 2;
-        ry += slope * 0.12 * (1 - t / 0.24);
+        ry += Math.pow(slope, 1.35) * 0.22 * (1 - t / 0.34);
       }
       if (rz > 0) {
-        rz += (1 - Math.abs(rx) * 1.5) * 0.055 * Math.sin(t * Math.PI);
+        rz += (1 - Math.abs(rx) * 1.4) * 0.09 * Math.sin(t * Math.PI);
       }
     } else if (spec.type === 'premolar') {
-      sx *= 0.86 + 0.14 * Math.sin(t * Math.PI);
-      sz *= 0.86 + 0.14 * Math.sin(t * Math.PI);
-      if (t < 0.24) {
-        const groove = Math.exp(-rz * rz * 16) * 0.11 * (1 - t / 0.24);
-        ry += groove;
+      // Plump rounded 2-cusp crown (buccal + lingual cusps)
+      sx *= 0.88 + 0.16 * Math.sin(t * Math.PI);
+      sz *= 0.9 + 0.14 * Math.sin(t * Math.PI);
+      if (t < 0.3) {
+        const blend = 1 - t / 0.3;
+        const centralGroove = Math.exp(-rz * rz * 14) * 0.14 * blend;
+        const sideSlope = Math.pow(Math.abs(rx) * 2, 2.0) * 0.08 * blend;
+        ry += centralGroove + sideSlope;
       }
     } else {
-      sx *= 0.9 + 0.1 * Math.sin(t * Math.PI);
-      sz *= 0.9 + 0.1 * Math.sin(t * Math.PI);
-      if (t < 0.26) {
+      // Lush 4-cusp anatomical molar with soft rounded corner pillows & central fossa
+      sx *= 0.92 + 0.12 * Math.sin(t * Math.PI);
+      sz *= 0.92 + 0.12 * Math.sin(t * Math.PI);
+      if (t < 0.32) {
+        const blend = 1 - t / 0.32;
+        const cx = Math.abs(rx) * 2;
+        const cz = Math.abs(rz) * 2;
+        const fossa = Math.exp(-(cx * cx + cz * cz) * 3.8) * 0.15 * blend;
         const crossGroove =
-          (Math.exp(-rx * rx * 18) * 0.08 + Math.exp(-rz * rz * 18) * 0.08) * (1 - t / 0.26);
-        ry += crossGroove;
+          (Math.exp(-rx * rx * 20) * 0.075 + Math.exp(-rz * rz * 20) * 0.075) * blend;
+        const outerRound = Math.pow(Math.max(cx, cz), 3.0) * 0.07 * blend;
+        ry += fossa + crossGroove + outerRound;
       }
     }
 
@@ -490,13 +502,13 @@ export default function DentalJaw3D({
     scene.add(jawRoot);
 
     const upperJawGroup = new THREE.Group();
-    upperJawGroup.position.set(0, 0.56, 0);
-    upperJawGroup.rotation.x = -0.22;
+    upperJawGroup.position.set(0, 0.42, 0);
+    upperJawGroup.rotation.x = -0.15;
     jawRoot.add(upperJawGroup);
 
     const lowerJawGroup = new THREE.Group();
-    lowerJawGroup.position.set(0, -0.56, 0);
-    lowerJawGroup.rotation.x = 0.24;
+    lowerJawGroup.position.set(0, -0.42, 0);
+    lowerJawGroup.rotation.x = 0.17;
     jawRoot.add(lowerJawGroup);
 
     // Warm natural coral-pink gum material
@@ -523,11 +535,11 @@ export default function DentalJaw3D({
     const papillaGeo = new THREE.ConeGeometry(0.11, 0.24, 12);
     geometriesToDispose.push(papillaGeo);
 
-    // Sleek anatomical parabolic U-shaped gums (no tongue blocking the lingual view)
-    const UPPER_HALF_W = 1.32;
-    const UPPER_DEPTH = 2.38;
-    const LOWER_HALF_W = 1.22;
-    const LOWER_DEPTH = 2.22;
+    // Tightly fitted anatomical parabolic U-shaped gums so every adjacent tooth touches cleanly
+    const UPPER_HALF_W = 1.15;
+    const UPPER_DEPTH = 2.04;
+    const LOWER_HALF_W = 1.06;
+    const LOWER_DEPTH = 1.90;
     const upperArcTable = buildArchArcTable(UPPER_HALF_W, UPPER_DEPTH);
     const lowerArcTable = buildArchArcTable(LOWER_HALF_W, LOWER_DEPTH);
 
