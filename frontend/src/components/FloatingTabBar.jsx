@@ -86,13 +86,17 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
               >
                 {item.icon}
                 <span
-                  className={`grid overflow-hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
-                    isActive
-                      ? 'ml-2 grid-cols-[1fr] opacity-100'
-                      : 'ml-0 grid-cols-[0fr] opacity-0'
+                  className={`grid overflow-hidden transition-[grid-template-columns,margin] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
+                    isActive ? 'ml-2 grid-cols-[1fr]' : 'ml-0 grid-cols-[0fr]'
                   }`}
                 >
-                  <span className="min-w-0 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight">
+                  <span
+                    className={`min-w-0 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight transition-[opacity,transform] ${
+                      isActive
+                        ? 'translate-x-0 scale-100 opacity-100 duration-200 delay-75 ease-out'
+                        : '-translate-x-1 scale-95 opacity-0 duration-100 ease-in'
+                    }`}
+                  >
                     {item.label}
                   </span>
                 </span>
