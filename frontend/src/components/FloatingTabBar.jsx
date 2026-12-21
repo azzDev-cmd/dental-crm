@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const isTextEntryElement = (el) => {
   if (!el || !el.tagName) return false;
@@ -12,15 +12,10 @@ const isTextEntryElement = (el) => {
 };
 
 /**
- * Icon-only Floating Glass Tab Bar with a sliding liquid-droplet capsule indicator.
+ * Floating Glass Tab Bar where inactive tabs show icon-only and the active tab
+ * smoothly expands into an elevated pill revealing its label.
  */
 export default function FloatingTabBar({ items, activeId, onChange }) {
-  const activeIndex = Math.max(
-    0,
-    items.findIndex((item) => item.id === activeId)
-  );
-  const prevIndexRef = useRef(activeIndex);
-  const dropletCoreRef = useRef(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
   useEffect(() => {
@@ -61,56 +56,18 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
     };
   }, []);
 
-  useEffect(() => {
-    const prevIndex = prevIndexRef.current;
-    prevIndexRef.current = activeIndex;
-    if (prevIndex === activeIndex) return undefined;
-
-    const el = dropletCoreRef.current;
-    if (!el) return undefined;
-
-    const distance = Math.abs(activeIndex - prevIndex);
-    const stretch = distance >= 3 ? '1.3' : distance === 2 ? '1.22' : '1.15';
-    el.style.setProperty('--droplet-stretch', stretch);
-    el.classList.remove('liquid-droplet-flowing');
-    void el.offsetWidth;
-    el.classList.add('liquid-droplet-flowing');
-
-    const timer = window.setTimeout(() => {
-      el.classList.remove('liquid-droplet-flowing');
-    }, 380);
-
-    return () => window.clearTimeout(timer);
-  }, [activeIndex]);
-
-  const tabCount = Math.max(1, items.length);
-
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-8 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
         isKeyboardOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
       <nav
-        className={`app-bottom-nav relative mx-auto w-full max-w-[384px] rounded-full border border-white/90 bg-white/88 p-1.5 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/90 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
+        className={`app-bottom-nav relative mx-auto w-full max-w-[388px] rounded-full border border-white/90 bg-white/78 p-1.5 shadow-[0_10px_30px_rgb(13_148_136/14%)] backdrop-blur-2xl transition-colors duration-200 dark:border-teal-300/16 dark:bg-[#091c26]/88 dark:shadow-[0_14px_38px_rgb(0,0,0,0.68)] ${
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
-        <div className="relative flex w-full items-center">
-          <div
-            aria-hidden="true"
-            className="liquid-tab-indicator pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center"
-            style={{
-              width: `${100 / tabCount}%`,
-              transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
-            }}
-          >
-            <span
-              ref={dropletCoreRef}
-              className="liquid-droplet-core block h-12 w-12 rounded-full bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 shadow-md shadow-teal-600/30 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:shadow-teal-950/50"
-            />
-          </div>
-
+        <div className="relative flex w-full items-center justify-between gap-1">
           {items.map((item) => {
             const isActive = item.id === activeId;
             return (
@@ -121,13 +78,24 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
                 aria-label={item.label}
                 title={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative z-10 flex h-12 min-w-0 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-300 ease-out active:scale-90 [&>svg]:h-[22px] [&>svg]:w-[22px] ${
+                className={`relative flex h-12 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 [&>svg]:h-[21px] [&>svg]:w-[21px] [&>svg]:shrink-0 ${
                   isActive
-                    ? 'text-white'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
+                    ? 'shrink-0 bg-white px-4 text-sky-600 shadow-[0_4px_16px_rgb(13_148_136/14%)] ring-1 ring-teal-100/70 dark:bg-[#112e3b] dark:text-sky-300 dark:shadow-[0_4px_16px_rgb(0,0,0,0.45)] dark:ring-sky-400/25'
+                    : 'min-w-[44px] flex-1 bg-transparent px-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 {item.icon}
+                <span
+                  className={`grid overflow-hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    isActive
+                      ? 'ml-2 grid-cols-[1fr] opacity-100'
+                      : 'ml-0 grid-cols-[0fr] opacity-0'
+                  }`}
+                >
+                  <span className="min-w-0 overflow-hidden whitespace-nowrap text-[13px] font-bold tracking-tight">
+                    {item.label}
+                  </span>
+                </span>
               </button>
             );
           })}
