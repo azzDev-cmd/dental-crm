@@ -67,7 +67,7 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
-        <div className="relative flex w-full items-center justify-between gap-1">
+        <div className="relative flex w-full items-center justify-between">
           {items.map((item) => {
             const isActive = item.id === activeId;
             return (
@@ -78,21 +78,21 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
                 aria-label={item.label}
                 title={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex h-12 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 [&>svg]:h-[21px] [&>svg]:w-[21px] [&>svg]:shrink-0 ${
+                className={`relative flex h-12 flex-none items-center justify-center rounded-full transition-[background-color,box-shadow,color,padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] [&>svg]:h-[21px] [&>svg]:w-[21px] [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-200 active:[&>svg]:scale-90 ${
                   isActive
-                    ? 'shrink-0 bg-white px-4 text-sky-600 shadow-[0_4px_16px_rgb(13_148_136/14%)] ring-1 ring-teal-100/70 dark:bg-[#112e3b] dark:text-sky-300 dark:shadow-[0_4px_16px_rgb(0,0,0,0.45)] dark:ring-sky-400/25'
-                    : 'min-w-[44px] flex-1 bg-transparent px-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
+                    ? 'bg-white px-3.5 text-sky-600 shadow-[0_4px_16px_rgb(13_148_136/14%)] ring-1 ring-teal-100/70 dark:bg-[#112e3b] dark:text-sky-300 dark:shadow-[0_4px_16px_rgb(0,0,0,0.45)] dark:ring-sky-400/25'
+                    : 'bg-transparent px-3 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 {item.icon}
                 <span
-                  className={`grid overflow-hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`grid overflow-hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
                     isActive
                       ? 'ml-2 grid-cols-[1fr] opacity-100'
                       : 'ml-0 grid-cols-[0fr] opacity-0'
                   }`}
                 >
-                  <span className="min-w-0 overflow-hidden whitespace-nowrap text-[13px] font-bold tracking-tight">
+                  <span className="min-w-0 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight">
                     {item.label}
                   </span>
                 </span>
