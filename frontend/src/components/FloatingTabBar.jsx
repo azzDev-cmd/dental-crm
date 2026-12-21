@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const isTextEntryElement = (el) => {
   if (!el || !el.tagName) return false;
@@ -12,11 +12,14 @@ const isTextEntryElement = (el) => {
 };
 
 /**
- * Floating Glass Tab Bar where inactive tabs show icon-only and the active tab
- * smoothly expands into an elevated pill revealing its label.
+ * Floating Glass Tab Bar with a smoothly gliding elevated pill and whole-word label fade-in
+ * (no horizontal letter-by-letter clipping).
  */
 export default function FloatingTabBar({ items, activeId, onChange }) {
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, ready: false });
+  const rowRef = useRef(null);
+  const buttonRefs = useRef(new Map());
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
@@ -56,6 +59,22 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const activeEl = buttonRefs.current.get(activeId);
+      if (!activeEl) return;
+      setPillStyle({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+        ready: true,
+      });
+    };
+
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeId, items]);
+
   return (
     <div
       className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ${
@@ -67,39 +86,44 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
           isKeyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
-        <div className="relative flex w-full items-center justify-between">
+        <div ref={rowRef} className="relative flex w-full items-center justify-between">
+          {pillStyle.ready && (
+            <span
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${pillStyle.left}px, 0, 0)`,
+                width: `${pillStyle.width}px`,
+              }}
+              className="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-white shadow-[0_4px_16px_rgb(13_148_136/14%)] ring-1 ring-teal-100/70 transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-[#112e3b] dark:shadow-[0_4px_16px_rgb(0,0,0,0.45)] dark:ring-sky-400/25"
+            />
+          )}
+
           {items.map((item) => {
             const isActive = item.id === activeId;
             return (
               <button
                 key={item.id}
+                ref={(node) => {
+                  if (node) buttonRefs.current.set(item.id, node);
+                  else buttonRefs.current.delete(item.id);
+                }}
                 type="button"
                 onClick={() => onChange(item.id)}
                 aria-label={item.label}
                 title={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex h-12 flex-none items-center justify-center rounded-full transition-[background-color,box-shadow,color,padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] [&>svg]:h-[21px] [&>svg]:w-[21px] [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-200 active:[&>svg]:scale-90 ${
+                className={`relative z-10 flex h-12 flex-none items-center justify-center rounded-full transition-colors duration-200 [&>svg]:h-[21px] [&>svg]:w-[21px] [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-200 active:[&>svg]:scale-90 ${
                   isActive
-                    ? 'bg-white px-3.5 text-sky-600 shadow-[0_4px_16px_rgb(13_148_136/14%)] ring-1 ring-teal-100/70 dark:bg-[#112e3b] dark:text-sky-300 dark:shadow-[0_4px_16px_rgb(0,0,0,0.45)] dark:ring-sky-400/25'
-                    : 'bg-transparent px-3 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
+                    ? 'px-3.5 text-sky-600 dark:text-sky-300'
+                    : 'px-3 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 {item.icon}
-                <span
-                  className={`grid overflow-hidden transition-[grid-template-columns,margin] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
-                    isActive ? 'ml-2 grid-cols-[1fr]' : 'ml-0 grid-cols-[0fr]'
-                  }`}
-                >
-                  <span
-                    className={`min-w-0 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight transition-[opacity,transform] ${
-                      isActive
-                        ? 'translate-x-0 scale-100 opacity-100 duration-200 delay-75 ease-out'
-                        : '-translate-x-1 scale-95 opacity-0 duration-100 ease-in'
-                    }`}
-                  >
+                {isActive && (
+                  <span className="nav-tab-label-in ml-2 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight">
                     {item.label}
                   </span>
-                </span>
+                )}
               </button>
             );
           })}
