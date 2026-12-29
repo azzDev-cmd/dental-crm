@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   CheckCheck,
@@ -490,10 +491,10 @@ export default function ChatPanel({
     }
   };
 
-  return (
+  const fullScreenChat = (
     <div
       data-no-ptr="true"
-      className="app-shell fixed inset-0 z-[50] flex h-dvh w-full flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+      className="app-shell fixed inset-0 z-[60] flex h-dvh w-full flex-col overflow-hidden text-slate-900 dark:text-slate-100"
     >
       {/* Full-Screen Chat Header */}
       <header className="shrink-0 border-b border-teal-100/75 bg-white/72 backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/82">
@@ -627,4 +628,8 @@ export default function ChatPanel({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(fullScreenChat, document.body)
+    : fullScreenChat;
 }
