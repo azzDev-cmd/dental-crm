@@ -110,12 +110,12 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
     }
     const xPercent = (elasticLeft / slotW) * 100;
 
-    // Vertical rubber-band pull (pulling finger upward/downward stretches & lifts the liquid glass)
+    // Subtle vertical rubber-band pull (keeps lens tightly attached to the bar)
     const rawDy = clientY - startYRef.current;
-    const offsetY = Math.tanh(rawDy / 52) * 18;
+    const offsetY = Math.tanh(rawDy / 75) * 6;
     const absPull = Math.abs(offsetY);
-    const stretchY = 1 + (absPull / 18) * 0.14;
-    const stretchX = 1 - (absPull / 18) * 0.05;
+    const stretchY = 1 + (absPull / 6) * 0.06;
+    const stretchX = 1 - (absPull / 6) * 0.025;
 
     const hoverIndex = Math.max(
       0,
@@ -214,9 +214,9 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
   const visualIndex = isDragging && dragState.hoverIndex !== null ? dragState.hoverIndex : activeIndex;
   const lensTranslatePercent = isDragging ? dragState.xPercent : activeIndex * 100;
   const lensOffsetY = isDragging ? dragState.offsetY : 0;
-  const barOffsetY = isDragging ? dragState.offsetY * 0.28 : 0;
-  const barScaleY = isDragging ? 1 + (Math.abs(dragState.offsetY) / 18) * 0.045 : 1;
-  const barScaleX = isDragging ? 1 - (Math.abs(dragState.offsetY) / 18) * 0.02 : 1;
+  const barOffsetY = isDragging ? dragState.offsetY * 0.25 : 0;
+  const barScaleY = isDragging ? 1 + (Math.abs(dragState.offsetY) / 6) * 0.025 : 1;
+  const barScaleX = isDragging ? 1 - (Math.abs(dragState.offsetY) / 6) * 0.012 : 1;
 
   return (
     <div
