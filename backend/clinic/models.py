@@ -776,3 +776,40 @@ class PromoBanner(models.Model):
 
     def __str__(self):
         return f"[{self.badge}] {self.title}"
+
+
+class ChatMessage(models.Model):
+    """Bemor va shifokor o'rtasidagi ilova ichidagi chat xabari."""
+
+    class SenderRole(models.TextChoices):
+        PATIENT = 'patient', 'Bemor'
+        DENTIST = 'dentist', 'Shifokor'
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name='chat_messages',
+        verbose_name="Bemor",
+    )
+    sender_role = models.CharField(
+        max_length=16,
+        choices=SenderRole.choices,
+        db_index=True,
+        verbose_name="Yuboruvchi",
+    )
+    text = models.TextField(verbose_name="Xabar matni")
+    is_read = models.BooleanField(default=False, db_index=True, verbose_name="O'qilgan")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Yuborilgan vaqt")
+
+    class Meta:
+        verbose_name = "Chat xabari"
+        verbose_name_plural = "Chat xabarlari"
+        ordering = ['created_at', 'id']
+        indexes = [
+            models.Index(fields=['patient', 'created_at']),
+            models.Index(fields=['patient', 'sender_role', 'is_read']),
+        ]
+
+    def __str__(self):
+        preview = (self.text or '')[:36]
+        return f"[{self.sender_role}] {self.patient.full_name}: {preview}"

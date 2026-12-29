@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
+from .models import Appointment, ChatMessage, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -20,6 +20,7 @@ from .payment_gateways import (
 )
 from .serializers import (
     AppointmentDetailSerializer,
+    ChatMessageSerializer,
     ClinicProfileSerializer,
     DentalServiceSerializer,
     PatientToothSerializer,
@@ -260,6 +261,18 @@ def _build_portal_payload(patient):
     balance_due = paid_deposits - service_charges
     clinic = ClinicProfile.get_solo()
 
+    unread_dentist_qs = (
+        ChatMessage.objects.filter(
+            patient=patient_obj,
+            sender_role=ChatMessage.SenderRole.DENTIST,
+            is_read=False,
+        )
+        .select_related('patient')
+        .order_by('-created_at', '-id')
+    )
+    unread_chat_count = unread_dentist_qs.count()
+    unread_chat_messages = list(unread_dentist_qs[:5])
+
     return {
         'patient': {
             'id': patient_obj.id,
@@ -289,6 +302,8 @@ def _build_portal_payload(patient):
         'clinic': ClinicProfileSerializer(clinic).data,
         'services': _get_active_portal_services(),
         'banners': _get_active_portal_banners(),
+        'unread_chat_count': unread_chat_count,
+        'unread_chat_messages': ChatMessageSerializer(unread_chat_messages, many=True).data,
     }
 
 
@@ -835,6 +850,114 @@ def portal_book_view(request):
     )
 
 
+@api_view(['GET', 'POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_chat_messages_view(request):
+    """Bemor uchun shifokor bilan chat xabarlarini olish va yuborish."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    if request.method == 'GET':
+        mark_read = str(request.query_params.get('mark_read', '0')).strip().lower() in ('1', 'true', 'yes')
+        if mark_read:
+            ChatMessage.objects.filter(
+                patient=patient,
+                sender_role=ChatMessage.SenderRole.DENTIST,
+                is_read=False,
+            ).update(is_read=True)
+
+        recent_qs = list(
+            ChatMessage.objects.filter(patient=patient)
+            .select_related('patient')
+            .order_by('-created_at', '-id')[:100]
+        )
+        recent_qs.reverse()
+        unread_qs = (
+            ChatMessage.objects.filter(
+                patient=patient,
+                sender_role=ChatMessage.SenderRole.DENTIST,
+                is_read=False,
+            )
+            .select_related('patient')
+            .order_by('-created_at', '-id')
+        )
+        return Response({
+            'messages': ChatMessageSerializer(recent_qs, many=True).data,
+            'unread_count': unread_qs.count(),
+            'unread_messages': ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
+        })
+
+    text = str(request.data.get('text') or '').strip()
+    if not text:
+        return Response(
+            {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    msg = ChatMessage.objects.create(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.PATIENT,
+        text=text[:2000],
+        is_read=False,
+    )
+    ChatMessage.objects.filter(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.DENTIST,
+        is_read=False,
+    ).update(is_read=True)
+    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_chat_mark_read_view(request):
+    """Bemor tomonidan shifokor xabarlarini o'qilgan deb belgilash."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    updated = ChatMessage.objects.filter(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.DENTIST,
+        is_read=False,
+    ).update(is_read=True)
+    return Response({'updated': updated})
+
+
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -950,3 +1073,111 @@ def portal_topup_view(request):
         },
         status=status.HTTP_201_CREATED,
     )
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_chat_messages_view(request):
+    """Bemor uchun shifokor bilan chat xabarlarini olish va yuborish."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    if request.method == 'GET':
+        mark_read = str(request.query_params.get('mark_read', '0')).strip().lower() in ('1', 'true', 'yes')
+        if mark_read:
+            ChatMessage.objects.filter(
+                patient=patient,
+                sender_role=ChatMessage.SenderRole.DENTIST,
+                is_read=False,
+            ).update(is_read=True)
+
+        recent_qs = list(
+            ChatMessage.objects.filter(patient=patient)
+            .select_related('patient')
+            .order_by('-created_at', '-id')[:100]
+        )
+        recent_qs.reverse()
+        unread_qs = (
+            ChatMessage.objects.filter(
+                patient=patient,
+                sender_role=ChatMessage.SenderRole.DENTIST,
+                is_read=False,
+            )
+            .select_related('patient')
+            .order_by('-created_at', '-id')
+        )
+        return Response({
+            'messages': ChatMessageSerializer(recent_qs, many=True).data,
+            'unread_count': unread_qs.count(),
+            'unread_messages': ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
+        })
+
+    text = str(request.data.get('text') or '').strip()
+    if not text:
+        return Response(
+            {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    msg = ChatMessage.objects.create(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.PATIENT,
+        text=text[:2000],
+        is_read=False,
+    )
+    ChatMessage.objects.filter(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.DENTIST,
+        is_read=False,
+    ).update(is_read=True)
+    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_chat_mark_read_view(request):
+    """Bemor tomonidan shifokor xabarlarini o'qilgan deb belgilash."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    try:
+        patient, _, conflict_msg = resolve_or_create_telegram_patient(
+            chat_id=auth_data['user_id'],
+            username=auth_data.get('username', ''),
+            first_name=auth_data.get('first_name', ''),
+            last_name=auth_data.get('last_name', ''),
+            token_payload=auth_data.get('start_param', ''),
+        )
+    except IntegrityError:
+        return Response(
+            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflict_msg:
+        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+
+    updated = ChatMessage.objects.filter(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.DENTIST,
+        is_read=False,
+    ).update(is_read=True)
+    return Response({'updated': updated})

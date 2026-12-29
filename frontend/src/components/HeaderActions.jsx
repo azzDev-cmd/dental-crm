@@ -1,14 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, Globe, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  Calendar,
+  Check,
+  Globe,
+  Megaphone,
+  MessageCircle,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { languageNames, supportedLanguages } from '../translations';
 
 const LANGUAGE_CODES = { uz: 'UZ', ru: 'RU', en: 'EN' };
 
-const NOTIFICATION_TONE_DOT = {
-  rose: 'bg-rose-500 dark:bg-rose-400',
-  amber: 'bg-amber-500 dark:bg-amber-400',
-  sky: 'bg-sky-600 dark:bg-sky-400',
-  emerald: 'bg-emerald-500 dark:bg-emerald-400',
+const NOTIFICATION_ICON_TONE = {
+  rose: 'bg-rose-500/14 text-rose-600 dark:bg-rose-400/18 dark:text-rose-300',
+  amber: 'bg-amber-500/14 text-amber-600 dark:bg-amber-400/18 dark:text-amber-300',
+  sky: 'bg-sky-500/14 text-sky-600 dark:bg-sky-400/18 dark:text-sky-300',
+  emerald: 'bg-emerald-500/14 text-emerald-600 dark:bg-emerald-400/18 dark:text-emerald-300',
+  indigo: 'bg-indigo-500/14 text-indigo-600 dark:bg-indigo-400/18 dark:text-indigo-300',
 };
 
 const ICON_BUTTON_BASE =
@@ -18,6 +27,12 @@ const ICON_BUTTON_IDLE =
 const ICON_BUTTON_ACTIVE =
   'border-sky-400/75 bg-sky-500/12 text-sky-700 shadow-xs shadow-sky-600/10 dark:border-sky-400/45 dark:bg-sky-400/18 dark:text-sky-300';
 
+const renderCategoryIcon = (category) => {
+  if (category === 'message') return <MessageCircle className="h-4 w-4" />;
+  if (category === 'news') return <Megaphone className="h-4 w-4" />;
+  return <Calendar className="h-4 w-4" />;
+};
+
 export default function HeaderActions({
   theme,
   onChangeTheme,
@@ -26,8 +41,11 @@ export default function HeaderActions({
   t,
   ThemeDropdown,
   notifications = [],
+  unreadCount = null,
+  onOpenNotifications,
 }) {
   const [openPanel, setOpenPanel] = useState(null); // null | 'notifications' | 'settings'
+  const [notifFilter, setNotifFilter] = useState('all'); // 'all' | 'message' | 'news'
   const containerRef = useRef(null);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia
@@ -70,8 +88,34 @@ export default function HeaderActions({
 
   const isDark = theme === 'dark' || (theme === 'system' && systemDark);
   const hasUrgentNotification = notifications.some((item) => item.tone === 'rose');
+  const computedUnreadCount = useMemo(() => {
+    if (typeof unreadCount === 'number') return unreadCount;
+    const explicitUnread = notifications.filter((item) => item.isUnread).length;
+    return explicitUnread > 0 ? explicitUnread : notifications.length;
+  }, [notifications, unreadCount]);
+
+  const messageCount = useMemo(
+    () => notifications.filter((item) => item.category === 'message').length,
+    [notifications]
+  );
+  const newsCount = useMemo(
+    () => notifications.filter((item) => item.category === 'news').length,
+    [notifications]
+  );
+
+  const visibleNotifications = useMemo(() => {
+    if (notifFilter === 'all') return notifications;
+    return notifications.filter((item) => item.category === notifFilter);
+  }, [notifFilter, notifications]);
+
   const togglePanel = (panel) => {
-    setOpenPanel((current) => (current === panel ? null : panel));
+    setOpenPanel((current) => {
+      const next = current === panel ? null : panel;
+      if (next === 'notifications') {
+        onOpenNotifications?.();
+      }
+      return next;
+    });
   };
 
   return (
@@ -89,13 +133,15 @@ export default function HeaderActions({
         }`}
       >
         <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
-        {notifications.length > 0 && (
+        {computedUnreadCount > 0 && (
           <span
             aria-hidden="true"
-            className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-white dark:ring-[#0d222c] ${
-              hasUrgentNotification ? 'bg-rose-500' : 'bg-sky-600 dark:bg-sky-400'
+            className={`absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-[#0d232e] ${
+              hasUrgentNotification ? 'bg-rose-500' : 'bg-sky-600 dark:bg-sky-500'
             }`}
-          />
+          >
+            {computedUnreadCount > 9 ? '9+' : computedUnreadCount}
+          </span>
         )}
       </button>
 
@@ -114,12 +160,12 @@ export default function HeaderActions({
         <SlidersHorizontal className="h-[18px] w-[18px]" strokeWidth={1.9} />
       </button>
 
-      {/* Notifications popover */}
+      {/* Notifications popover (Chat messages + Clinic News + Appointments) */}
       {openPanel === 'notifications' && (
         <div
           role="dialog"
           aria-label={t('notifications')}
-          className="glass-popover absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-2.5"
+          className="glass-popover absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-2.5"
         >
           <div className="mb-2 flex items-center justify-between gap-2 px-1.5 pt-0.5">
             <span className="text-xs font-bold tracking-tight text-slate-800 dark:text-slate-100">
@@ -132,7 +178,43 @@ export default function HeaderActions({
             )}
           </div>
 
-          {notifications.length === 0 ? (
+          {/* Compact category pills when messages or news exist */}
+          {(messageCount > 0 || newsCount > 0) && (
+            <div className="mb-2 flex items-center gap-1 px-0.5">
+              {[
+                { id: 'all', label: t('notificationsAll'), count: notifications.length },
+                { id: 'message', label: t('notificationsMessages'), count: messageCount },
+                { id: 'news', label: t('notificationsNews'), count: newsCount },
+              ].map((tab) => {
+                const isTabActive = notifFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setNotifFilter(tab.id)}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      isTabActive
+                        ? 'bg-sky-600 text-white shadow-2xs dark:bg-sky-500'
+                        : 'bg-sky-500/8 text-slate-600 hover:bg-sky-500/15 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span
+                        className={`text-[10px] ${
+                          isTabActive ? 'text-white/90' : 'text-sky-700 dark:text-sky-300'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {visibleNotifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-6 text-center">
               <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-400/14 dark:text-sky-300">
                 <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -143,7 +225,7 @@ export default function HeaderActions({
             </div>
           ) : (
             <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
-              {notifications.map((item) => (
+              {visibleNotifications.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -155,23 +237,29 @@ export default function HeaderActions({
                 >
                   <span
                     aria-hidden="true"
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      NOTIFICATION_TONE_DOT[item.tone] || NOTIFICATION_TONE_DOT.sky
+                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                      NOTIFICATION_ICON_TONE[item.tone] || NOTIFICATION_ICON_TONE.sky
                     }`}
-                  />
+                  >
+                    {renderCategoryIcon(item.category)}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                         {item.title}
                       </p>
-                      {item.meta && (
-                        <span className="shrink-0 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                      {item.meta ? (
+                        <span className="shrink-0 text-[10px] font-medium text-sky-700 dark:text-sky-300">
                           {item.meta}
                         </span>
-                      )}
+                      ) : item.badge ? (
+                        <span className="shrink-0 rounded-full bg-sky-500/14 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-700 dark:bg-sky-400/18 dark:text-sky-300">
+                          {item.badge}
+                        </span>
+                      ) : null}
                     </div>
                     {item.subtitle && (
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                         {item.subtitle}
                       </p>
                     )}

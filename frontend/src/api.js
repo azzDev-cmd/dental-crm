@@ -1033,6 +1033,52 @@ export const dentalApi = {
         ),
       { retryOnTimeout: false, ...config }
     ),
+
+  // Dentist & Patient Chat endpoints
+  getChatThreads: (config = {}) =>
+    api.get('/chat/threads/', noCacheParams({}, config)),
+  getChatMessages: (patientId, { markRead = true } = {}, config = {}) =>
+    api.get(
+      '/chat/messages/',
+      noCacheParams({ patient_id: patientId, mark_read: markRead ? '1' : '0' }, config)
+    ),
+  sendChatMessage: (patientId, text, config = {}) =>
+    api.post('/chat/messages/', { patient_id: patientId, text }, config),
+  markChatRead: (patientId, config = {}) =>
+    api.post('/chat/mark-read/', { patient_id: patientId }, config),
+
+  getPortalChatMessages: (initData, { markRead = false } = {}, config = {}) =>
+    api.get('/portal/chat/messages/', {
+      ...noCacheParams({ mark_read: markRead ? '1' : '0' }, config),
+      headers: {
+        ...(config.headers || {}),
+        'X-Telegram-Init-Data': initData || '',
+      },
+    }),
+  sendPortalChatMessage: (text, initData, config = {}) =>
+    api.post(
+      '/portal/chat/messages/',
+      { text },
+      {
+        ...config,
+        headers: {
+          ...(config.headers || {}),
+          'X-Telegram-Init-Data': initData || '',
+        },
+      }
+    ),
+  markPortalChatRead: (initData, config = {}) =>
+    api.post(
+      '/portal/chat/mark-read/',
+      {},
+      {
+        ...config,
+        headers: {
+          ...(config.headers || {}),
+          'X-Telegram-Init-Data': initData || '',
+        },
+      }
+    ),
 };
 
 export default api;

@@ -10,6 +10,7 @@ from .models import (
     PatientTooth,
     DentalService,
     PromoBanner,
+    ChatMessage,
     FDI_TEETH,
 )
 
@@ -913,3 +914,21 @@ class ClinicProfileSerializer(serializers.ModelSerializer):
                     'break_start_time': "Tanaffus ish vaqti oralig'ida bo'lishi kerak.",
                 })
         return attrs
+
+
+class ChatMessageSerializer(serializers.ModelSerializer):
+    """Bemor va shifokor chat xabari serializeri."""
+    patient_name = serializers.CharField(source='patient.full_name', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = [
+            'id',
+            'patient',
+            'patient_name',
+            'sender_role',
+            'text',
+            'is_read',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'patient', 'patient_name', 'sender_role', 'is_read', 'created_at']

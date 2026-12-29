@@ -118,9 +118,19 @@ export default function FloatingTabBar({ items, activeId, onChange }) {
                     : 'px-3 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                {item.icon}
+                <span className="relative inline-flex items-center justify-center [&>svg]:h-[21px] [&>svg]:w-[21px]">
+                  {item.icon}
+                  {Number(item.badge) > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-[#091c26]"
+                    >
+                      {item.badge > 9 ? '9+' : item.badge}
+                    </span>
+                  )}
+                </span>
                 {isActive && (
-                  <span className="nav-tab-label-in ml-2 max-w-[120px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight">
+                  <span className="nav-tab-label-in ml-2 max-w-[112px] truncate whitespace-nowrap text-[13px] font-bold tracking-tight">
                     {item.label}
                   </span>
                 )}

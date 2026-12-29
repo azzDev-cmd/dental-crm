@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth.models import Group
 from unfold.admin import ModelAdmin, TabularInline
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, DentalService, PromoBanner
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, DentalService, PromoBanner, ChatMessage
 
 
 admin.site.site_header = "Dental CRM Admin"
@@ -307,3 +307,11 @@ class PromoBannerAdmin(ModelAdmin):
     list_filter = ('is_active', 'theme', 'action_type')
     search_fields = ('name', 'key')
     ordering = ('order', 'id')
+
+
+@admin.register(ChatMessage)
+class ChatMessageAdmin(ModelAdmin):
+    list_display = ('patient', 'sender_role', 'text', 'is_read', 'created_at')
+    list_filter = ('sender_role', 'is_read')
+    search_fields = ('patient__first_name', 'patient__last_name', 'text')
+    ordering = ('-created_at',)

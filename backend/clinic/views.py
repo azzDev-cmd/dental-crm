@@ -16,7 +16,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner
+from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
 from .permissions import IsDentistAPI, IsDentistWriteOrReadOnly
 from .payment_gateways import (
     build_gateway_checkout_info,
@@ -35,6 +35,7 @@ from .serializers import (
     PatientToothSerializer,
     DentalServiceSerializer,
     PromoBannerSerializer,
+    ChatMessageSerializer,
 )
 from .telegram import (
     TelegramError,
@@ -1126,3 +1127,127 @@ def click_webhook_view(request):
     """Click SHOP-API Prepare / Complete webhook endpoint."""
     payload = handle_click_webhook_request(request)
     return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsDentistAPI])
+def dentist_chat_threads_view(request):
+    """Shifokor uchun barcha bemorlar bilan chat suhbatlari ro'yxati va o'qilmaganlar soni."""
+    all_messages = (
+        ChatMessage.objects.select_related('patient')
+        .order_by('-created_at', '-id')
+    )
+    threads_by_patient = {}
+    unread_counts = {}
+    unread_messages = []
+
+    for msg in all_messages:
+        pid = msg.patient_id
+        if msg.sender_role == ChatMessage.SenderRole.PATIENT and not msg.is_read:
+            unread_counts[pid] = unread_counts.get(pid, 0) + 1
+            if len(unread_messages) < 10:
+                unread_messages.append(msg)
+        if pid not in threads_by_patient:
+            threads_by_patient[pid] = {
+                'patient_id': pid,
+                'patient_name': msg.patient.full_name,
+                'patient_phone': msg.patient.phone or '',
+                'last_message_id': msg.id,
+                'last_message_text': msg.text,
+                'last_sender_role': msg.sender_role,
+                'last_message_at': msg.created_at.isoformat(),
+                'unread_count': 0,
+            }
+
+    threads = list(threads_by_patient.values())
+    total_unread = 0
+    for thread in threads:
+        count = unread_counts.get(thread['patient_id'], 0)
+        thread['unread_count'] = count
+        total_unread += count
+
+    return Response({
+        'total_unread': total_unread,
+        'threads': threads,
+        'unread_messages': ChatMessageSerializer(unread_messages, many=True).data,
+    })
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsDentistAPI])
+def dentist_chat_messages_view(request):
+    """Shifokor uchun tanlangan bemor bilan chat xabarlarini olish yoki yuborish."""
+    if request.method == 'GET':
+        patient_id = request.query_params.get('patient_id')
+        if not patient_id:
+            return Response(
+                {'error': 'patient_id parametri talab qilinadi.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        patient = get_object_or_404(Patient, pk=patient_id)
+        mark_read = str(request.query_params.get('mark_read', '1')).strip().lower() not in ('0', 'false', 'no')
+        if mark_read:
+            ChatMessage.objects.filter(
+                patient=patient,
+                sender_role=ChatMessage.SenderRole.PATIENT,
+                is_read=False,
+            ).update(is_read=True)
+
+        recent_qs = list(
+            ChatMessage.objects.filter(patient=patient)
+            .select_related('patient')
+            .order_by('-created_at', '-id')[:100]
+        )
+        recent_qs.reverse()
+        return Response({
+            'patient': {
+                'id': patient.id,
+                'full_name': patient.full_name,
+                'phone': patient.phone or '',
+            },
+            'messages': ChatMessageSerializer(recent_qs, many=True).data,
+        })
+
+    patient_id = request.data.get('patient_id')
+    text = str(request.data.get('text') or '').strip()
+    if not patient_id:
+        return Response(
+            {'error': 'patient_id talab qilinadi.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not text:
+        return Response(
+            {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    patient = get_object_or_404(Patient, pk=patient_id)
+    msg = ChatMessage.objects.create(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.DENTIST,
+        text=text[:2000],
+        is_read=False,
+    )
+    ChatMessage.objects.filter(
+        patient=patient,
+        sender_role=ChatMessage.SenderRole.PATIENT,
+        is_read=False,
+    ).update(is_read=True)
+    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([IsDentistAPI])
+def dentist_chat_mark_read_view(request):
+    """Shifokor tomonidan bemorning o'qilmagan xabarlarini o'qilgan deb belgilash."""
+    patient_id = request.data.get('patient_id')
+    if not patient_id:
+        return Response(
+            {'error': 'patient_id talab qilinadi.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    updated = ChatMessage.objects.filter(
+        patient_id=patient_id,
+        sender_role=ChatMessage.SenderRole.PATIENT,
+        is_read=False,
+    ).update(is_read=True)
+    return Response({'updated': updated})

@@ -11,6 +11,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  MessageCircle,
   Pencil,
   Phone,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import HeaderActions from './HeaderActions';
+import ChatPanel from './ChatPanel';
 import PatientPromoCarousel from './PatientPromoCarousel';
 import ProfileAccordionSection from './ProfileAccordionSection';
 import ToothChart from './ToothChart';
@@ -87,6 +89,52 @@ export default function PatientPortal({
   const initialCachedPortal = getCachedPortalMe(telegramUserId);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
   const [activeTab, setActiveTab] = useState('book');
+  const [unreadChatCount, setUnreadChatCount] = useState(
+    () => Number(initialCachedPortal?.unread_chat_count || 0)
+  );
+  const [unreadChatMessages, setUnreadChatMessages] = useState(
+    () => (Array.isArray(initialCachedPortal?.unread_chat_messages) ? initialCachedPortal.unread_chat_messages : [])
+  );
+  const [seenNewsIds, setSeenNewsIds] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('portal_seen_news_ids');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!portalData) return;
+    if (typeof portalData.unread_chat_count === 'number') {
+      setUnreadChatCount(portalData.unread_chat_count);
+    }
+    if (Array.isArray(portalData.unread_chat_messages)) {
+      setUnreadChatMessages(portalData.unread_chat_messages);
+    }
+  }, [portalData]);
+
+  // Background poll every 15s for new dentist chat messages while not on Chat tab
+  useEffect(() => {
+    if (!initData || activeTab === 'chat') return undefined;
+    let cancelled = false;
+    const pollUnread = async () => {
+      try {
+        const res = await dentalApi.getPortalChatMessages(initData, { markRead: false });
+        if (cancelled) return;
+        setUnreadChatCount(Number(res.data?.unread_count || 0));
+        setUnreadChatMessages(Array.isArray(res.data?.unread_messages) ? res.data.unread_messages : []);
+      } catch {
+        // silent background poll
+      }
+    };
+    const timer = window.setInterval(pollUnread, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, initData]);
 
   useEffect(() => {
     const handleScroll = () => setIsHeaderScrolled(window.scrollY > 12);
@@ -448,17 +496,71 @@ export default function PatientPortal({
     return rawName;
   };
 
-  const portalNotifications = upcomingAppointments.slice(0, 6).map((item) => ({
-    id: `portal-appt-${item.id}`,
-    title: item.notes || t('portalUpcomingAppointments'),
-    subtitle: formatDateTime(item.appointment_time),
-    meta: item.status === 'CONFIRMED' ? t('confirmed') : t('pending'),
-    tone: item.status === 'CONFIRMED' ? 'sky' : 'amber',
-    onClick: () => {
-      setActiveTab('profile');
-      setOpenProfileSection('appointments');
-    },
-  }));
+  const portalBanners = Array.isArray(portalData?.banners) ? portalData.banners : [];
+  const unseenNewsCount = portalBanners.filter((b) => !seenNewsIds.includes(b.id)).length;
+
+  const markPortalNewsSeen = useCallback(() => {
+    const ids = portalBanners.map((b) => b.id).filter(Boolean);
+    if (ids.length === 0) return;
+    setSeenNewsIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...ids]));
+      try {
+        window.localStorage.setItem('portal_seen_news_ids', JSON.stringify(merged));
+      } catch {
+        // ignore storage errors
+      }
+      return merged;
+    });
+  }, [portalBanners]);
+
+  const portalNotifications = [
+    ...unreadChatMessages.slice(0, 5).map((msg) => ({
+      id: `portal-chat-${msg.id}`,
+      category: 'message',
+      title: dentistDisplayName || t('chatWithDentist'),
+      subtitle: msg.text,
+      meta: formatDateTime(msg.created_at),
+      tone: 'sky',
+      isUnread: true,
+      onClick: () => {
+        setActiveTab('chat');
+      },
+    })),
+    ...portalBanners.slice(0, 6).map((banner) => ({
+      id: `portal-news-${banner.id}`,
+      category: 'news',
+      title: banner.title,
+      subtitle: banner.description || '',
+      badge: banner.badge || '',
+      tone: banner.theme || 'emerald',
+      isUnread: !seenNewsIds.includes(banner.id),
+      onClick: () => {
+        if (banner.action_type === 'balance') {
+          setActiveTab('balance');
+        } else {
+          if (banner.target_service_key) {
+            setSelectedServiceKey(banner.target_service_key);
+          }
+          setActiveTab('book');
+        }
+      },
+    })),
+    ...upcomingAppointments.slice(0, 5).map((item) => ({
+      id: `portal-appt-${item.id}`,
+      category: 'appointment',
+      title: item.notes || t('portalUpcomingAppointments'),
+      subtitle: formatDateTime(item.appointment_time),
+      meta: item.status === 'CONFIRMED' ? t('confirmed') : t('pending'),
+      tone: item.status === 'CONFIRMED' ? 'sky' : 'amber',
+      isUnread: false,
+      onClick: () => {
+        setActiveTab('card');
+        setOpenProfileSection('appointments');
+      },
+    })),
+  ];
+
+  const portalLocale = language === 'uz' ? 'uz-UZ' : language === 'ru' ? 'ru-RU' : 'en-US';
 
   return (
     <div className="app-shell relative flex min-h-dvh w-full flex-col font-sans text-slate-900 transition-colors duration-200 dark:text-slate-100">
@@ -495,6 +597,8 @@ export default function PatientPortal({
             t={t}
             ThemeDropdown={ThemeDropdown}
             notifications={portalNotifications}
+            unreadCount={unreadChatCount + unseenNewsCount}
+            onOpenNotifications={markPortalNewsSeen}
           />
         </div>
       </header>
@@ -1442,6 +1546,23 @@ export default function PatientPortal({
             </section>
           </div>
         )}
+
+        {/* TAB 4: CHAT WITH DENTIST */}
+        {activeTab === 'chat' && (
+          <ChatPanel
+            role="patient"
+            t={t}
+            locale={portalLocale}
+            initData={initData}
+            dentistName={dentistDisplayName}
+            dentistAvatar={dentistAvatar}
+            DoctorAvatar={DoctorAvatar}
+            onUnreadUpdated={(count, msgs) => {
+              setUnreadChatCount(count);
+              setUnreadChatMessages(msgs);
+            }}
+          />
+        )}
       </main>
 
       <FloatingTabBar
@@ -1449,6 +1570,7 @@ export default function PatientPortal({
         onChange={setActiveTab}
         items={[
           { id: 'book', label: t('portalTabBook'), icon: <Calendar className="h-6 w-6" /> },
+          { id: 'chat', label: t('chat'), icon: <MessageCircle className="h-6 w-6" />, badge: unreadChatCount },
           { id: 'card', label: t('portalTabCard'), icon: <UserCircle className="h-6 w-6" /> },
           { id: 'balance', label: t('portalTabBalance'), icon: <Wallet className="h-6 w-6" /> },
         ]}

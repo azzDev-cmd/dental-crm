@@ -6,7 +6,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone, MessageCircle
 } from 'lucide-react';
 import {
   dentalApi,
@@ -26,6 +26,7 @@ import Modal from './components/Modal';
 import DentalOnboarding from './components/DentalOnboarding';
 import FloatingTabBar from './components/FloatingTabBar';
 import HeaderActions from './components/HeaderActions';
+import ChatPanel from './components/ChatPanel';
 import PatientPortal from './components/PatientPortal';
 import RevenueChartCard from './components/RevenueChartCard';
 import { SantaHat, SnowEffect } from './components/SnowEffect';
@@ -706,7 +707,39 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const [activeTab, setActiveTab] = useState('today'); // 'today' | 'patients' | 'add'
+  const [activeTab, setActiveTab] = useState('today');
+  const [chatThreads, setChatThreads] = useState([]);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
+  const [chatUnreadMessages, setChatUnreadMessages] = useState([]);
+  const [chatInitialPatient, setChatInitialPatient] = useState(null);
+  const [seenNewsIds, setSeenNewsIds] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('dentist_seen_news_ids');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const fetchChatThreads = useCallback(async () => {
+    try {
+      const res = await dentalApi.getChatThreads();
+      const data = res?.data || {};
+      setChatThreads(Array.isArray(data.threads) ? data.threads : []);
+      setChatUnreadCount(Number(data.total_unread || 0));
+      setChatUnreadMessages(Array.isArray(data.unread_messages) ? data.unread_messages : []);
+    } catch {
+      // silent background poll
+    }
+  }, []);
+
+  useEffect(() => {
+    if (portalRole !== 'dentist') return undefined;
+    fetchChatThreads();
+    const timer = window.setInterval(fetchChatThreads, 15000);
+    return () => window.clearInterval(timer);
+  }, [fetchChatThreads, portalRole]); // 'today' | 'patients' | 'add'
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [telegramUser, setTelegramUser] = useState(getTelegramUser);
   const [sharedProfile, setSharedProfile] = useState(getCachedProfile);
@@ -3806,13 +3839,63 @@ export default function App() {
     return `${datePart} • ${timePart}`;
   };
 
+  const activeClinicNews = (Array.isArray(promoBanners) ? promoBanners : []).filter(
+    (banner) => banner && banner.is_active !== false
+  );
+  const unseenNewsCount = activeClinicNews.filter((b) => !seenNewsIds.includes(b.id)).length;
+  const markDentistNewsSeen = () => {
+    const ids = activeClinicNews.map((b) => b.id).filter(Boolean);
+    if (ids.length === 0) return;
+    setSeenNewsIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...ids]));
+      try {
+        window.localStorage.setItem('dentist_seen_news_ids', JSON.stringify(merged));
+      } catch {
+        // ignore storage errors
+      }
+      return merged;
+    });
+  };
+
   const headerNotifications = [
+    ...chatUnreadMessages.slice(0, 6).map((msg) => ({
+      id: `chat-${msg.id}`,
+      category: 'message',
+      title: msg.patient_name || t('patient'),
+      subtitle: msg.text,
+      meta: formatNotificationTime(msg.created_at, false),
+      tone: 'sky',
+      isUnread: true,
+      onClick: () => {
+        setChatInitialPatient({
+          id: msg.patient,
+          full_name: msg.patient_name || t('patient'),
+          phone: '',
+        });
+        setActiveTab('chat');
+      },
+    })),
+    ...activeClinicNews.slice(0, 6).map((banner) => ({
+      id: `news-${banner.id}`,
+      category: 'news',
+      title: banner.title,
+      subtitle: banner.description || '',
+      badge: banner.badge || '',
+      tone: banner.theme || 'emerald',
+      isUnread: !seenNewsIds.includes(banner.id),
+      onClick: () => {
+        setActiveTab('profile');
+        setOpenProfileSection('banners');
+      },
+    })),
     ...overdueAppointments.slice(0, 5).map((item) => ({
       id: `overdue-${item.id}`,
+      category: 'appointment',
       title: item.patient_name || t('patient'),
       subtitle: item.notes || t('overdue'),
       meta: formatNotificationTime(item.appointment_time, true),
       tone: 'rose',
+      isUnread: true,
       onClick: () => {
         setActiveTab('today');
         setTimeout(() => {
@@ -3825,15 +3908,19 @@ export default function App() {
       .slice(0, 5)
       .map((item) => ({
         id: `today-${item.id}`,
+        category: 'appointment',
         title: item.patient_name || t('patient'),
         subtitle: item.notes || (item.status === 'CONFIRMED' ? t('confirmed') : t('pending')),
         meta: formatNotificationTime(item.appointment_time, false),
         tone: item.status === 'CONFIRMED' ? 'sky' : 'amber',
+        isUnread: false,
         onClick: () => {
           setActiveTab('today');
         },
       })),
-  ].slice(0, 8);
+  ];
+
+  const headerUnreadCount = chatUnreadCount + overdueAppointments.length + unseenNewsCount;
 
   return (
     <>
@@ -3871,6 +3958,8 @@ export default function App() {
             t={t}
             ThemeDropdown={ThemeDropdown}
             notifications={headerNotifications}
+            unreadCount={headerUnreadCount}
+            onOpenNotifications={markDentistNewsSeen}
           />
         </div>
       </header>
@@ -5108,6 +5197,19 @@ export default function App() {
               </div>
             </ProfileAccordionSection>
           </section>
+        )}
+
+        {activeTab === 'chat' && (
+          <ChatPanel
+            role="dentist"
+            t={t}
+            locale={locale}
+            threads={chatThreads}
+            patients={patients}
+            initialPatient={chatInitialPatient}
+            onClearInitialPatient={() => setChatInitialPatient(null)}
+            onThreadsUpdated={fetchChatThreads}
+          />
         )}
       </main>
 
@@ -6697,6 +6799,7 @@ export default function App() {
           { id: 'today', label: t('today'), icon: <Calendar className="h-6 w-6" /> },
           { id: 'add', label: t('newAppointment'), icon: <PlusCircle className="h-6 w-6" /> },
           { id: 'patients', label: t('patients'), icon: <Users className="h-6 w-6" /> },
+          { id: 'chat', label: t('chat'), icon: <MessageCircle className="h-6 w-6" />, badge: chatUnreadCount },
           {
             id: 'profile',
             label: t('profile'),
