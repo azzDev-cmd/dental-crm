@@ -1034,32 +1034,37 @@ export const dentalApi = {
       { retryOnTimeout: false, ...config }
     ),
 
-  // Dentist & Patient Chat endpoints
+  // Dentist & Patient Chat endpoints (supports fast incremental after_id polling)
   getChatThreads: (config = {}) =>
-    api.get('/chat/threads/', noCacheParams({}, config)),
-  getChatMessages: (patientId, { markRead = true } = {}, config = {}) =>
-    api.get(
-      '/chat/messages/',
-      noCacheParams({ patient_id: patientId, mark_read: markRead ? '1' : '0' }, config)
-    ),
+    api.get('/chat/threads/', { timeout: 10000, ...noCacheParams({}, config) }),
+  getChatMessages: (patientId, { markRead = true, afterId = null } = {}, config = {}) => {
+    const params = { patient_id: patientId, mark_read: markRead ? '1' : '0' };
+    if (afterId !== null && afterId !== undefined) params.after_id = afterId;
+    return api.get('/chat/messages/', { timeout: 10000, ...noCacheParams(params, config) });
+  },
   sendChatMessage: (patientId, text, config = {}) =>
-    api.post('/chat/messages/', { patient_id: patientId, text }, config),
+    api.post('/chat/messages/', { patient_id: patientId, text }, { timeout: 12000, ...config }),
   markChatRead: (patientId, config = {}) =>
-    api.post('/chat/mark-read/', { patient_id: patientId }, config),
+    api.post('/chat/mark-read/', { patient_id: patientId }, { timeout: 8000, ...config }),
 
-  getPortalChatMessages: (initData, { markRead = false } = {}, config = {}) =>
-    api.get('/portal/chat/messages/', {
-      ...noCacheParams({ mark_read: markRead ? '1' : '0' }, config),
+  getPortalChatMessages: (initData, { markRead = false, afterId = null } = {}, config = {}) => {
+    const params = { mark_read: markRead ? '1' : '0' };
+    if (afterId !== null && afterId !== undefined) params.after_id = afterId;
+    return api.get('/portal/chat/messages/', {
+      timeout: 10000,
+      ...noCacheParams(params, config),
       headers: {
         ...(config.headers || {}),
         'X-Telegram-Init-Data': initData || '',
       },
-    }),
+    });
+  },
   sendPortalChatMessage: (text, initData, config = {}) =>
     api.post(
       '/portal/chat/messages/',
       { text },
       {
+        timeout: 12000,
         ...config,
         headers: {
           ...(config.headers || {}),
@@ -1072,6 +1077,7 @@ export const dentalApi = {
       '/portal/chat/mark-read/',
       {},
       {
+        timeout: 8000,
         ...config,
         headers: {
           ...(config.headers || {}),
@@ -1079,6 +1085,60 @@ export const dentalApi = {
         },
       }
     ),
+};
+
+const CHAT_MESSAGES_CACHE_KEY = 'cached_chat_messages_v1';
+const CHAT_THREADS_CACHE_KEY = 'cached_chat_threads_v1';
+
+export const getCachedChatMessages = (cacheKey) => {
+  if (!cacheKey) return [];
+  try {
+    const raw = window.localStorage.getItem(CHAT_MESSAGES_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list = parsed?.[String(cacheKey)];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveCachedChatMessages = (cacheKey, messages) => {
+  if (!cacheKey || !Array.isArray(messages)) return;
+  try {
+    const raw = window.localStorage.getItem(CHAT_MESSAGES_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing = parsed && typeof parsed === 'object' ? parsed : {};
+    const trimmed = messages.filter((m) => m && !String(m.id || '').startsWith('temp-')).slice(-80);
+    const next = { ...existing, [String(cacheKey)]: trimmed };
+    const keys = Object.keys(next);
+    if (keys.length > 25) {
+      delete next[keys[0]];
+    }
+    window.localStorage.setItem(CHAT_MESSAGES_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const getCachedChatThreads = () => {
+  try {
+    const raw = window.localStorage.getItem(CHAT_THREADS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveCachedChatThreads = (threads) => {
+  if (!Array.isArray(threads)) return;
+  try {
+    window.localStorage.setItem(CHAT_THREADS_CACHE_KEY, JSON.stringify(threads.slice(0, 50)));
+  } catch {
+    // ignore storage quota errors
+  }
 };
 
 export default api;

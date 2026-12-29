@@ -10,11 +10,13 @@ import {
 } from 'lucide-react';
 import {
   dentalApi,
+  getCachedChatThreads,
   getCachedDashboard,
   getCachedPatientDetail,
   getCachedPatients,
   getCachedPortalRole,
   getCachedProfile,
+  saveCachedChatThreads,
   saveCachedDashboard,
   saveCachedPatientDetail,
   saveCachedPatients,
@@ -708,7 +710,7 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState('today');
-  const [chatThreads, setChatThreads] = useState([]);
+  const [chatThreads, setChatThreads] = useState(() => getCachedChatThreads());
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [chatUnreadMessages, setChatUnreadMessages] = useState([]);
   const [chatInitialPatient, setChatInitialPatient] = useState(null);
@@ -726,7 +728,9 @@ export default function App() {
     try {
       const res = await dentalApi.getChatThreads();
       const data = res?.data || {};
-      setChatThreads(Array.isArray(data.threads) ? data.threads : []);
+      const nextThreads = Array.isArray(data.threads) ? data.threads : [];
+      setChatThreads(nextThreads);
+      saveCachedChatThreads(nextThreads);
       setChatUnreadCount(Number(data.total_unread || 0));
       setChatUnreadMessages(Array.isArray(data.unread_messages) ? data.unread_messages : []);
     } catch {
@@ -737,7 +741,11 @@ export default function App() {
   useEffect(() => {
     if (portalRole !== 'dentist') return undefined;
     fetchChatThreads();
-    const timer = window.setInterval(fetchChatThreads, 15000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchChatThreads();
+      }
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [fetchChatThreads, portalRole]); // 'today' | 'patients' | 'add'
   const [showOnboarding, setShowOnboarding] = useState(true);

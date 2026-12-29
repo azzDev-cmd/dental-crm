@@ -20,7 +20,7 @@ import {
   UserCircle,
   Wallet,
 } from 'lucide-react';
-import { dentalApi, getCachedPortalMe, saveCachedPortalMe } from '../api';
+import { dentalApi, getCachedPortalMe, saveCachedChatMessages, saveCachedPortalMe } from '../api';
 import FloatingTabBar from './FloatingTabBar';
 import HeaderActions from './HeaderActions';
 import ChatPanel from './ChatPanel';
@@ -89,6 +89,14 @@ export default function PatientPortal({
   const initialCachedPortal = getCachedPortalMe(telegramUserId);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
   const [activeTab, setActiveTab] = useState('book');
+  const lastNonChatTabRef = useRef('book');
+
+  const handleSelectTab = useCallback((nextTab) => {
+    if (nextTab !== 'chat') {
+      lastNonChatTabRef.current = nextTab;
+    }
+    setActiveTab(nextTab);
+  }, []);
   const [portalData, setPortalData] = useState(() => initialCachedPortal);
   const [isLoading, setIsLoading] = useState(() => !initialCachedPortal);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -119,26 +127,33 @@ export default function PatientPortal({
     }
   }, [portalData]);
 
-  // Background poll every 15s for new dentist chat messages while not on Chat tab
+  // Prefetch chat messages on load & poll every 6s in background for instant opening and real-time notifications
   useEffect(() => {
     if (!initData || activeTab === 'chat') return undefined;
     let cancelled = false;
+    const chatCacheKey = `patient:${telegramUserId || 'me'}`;
     const pollUnread = async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const res = await dentalApi.getPortalChatMessages(initData, { markRead: false });
         if (cancelled) return;
+        const msgs = Array.isArray(res.data?.messages) ? res.data.messages : null;
+        if (msgs) {
+          saveCachedChatMessages(chatCacheKey, msgs);
+        }
         setUnreadChatCount(Number(res.data?.unread_count || 0));
         setUnreadChatMessages(Array.isArray(res.data?.unread_messages) ? res.data.unread_messages : []);
       } catch {
         // silent background poll
       }
     };
-    const timer = window.setInterval(pollUnread, 15000);
+    pollUnread();
+    const timer = window.setInterval(pollUnread, 6000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, initData]);
+  }, [activeTab, initData, telegramUserId]);
 
   useEffect(() => {
     const handleScroll = () => setIsHeaderScrolled(window.scrollY > 12);
@@ -1547,16 +1562,18 @@ export default function PatientPortal({
           </div>
         )}
 
-        {/* TAB 4: CHAT WITH DENTIST */}
+        {/* TAB 4: FULL-SCREEN CHAT WITH DENTIST */}
         {activeTab === 'chat' && (
           <ChatPanel
             role="patient"
             t={t}
             locale={portalLocale}
             initData={initData}
+            patientCacheId={telegramUserId || 'me'}
             dentistName={dentistDisplayName}
             dentistAvatar={dentistAvatar}
             DoctorAvatar={DoctorAvatar}
+            onCloseFullScreen={() => setActiveTab(lastNonChatTabRef.current || 'book')}
             onUnreadUpdated={(count, msgs) => {
               setUnreadChatCount(count);
               setUnreadChatMessages(msgs);
@@ -1567,7 +1584,7 @@ export default function PatientPortal({
 
       <FloatingTabBar
         activeId={activeTab}
-        onChange={setActiveTab}
+        onChange={handleSelectTab}
         items={[
           { id: 'book', label: t('portalTabBook'), icon: <Calendar className="h-6 w-6" /> },
           { id: 'chat', label: t('chat'), icon: <MessageCircle className="h-6 w-6" />, badge: unreadChatCount },

@@ -850,114 +850,6 @@ def portal_book_view(request):
     )
 
 
-@api_view(['GET', 'POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def portal_chat_messages_view(request):
-    """Bemor uchun shifokor bilan chat xabarlarini olish va yuborish."""
-    auth_data, err_response = _require_verified_telegram_user(request)
-    if err_response is not None:
-        return err_response
-
-    try:
-        patient, _, conflict_msg = resolve_or_create_telegram_patient(
-            chat_id=auth_data['user_id'],
-            username=auth_data.get('username', ''),
-            first_name=auth_data.get('first_name', ''),
-            last_name=auth_data.get('last_name', ''),
-            token_payload=auth_data.get('start_param', ''),
-        )
-    except IntegrityError:
-        return Response(
-            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
-            status=status.HTTP_409_CONFLICT,
-        )
-    if conflict_msg:
-        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
-
-    if request.method == 'GET':
-        mark_read = str(request.query_params.get('mark_read', '0')).strip().lower() in ('1', 'true', 'yes')
-        if mark_read:
-            ChatMessage.objects.filter(
-                patient=patient,
-                sender_role=ChatMessage.SenderRole.DENTIST,
-                is_read=False,
-            ).update(is_read=True)
-
-        recent_qs = list(
-            ChatMessage.objects.filter(patient=patient)
-            .select_related('patient')
-            .order_by('-created_at', '-id')[:100]
-        )
-        recent_qs.reverse()
-        unread_qs = (
-            ChatMessage.objects.filter(
-                patient=patient,
-                sender_role=ChatMessage.SenderRole.DENTIST,
-                is_read=False,
-            )
-            .select_related('patient')
-            .order_by('-created_at', '-id')
-        )
-        return Response({
-            'messages': ChatMessageSerializer(recent_qs, many=True).data,
-            'unread_count': unread_qs.count(),
-            'unread_messages': ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
-        })
-
-    text = str(request.data.get('text') or '').strip()
-    if not text:
-        return Response(
-            {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    msg = ChatMessage.objects.create(
-        patient=patient,
-        sender_role=ChatMessage.SenderRole.PATIENT,
-        text=text[:2000],
-        is_read=False,
-    )
-    ChatMessage.objects.filter(
-        patient=patient,
-        sender_role=ChatMessage.SenderRole.DENTIST,
-        is_read=False,
-    ).update(is_read=True)
-    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
-
-
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def portal_chat_mark_read_view(request):
-    """Bemor tomonidan shifokor xabarlarini o'qilgan deb belgilash."""
-    auth_data, err_response = _require_verified_telegram_user(request)
-    if err_response is not None:
-        return err_response
-
-    try:
-        patient, _, conflict_msg = resolve_or_create_telegram_patient(
-            chat_id=auth_data['user_id'],
-            username=auth_data.get('username', ''),
-            first_name=auth_data.get('first_name', ''),
-            last_name=auth_data.get('last_name', ''),
-            token_payload=auth_data.get('start_param', ''),
-        )
-    except IntegrityError:
-        return Response(
-            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
-            status=status.HTTP_409_CONFLICT,
-        )
-    if conflict_msg:
-        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
-
-    updated = ChatMessage.objects.filter(
-        patient=patient,
-        sender_role=ChatMessage.SenderRole.DENTIST,
-        is_read=False,
-    ).update(is_read=True)
-    return Response({'updated': updated})
-
-
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -1075,30 +967,43 @@ def portal_topup_view(request):
     )
 
 
-@api_view(['GET', 'POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def portal_chat_messages_view(request):
-    """Bemor uchun shifokor bilan chat xabarlarini olish va yuborish."""
-    auth_data, err_response = _require_verified_telegram_user(request)
-    if err_response is not None:
-        return err_response
-
+def _resolve_patient_fast(auth_data):
+    """Fast non-locking patient lookup for real-time chat; falls back to full resolver only if missing."""
+    chat_id = auth_data.get('user_id')
+    if chat_id is not None:
+        existing = Patient.objects.filter(telegram_chat_id=chat_id).first()
+        if existing is not None:
+            return existing, None
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(
-            chat_id=auth_data['user_id'],
+            chat_id=chat_id,
             username=auth_data.get('username', ''),
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
         )
     except IntegrityError:
-        return Response(
+        return None, Response(
             {'error': "Telegram hisobi boshqa bemorga bog'langan."},
             status=status.HTTP_409_CONFLICT,
         )
     if conflict_msg:
-        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+        return None, Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+    return patient, None
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_chat_messages_view(request):
+    """Bemor uchun shifokor bilan tezkor real-time chat xabarlarini olish va yuborish."""
+    auth_data, err_response = _require_verified_telegram_user(request)
+    if err_response is not None:
+        return err_response
+
+    patient, patient_err = _resolve_patient_fast(auth_data)
+    if patient_err is not None:
+        return patient_err
 
     if request.method == 'GET':
         mark_read = str(request.query_params.get('mark_read', '0')).strip().lower() in ('1', 'true', 'yes')
@@ -1109,10 +1014,45 @@ def portal_chat_messages_view(request):
                 is_read=False,
             ).update(is_read=True)
 
+        after_id_raw = request.query_params.get('after_id')
+        after_id = None
+        if after_id_raw not in (None, ''):
+            try:
+                after_id = int(after_id_raw)
+            except (TypeError, ValueError):
+                after_id = None
+
+        if after_id is not None:
+            new_msgs = list(
+                ChatMessage.objects.filter(patient=patient, id__gt=after_id)
+                .select_related('patient')
+                .order_by('id')[:100]
+            )
+            last_read_own = (
+                ChatMessage.objects.filter(
+                    patient=patient,
+                    sender_role=ChatMessage.SenderRole.PATIENT,
+                    is_read=True,
+                )
+                .order_by('-id')
+                .values_list('id', flat=True)
+                .first()
+            )
+            return Response({
+                'incremental': True,
+                'messages': ChatMessageSerializer(new_msgs, many=True).data,
+                'read_up_to_id': last_read_own or 0,
+                'unread_count': 0 if mark_read else ChatMessage.objects.filter(
+                    patient=patient,
+                    sender_role=ChatMessage.SenderRole.DENTIST,
+                    is_read=False,
+                ).count(),
+            })
+
         recent_qs = list(
             ChatMessage.objects.filter(patient=patient)
             .select_related('patient')
-            .order_by('-created_at', '-id')[:100]
+            .order_by('-id')[:100]
         )
         recent_qs.reverse()
         unread_qs = (
@@ -1122,12 +1062,13 @@ def portal_chat_messages_view(request):
                 is_read=False,
             )
             .select_related('patient')
-            .order_by('-created_at', '-id')
+            .order_by('-id')
         )
         return Response({
+            'incremental': False,
             'messages': ChatMessageSerializer(recent_qs, many=True).data,
-            'unread_count': unread_qs.count(),
-            'unread_messages': ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
+            'unread_count': 0 if mark_read else unread_qs.count(),
+            'unread_messages': [] if mark_read else ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
         })
 
     text = str(request.data.get('text') or '').strip()
@@ -1159,21 +1100,9 @@ def portal_chat_mark_read_view(request):
     if err_response is not None:
         return err_response
 
-    try:
-        patient, _, conflict_msg = resolve_or_create_telegram_patient(
-            chat_id=auth_data['user_id'],
-            username=auth_data.get('username', ''),
-            first_name=auth_data.get('first_name', ''),
-            last_name=auth_data.get('last_name', ''),
-            token_payload=auth_data.get('start_param', ''),
-        )
-    except IntegrityError:
-        return Response(
-            {'error': "Telegram hisobi boshqa bemorga bog'langan."},
-            status=status.HTTP_409_CONFLICT,
-        )
-    if conflict_msg:
-        return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
+    patient, patient_err = _resolve_patient_fast(auth_data)
+    if patient_err is not None:
+        return patient_err
 
     updated = ChatMessage.objects.filter(
         patient=patient,

@@ -1193,13 +1193,44 @@ def dentist_chat_messages_view(request):
                 is_read=False,
             ).update(is_read=True)
 
+        after_id_raw = request.query_params.get('after_id')
+        after_id = None
+        if after_id_raw not in (None, ''):
+            try:
+                after_id = int(after_id_raw)
+            except (TypeError, ValueError):
+                after_id = None
+
+        if after_id is not None:
+            new_msgs = list(
+                ChatMessage.objects.filter(patient=patient, id__gt=after_id)
+                .select_related('patient')
+                .order_by('id')[:100]
+            )
+            last_read_own = (
+                ChatMessage.objects.filter(
+                    patient=patient,
+                    sender_role=ChatMessage.SenderRole.DENTIST,
+                    is_read=True,
+                )
+                .order_by('-id')
+                .values_list('id', flat=True)
+                .first()
+            )
+            return Response({
+                'incremental': True,
+                'messages': ChatMessageSerializer(new_msgs, many=True).data,
+                'read_up_to_id': last_read_own or 0,
+            })
+
         recent_qs = list(
             ChatMessage.objects.filter(patient=patient)
             .select_related('patient')
-            .order_by('-created_at', '-id')[:100]
+            .order_by('-id')[:100]
         )
         recent_qs.reverse()
         return Response({
+            'incremental': False,
             'patient': {
                 'id': patient.id,
                 'full_name': patient.full_name,

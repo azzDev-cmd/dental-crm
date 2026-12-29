@@ -3,14 +3,19 @@ import {
   Check,
   CheckCheck,
   ChevronLeft,
+  Clock,
   MessageCircle,
   Plus,
-  RefreshCw,
+  RotateCw,
   Search,
   Send,
   X,
 } from 'lucide-react';
-import { dentalApi } from '../api';
+import {
+  dentalApi,
+  getCachedChatMessages,
+  saveCachedChatMessages,
+} from '../api';
 import { getInitials } from '../utils/imageUtils';
 
 const formatChatTime = (isoString, locale = 'uz-UZ') => {
@@ -28,15 +33,53 @@ const formatChatTime = (isoString, locale = 'uz-UZ') => {
   return `${dateStr} ${timeStr}`;
 };
 
+const getMaxRealId = (list) => {
+  let maxId = 0;
+  for (const item of list) {
+    const num = Number(item?.id);
+    if (Number.isFinite(num) && num > maxId) maxId = num;
+  }
+  return maxId;
+};
+
+const mergeMessages = (existing, incoming, { incremental = false, readUpToId = 0, myRole = 'patient' } = {}) => {
+  const pendingOrFailed = existing.filter((m) => String(m.id || '').startsWith('temp-'));
+  let base;
+  if (incremental) {
+    const byId = new Map();
+    for (const m of existing) {
+      if (!String(m.id || '').startsWith('temp-')) byId.set(Number(m.id), m);
+    }
+    for (const m of incoming) {
+      byId.set(Number(m.id), m);
+    }
+    base = Array.from(byId.values()).sort((a, b) => Number(a.id) - Number(b.id));
+  } else {
+    base = [...incoming].sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  if (readUpToId > 0) {
+    base = base.map((m) =>
+      m.sender_role === myRole && Number(m.id) <= readUpToId && !m.is_read
+        ? { ...m, is_read: true }
+        : m
+    );
+  }
+
+  return [...base, ...pendingOrFailed];
+};
+
 export default function ChatPanel({
   role = 'patient', // 'patient' | 'dentist'
   t,
   locale = 'uz-UZ',
   // Patient-mode props
   initData = '',
+  patientCacheId = 'me',
   dentistName = 'Dr. Azizbek',
   dentistAvatar = '',
   DoctorAvatar,
+  onCloseFullScreen,
   // Dentist-mode props
   threads = [],
   patients = [],
@@ -46,21 +89,42 @@ export default function ChatPanel({
   onUnreadUpdated,
 }) {
   const isDentist = role === 'dentist';
+  const myRole = isDentist ? 'dentist' : 'patient';
+
   const [selectedPatient, setSelectedPatient] = useState(() =>
     isDentist ? initialPatient : null
   );
-  const [messages, setMessages] = useState([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [sending, setSending] = useState(false);
+
+  const isConversationOpen = !isDentist || Boolean(selectedPatient?.id);
+  const cacheKey = isDentist
+    ? selectedPatient?.id
+      ? `dentist:${selectedPatient.id}`
+      : ''
+    : `patient:${patientCacheId || 'me'}`;
+
+  const [messages, setMessages] = useState(() =>
+    cacheKey ? getCachedChatMessages(cacheKey) : []
+  );
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(() =>
+    cacheKey ? getCachedChatMessages(cacheKey).length > 0 : false
+  );
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
   const [patientQuery, setPatientQuery] = useState('');
-  const messagesEndRef = useRef(null);
-  const inputRef = useRef(null);
-  const lastMessageCountRef = useRef(0);
 
-  // Sync external patient jump (e.g., from Notification bell or Patient Card)
+  const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const inputRef = useRef(null);
+  const inFlightRef = useRef(false);
+  const fullSyncDoneRef = useRef(false);
+  const messagesRef = useRef(messages);
+  const prevCountRef = useRef(messages.length);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  // Sync external patient jump (from Notification bell)
   useEffect(() => {
     if (isDentist && initialPatient?.id) {
       setSelectedPatient(initialPatient);
@@ -68,6 +132,25 @@ export default function ChatPanel({
       onClearInitialPatient?.();
     }
   }, [initialPatient, isDentist, onClearInitialPatient]);
+
+  // Load cached messages instantaneously whenever active conversation changes
+  useEffect(() => {
+    if (!cacheKey) {
+      setMessages([]);
+      setHasLoadedOnce(false);
+      fullSyncDoneRef.current = false;
+      prevCountRef.current = 0;
+      return;
+    }
+    const cached = getCachedChatMessages(cacheKey);
+    setMessages(cached);
+    setHasLoadedOnce(cached.length > 0);
+    fullSyncDoneRef.current = false;
+    prevCountRef.current = cached.length;
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    });
+  }, [cacheKey]);
 
   const scrollToBottom = useCallback((smooth = true) => {
     requestAnimationFrame(() => {
@@ -78,88 +161,188 @@ export default function ChatPanel({
     });
   }, []);
 
-  const fetchMessages = useCallback(
-    async ({ silent = false } = {}) => {
-      if (isDentist && !selectedPatient?.id) return;
-      if (!silent) setLoadingMessages(true);
+  const syncMessages = useCallback(
+    async ({ forceFull = false } = {}) => {
+      if (!isConversationOpen || !cacheKey) return;
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
       try {
+        const lastRealId = fullSyncDoneRef.current && !forceFull
+          ? getMaxRealId(messagesRef.current)
+          : 0;
+        const useIncremental = fullSyncDoneRef.current && !forceFull && lastRealId > 0;
+
+        const response = isDentist
+          ? await dentalApi.getChatMessages(selectedPatient.id, {
+              markRead: true,
+              afterId: useIncremental ? lastRealId : null,
+            })
+          : await dentalApi.getPortalChatMessages(initData, {
+              markRead: true,
+              afterId: useIncremental ? lastRealId : null,
+            });
+
+        const payload = response?.data || {};
+        const incoming = Array.isArray(payload.messages) ? payload.messages : [];
+        const isInc = Boolean(payload.incremental);
+        const readUpToId = Number(payload.read_up_to_id || 0);
+
+        fullSyncDoneRef.current = true;
+        setHasLoadedOnce(true);
+
+        setMessages((prev) => {
+          const next = mergeMessages(prev, incoming, {
+            incremental: isInc,
+            readUpToId,
+            myRole,
+          });
+          if (!isInc || incoming.length > 0 || readUpToId > 0) {
+            saveCachedChatMessages(cacheKey, next);
+          }
+          return next;
+        });
+
         if (isDentist) {
-          const response = await dentalApi.getChatMessages(selectedPatient.id, { markRead: true });
-          const nextList = Array.isArray(response.data?.messages) ? response.data.messages : [];
-          setMessages(nextList);
-          setError('');
-          onThreadsUpdated?.();
+          if (!isInc || incoming.length > 0) {
+            onThreadsUpdated?.();
+          }
         } else {
-          const response = await dentalApi.getPortalChatMessages(initData, { markRead: true });
-          const nextList = Array.isArray(response.data?.messages) ? response.data.messages : [];
-          setMessages(nextList);
-          setError('');
           onUnreadUpdated?.(0, []);
         }
-      } catch (err) {
-        if (!silent) {
-          setError(err?.response?.data?.error || t('errorOccurred'));
-        }
+      } catch {
+        // Silent retry on next 1.5s tick — never flash ugly raw errors over the chat
       } finally {
-        if (!silent) setLoadingMessages(false);
+        inFlightRef.current = false;
       }
     },
-    [initData, isDentist, onThreadsUpdated, onUnreadUpdated, selectedPatient?.id, t]
+    [
+      cacheKey,
+      initData,
+      isConversationOpen,
+      isDentist,
+      myRole,
+      onThreadsUpdated,
+      onUnreadUpdated,
+      selectedPatient?.id,
+    ]
   );
 
-  // Initial load + 6-second polling while active conversation is visible
+  // Fast 1.5-second incremental real-time polling while conversation is open
   useEffect(() => {
-    if (isDentist && !selectedPatient?.id) {
-      setMessages([]);
-      lastMessageCountRef.current = 0;
-      return undefined;
-    }
-    fetchMessages({ silent: false });
-    const intervalId = window.setInterval(() => {
-      fetchMessages({ silent: true });
-    }, 6000);
-    return () => window.clearInterval(intervalId);
-  }, [fetchMessages, isDentist, selectedPatient?.id]);
+    if (!isConversationOpen || !cacheKey) return undefined;
+    syncMessages({ forceFull: true });
 
-  // Auto-scroll when new messages arrive
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncMessages({ forceFull: false });
+      }
+    }, 1500);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncMessages({ forceFull: false });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleVisibility);
+    };
+  }, [cacheKey, isConversationOpen, syncMessages]);
+
+  // Smooth auto-scroll whenever message count grows
   useEffect(() => {
-    if (messages.length > lastMessageCountRef.current) {
-      scrollToBottom(lastMessageCountRef.current > 0);
+    if (messages.length > prevCountRef.current) {
+      scrollToBottom(prevCountRef.current > 0);
     }
-    lastMessageCountRef.current = messages.length;
+    prevCountRef.current = messages.length;
   }, [messages.length, scrollToBottom]);
 
-  const handleSend = async (event) => {
+  // Lock body scroll while full-screen chat is mounted
+  useEffect(() => {
+    if (!isConversationOpen || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isConversationOpen]);
+
+  const dispatchMessage = useCallback(
+    async (tempId, textToSend) => {
+      try {
+        const response = isDentist
+          ? await dentalApi.sendChatMessage(selectedPatient.id, textToSend)
+          : await dentalApi.sendPortalChatMessage(textToSend, initData);
+        const created = response?.data;
+        if (created?.id) {
+          setMessages((prev) => {
+            const withoutTemp = prev.filter((m) => m.id !== tempId);
+            const alreadyPresent = withoutTemp.some((m) => Number(m.id) === Number(created.id));
+            const next = alreadyPresent
+              ? withoutTemp
+              : [...withoutTemp, created].sort((a, b) => {
+                  const aTemp = String(a.id).startsWith('temp-');
+                  const bTemp = String(b.id).startsWith('temp-');
+                  if (aTemp !== bTemp) return aTemp ? 1 : -1;
+                  return Number(a.id) - Number(b.id);
+                });
+            saveCachedChatMessages(cacheKey, next);
+            return next;
+          });
+          if (isDentist) {
+            onThreadsUpdated?.();
+          } else {
+            onUnreadUpdated?.(0, []);
+          }
+        }
+      } catch {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m))
+        );
+      }
+    },
+    [cacheKey, initData, isDentist, onThreadsUpdated, onUnreadUpdated, selectedPatient?.id]
+  );
+
+  // Instant 0ms SMS-like optimistic send
+  const handleSend = (event) => {
     event?.preventDefault?.();
     const cleanText = draft.trim();
-    if (!cleanText || sending) return;
+    if (!cleanText) return;
     if (isDentist && !selectedPatient?.id) return;
 
-    setSending(true);
-    setError('');
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticMsg = {
+      id: tempId,
+      sender_role: myRole,
+      text: cleanText,
+      is_read: false,
+      created_at: new Date().toISOString(),
+      pending: true,
+      failed: false,
+    };
+
+    setDraft('');
+    setMessages((prev) => [...prev, optimisticMsg]);
+    scrollToBottom(true);
     try {
-      const response = isDentist
-        ? await dentalApi.sendChatMessage(selectedPatient.id, cleanText)
-        : await dentalApi.sendPortalChatMessage(cleanText, initData);
-      const created = response.data;
-      setDraft('');
-      if (created?.id) {
-        setMessages((prev) => [...prev, created]);
-      } else {
-        await fetchMessages({ silent: true });
-      }
-      if (isDentist) {
-        onThreadsUpdated?.();
-      } else {
-        onUnreadUpdated?.(0, []);
-      }
-      scrollToBottom(true);
-      inputRef.current?.focus();
-    } catch (err) {
-      setError(err?.response?.data?.error || t('errorOccurred'));
-    } finally {
-      setSending(false);
+      window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
+    } catch {
+      // ignore haptic errors
     }
+    inputRef.current?.focus();
+    void dispatchMessage(tempId, cleanText);
+  };
+
+  const handleRetryFailed = (msg) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, pending: true, failed: false } : m))
+    );
+    void dispatchMessage(msg.id, msg.text);
   };
 
   const filteredPatients = useMemo(() => {
@@ -175,7 +358,7 @@ export default function ChatPanel({
       .slice(0, 20);
   }, [patientQuery, patients]);
 
-  // DENTIST THREAD LIST VIEW
+  // DENTIST THREAD LIST VIEW (inside normal tab layout)
   if (isDentist && !selectedPatient) {
     return (
       <section className="space-y-3">
@@ -295,61 +478,71 @@ export default function ChatPanel({
     );
   }
 
-  // ACTIVE CONVERSATION VIEW (Both Patient & Dentist)
+  // FULL-SCREEN NATIVE CHAT VIEW (Both Patient & Dentist)
   const peerName = isDentist ? selectedPatient?.full_name || t('patient') : dentistName;
   const peerSub = isDentist ? selectedPatient?.phone || '' : t('chatOnlineHint');
 
+  const handleBack = () => {
+    if (isDentist) {
+      setSelectedPatient(null);
+    } else {
+      onCloseFullScreen?.();
+    }
+  };
+
   return (
-    <section className="glass-card flex flex-col overflow-hidden rounded-3xl">
-      {/* Conversation Header */}
-      <div className="flex items-center gap-2.5 border-b border-teal-100/75 px-3.5 py-3 dark:border-teal-300/12">
-        {isDentist && (
+    <div
+      data-no-ptr="true"
+      className="app-shell fixed inset-0 z-[50] flex h-dvh w-full flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+    >
+      {/* Full-Screen Chat Header */}
+      <header className="shrink-0 border-b border-teal-100/75 bg-white/72 backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/82">
+        <div className="mx-auto flex w-full max-w-md items-center gap-2.5 px-3 pb-2.5 pt-[var(--tg-header-pad)]">
           <button
             type="button"
-            onClick={() => setSelectedPatient(null)}
+            onClick={handleBack}
             aria-label={t('chatBack')}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/90 bg-white/85 text-slate-700 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0d232e]/85 dark:text-slate-200"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/90 bg-white/90 text-slate-700 shadow-xs transition hover:bg-white active:scale-95 dark:border-teal-300/16 dark:bg-[#0d232e]/90 dark:text-slate-200"
           >
-            <ChevronLeft className="h-4.5 w-4.5" />
+            <ChevronLeft className="h-5 w-5" />
           </button>
-        )}
 
-        {!isDentist && DoctorAvatar ? (
-          <DoctorAvatar
-            name={dentistName}
-            avatar={dentistAvatar}
-            showSantaHat={false}
-            className="h-10 w-10 border-2 border-white/90 bg-sky-500/15 text-xs text-sky-700 shadow-xs dark:border-teal-300/20 dark:bg-sky-400/20 dark:text-sky-300"
-          />
-        ) : (
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-xs font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-            {getInitials(peerName)}
-          </span>
-        )}
-
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[15px] font-bold leading-tight text-slate-900 dark:text-white">
-            {peerName}
-          </h3>
-          {peerSub && (
-            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-              {peerSub}
-            </p>
+          {!isDentist && DoctorAvatar ? (
+            <DoctorAvatar
+              name={dentistName}
+              avatar={dentistAvatar}
+              showSantaHat={false}
+              className="h-10 w-10 border-2 border-white/95 bg-sky-500/15 text-xs text-sky-700 shadow-xs dark:border-teal-300/20 dark:bg-sky-400/20 dark:text-sky-300"
+            />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-xs font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
+              {getInitials(peerName)}
+            </span>
           )}
-        </div>
-      </div>
 
-      {/* Messages Stream */}
-      <div className="flex min-h-[320px] max-h-[54dvh] flex-col gap-2 overflow-y-auto px-3.5 py-3.5">
-        {loadingMessages && messages.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <RefreshCw className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
-            <span>{t('loading')}</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[15px] font-bold leading-tight text-slate-900 dark:text-white">
+              {peerName}
+            </h2>
+            {peerSub && (
+              <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span className="truncate">{peerSub}</span>
+              </p>
+            )}
           </div>
-        ) : messages.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
-            <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-400/16 dark:text-sky-300">
-              <MessageCircle className="h-5 w-5" />
+        </div>
+      </header>
+
+      {/* Full-Height Messages Stream */}
+      <div
+        ref={scrollContainerRef}
+        className="mx-auto flex w-full max-w-md flex-1 flex-col gap-2 overflow-y-auto px-3.5 py-3"
+      >
+        {messages.length === 0 && hasLoadedOnce ? (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-400/16 dark:text-sky-300">
+              <MessageCircle className="h-6 w-6" />
             </div>
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               {t('chatNoMessages')}
@@ -360,22 +553,20 @@ export default function ChatPanel({
           </div>
         ) : (
           messages.map((msg) => {
-            const isMine = isDentist
-              ? msg.sender_role === 'dentist'
-              : msg.sender_role === 'patient';
+            const isMine = msg.sender_role === myRole;
             return (
               <div
                 key={msg.id}
                 className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-2xs ${
+                  className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-xs ${
                     isMine
                       ? 'rounded-br-md bg-linear-to-br from-teal-500 via-teal-600 to-cyan-600 text-white shadow-teal-600/20 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600'
-                      : 'rounded-bl-md border border-white/90 bg-white/92 text-slate-800 dark:border-teal-300/14 dark:bg-[#0e2633] dark:text-slate-100'
-                  }`}
+                      : 'rounded-bl-md border border-white/90 bg-white/92 text-slate-800 shadow-[0_2px_10px_rgb(13_148_136/6%)] dark:border-teal-300/14 dark:bg-[#0e2633] dark:text-slate-100'
+                  } ${msg.pending ? 'opacity-90' : ''}`}
                 >
-                  <p className="whitespace-pre-wrap break-words text-[14px] leading-snug">
+                  <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
                     {msg.text}
                   </p>
                   <div
@@ -385,10 +576,20 @@ export default function ChatPanel({
                   >
                     <span>{formatChatTime(msg.created_at, locale)}</span>
                     {isMine &&
-                      (msg.is_read ? (
-                        <CheckCheck className="h-3 w-3 text-white" />
+                      (msg.failed ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRetryFailed(msg)}
+                          className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-rose-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                        >
+                          <RotateCw className="h-2.5 w-2.5" />
+                        </button>
+                      ) : msg.pending ? (
+                        <Clock className="h-3 w-3 text-white/75" />
+                      ) : msg.is_read ? (
+                        <CheckCheck className="h-3.5 w-3.5 text-white" />
                       ) : (
-                        <Check className="h-3 w-3 text-white/75" />
+                        <Check className="h-3.5 w-3.5 text-white/80" />
                       ))}
                   </div>
                 </div>
@@ -399,40 +600,31 @@ export default function ChatPanel({
         <div ref={messagesEndRef} />
       </div>
 
-      {error && (
-        <p className="px-3.5 pb-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-          {error}
-        </p>
-      )}
-
-      {/* Composer */}
-      <form
-        onSubmit={handleSend}
-        className="flex items-center gap-2 border-t border-teal-100/75 bg-white/55 p-2.5 dark:border-teal-300/12 dark:bg-[#071822]/75"
-      >
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('chatTypeMessage')}
-          disabled={sending}
-          maxLength={2000}
-          className="min-w-0 flex-1 rounded-full border border-white/90 bg-white/92 px-4 py-2 text-[15px] text-slate-900 shadow-2xs outline-none transition focus:border-sky-500 dark:border-teal-300/16 dark:bg-[#0d232e] dark:text-white dark:focus:border-sky-400"
-        />
-        <button
-          type="submit"
-          disabled={sending || !draft.trim()}
-          aria-label={t('chatSend')}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 transition hover:from-teal-600 hover:to-cyan-700 active:scale-95 disabled:opacity-45 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600"
+      {/* Pinned Bottom SMS Composer */}
+      <div className="shrink-0 border-t border-teal-100/75 bg-white/76 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/86">
+        <form
+          onSubmit={handleSend}
+          className="mx-auto flex w-full max-w-md items-center gap-2"
         >
-          {sending ? (
-            <RefreshCw className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-        </button>
-      </form>
-    </section>
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={t('chatTypeMessage')}
+            maxLength={2000}
+            className="min-w-0 flex-1 rounded-full border border-white/95 bg-white/95 px-4 py-2.5 text-[15px] text-slate-900 shadow-xs outline-none transition focus:border-sky-500 dark:border-teal-300/18 dark:bg-[#0d232e] dark:text-white dark:focus:border-sky-400"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            aria-label={t('chatSend')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 transition hover:from-teal-600 hover:to-cyan-700 active:scale-95 disabled:opacity-40 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600"
+          >
+            <Send className="h-4.5 w-4.5" />
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
