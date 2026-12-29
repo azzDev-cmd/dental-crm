@@ -89,6 +89,10 @@ export default function PatientPortal({
   const initialCachedPortal = getCachedPortalMe(telegramUserId);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
   const [activeTab, setActiveTab] = useState('book');
+  const [portalData, setPortalData] = useState(() => initialCachedPortal);
+  const [isLoading, setIsLoading] = useState(() => !initialCachedPortal);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [unreadChatCount, setUnreadChatCount] = useState(
     () => Number(initialCachedPortal?.unread_chat_count || 0)
   );
@@ -142,10 +146,6 @@ export default function PatientPortal({
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
-  const [portalData, setPortalData] = useState(() => initialCachedPortal);
-  const [isLoading, setIsLoading] = useState(() => !initialCachedPortal);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState('');
 
   // Booking state
   const [selectedServiceKey, setSelectedServiceKey] = useState('checkup');
