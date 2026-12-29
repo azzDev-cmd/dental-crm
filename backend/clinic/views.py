@@ -1282,3 +1282,41 @@ def dentist_chat_mark_read_view(request):
         is_read=False,
     ).update(is_read=True)
     return Response({'updated': updated})
+
+
+def carrier_call_redirect_view(request):
+    """Lightweight HTML page that triggers native tel: dialer (works around iOS Telegram WKWebView tel: restriction)."""
+    from django.http import HttpResponse
+    from django.utils.html import escape
+
+    raw_phone = str(request.GET.get('phone') or '').strip()
+    digits = ''.join(ch for ch in raw_phone if ch.isdigit() or ch == '+')
+    if digits.count('+') > 1 or (digits.startswith('+') and len(digits) < 7) or (not digits.startswith('+') and len(digits) < 7):
+        return HttpResponse('Invalid phone number', status=400, content_type='text/plain')
+    if not digits.startswith('+') and digits.startswith('998'):
+        digits = f'+{digits}'
+
+    safe_phone = escape(digits)
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>{safe_phone}</title>
+  <meta http-equiv="refresh" content="0;url=tel:{safe_phone}" />
+  <style>
+    body {{ margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center; font-family:-apple-system,BlinkMacSystemFont,sans-serif; background:#eefaf8; color:#0b1b24; }}
+    .card {{ background:#fff; padding:28px 24px; border-radius:24px; text-align:center; box-shadow:0 12px 32px rgba(13,148,136,0.14); max-width:320px; width:86%; }}
+    .num {{ font-size:20px; font-weight:700; margin:0 0 18px; }}
+    .btn {{ display:inline-block; width:100%; box-sizing:border-box; padding:14px 20px; border-radius:16px; background:linear-gradient(135deg,#14b8a6,#0d9488,#0891b2); color:#fff; font-weight:700; font-size:16px; text-decoration:none; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <p class="num">{safe_phone}</p>
+    <a class="btn" href="tel:{safe_phone}">Call {safe_phone}</a>
+  </div>
+  <script>window.location.replace("tel:{safe_phone}");</script>
+</body>
+</html>"""
+    return HttpResponse(html, content_type='text/html; charset=utf-8')

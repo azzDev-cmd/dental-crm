@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  API_BASE_URL,
   dentalApi,
   getCachedChatMessages,
   saveCachedChatMessages,
@@ -505,12 +506,38 @@ export default function ChatPanel({
   const peerName = isDentist ? selectedPatient?.full_name || t('patient') : dentistName;
   const peerPhone = isDentist ? selectedPatient?.phone || '' : dentistPhone || '';
   const peerSub = isDentist ? peerPhone : t('chatOnlineHint');
-  const cleanTelHref = (() => {
+  const cleanPhoneDigits = (() => {
     const raw = String(peerPhone || '').trim();
     if (!raw) return '';
-    const digits = raw.replace(/[^\d+]/g, '');
-    return digits ? `tel:${digits}` : '';
+    return raw.replace(/[^\d+]/g, '');
   })();
+  const cleanTelHref = cleanPhoneDigits ? `tel:${cleanPhoneDigits}` : '';
+
+  const handleCarrierCall = () => {
+    if (!cleanPhoneDigits) return;
+    try {
+      window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
+    } catch {
+      // ignore haptic errors
+    }
+
+    const tg = window.Telegram?.WebApp;
+    const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+
+    // iOS Telegram/iMe WKWebView blocks tel: links directly; open via HTTPS bridge in Safari
+    if (isIOS && typeof tg?.openLink === 'function') {
+      try {
+        tg.openLink(`${API_BASE_URL}/call/?phone=${encodeURIComponent(cleanPhoneDigits)}`);
+        window.setTimeout(() => setShowCallMenu(false), 180);
+        return;
+      } catch {
+        // fall through to direct tel: navigation
+      }
+    }
+
+    window.location.href = cleanTelHref;
+    window.setTimeout(() => setShowCallMenu(false), 220);
+  };
 
   const handleBack = () => {
     setShowCallMenu(false);
@@ -570,8 +597,8 @@ export default function ChatPanel({
                 onClick={() => setShowCallMenu((prev) => !prev)}
                 aria-haspopup="menu"
                 aria-expanded={showCallMenu}
-                aria-label="Call via carrier"
-                title="Call via carrier"
+                aria-label={t('callViaCarrier')}
+                title={t('callViaCarrier')}
                 className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
                   showCallMenu
                     ? 'border-sky-400/75 bg-sky-500/15 text-sky-700 dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-300'
@@ -584,12 +611,12 @@ export default function ChatPanel({
               {showCallMenu && (
                 <div
                   role="menu"
-                  className="glass-popover absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl p-1.5"
+                  className="glass-popover absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl p-1.5"
                 >
-                  <a
-                    href={cleanTelHref}
+                  <button
+                    type="button"
                     role="menuitem"
-                    onClick={() => setShowCallMenu(false)}
+                    onClick={handleCarrierCall}
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sky-50/90 active:scale-[0.99] dark:hover:bg-white/10"
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-300">
@@ -597,13 +624,13 @@ export default function ChatPanel({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        Call via carrier
+                        {t('callViaCarrier')}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         {peerPhone}
                       </p>
                     </div>
-                  </a>
+                  </button>
                 </div>
               )}
             </div>

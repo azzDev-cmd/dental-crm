@@ -9,6 +9,7 @@ from .views import (
     PromoBannerViewSet,
     clinic_profile_view,
     click_webhook_view,
+    carrier_call_redirect_view,
     dentist_chat_mark_read_view,
     dentist_chat_messages_view,
     dentist_chat_threads_view,
@@ -38,6 +39,7 @@ router.register(r'banners', PromoBannerViewSet, basename='banner')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
+    path('call/', carrier_call_redirect_view, name='carrier-call-redirect'),
     path('stats/revenue/', revenue_stats_view, name='revenue-stats'),
     path('profile/', clinic_profile_view, name='clinic-profile'),
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
