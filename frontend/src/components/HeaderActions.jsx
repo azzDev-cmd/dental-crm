@@ -21,11 +21,11 @@ const NOTIFICATION_ICON_TONE = {
 };
 
 const ICON_BUTTON_BASE =
-  'relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
+  'relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
 const ICON_BUTTON_IDLE =
-  'border-white/90 bg-white/92 text-slate-700 shadow-[0_4px_14px_rgb(13_148_136/8%)] hover:border-sky-200 hover:bg-white hover:text-sky-700 dark:border-teal-300/16 dark:bg-[#0d232e]/86 dark:text-slate-200 dark:shadow-[0_4px_14px_rgb(0_0_0/30%)] dark:hover:border-sky-400/35 dark:hover:bg-[#112c38] dark:hover:text-sky-300';
+  'liquid-glass-btn text-slate-700 hover:text-sky-700 dark:text-slate-200 dark:hover:text-sky-300';
 const ICON_BUTTON_ACTIVE =
-  'border-sky-400/75 bg-sky-500/12 text-sky-700 shadow-xs shadow-sky-600/10 dark:border-sky-400/45 dark:bg-sky-400/18 dark:text-sky-300';
+  'border border-sky-400/75 bg-sky-500/16 text-sky-700 shadow-xs shadow-sky-600/12 backdrop-blur-xl dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-300';
 
 const renderCategoryIcon = (category) => {
   if (category === 'message') return <MessageCircle className="h-4 w-4" />;

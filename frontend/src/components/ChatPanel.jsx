@@ -572,13 +572,13 @@ export default function ChatPanel({
       className="app-shell fixed inset-0 z-[60] flex h-dvh w-full flex-col overflow-hidden text-slate-900 dark:text-slate-100"
     >
       {/* Full-Screen Chat Header */}
-      <header className="relative z-20 shrink-0 border-b border-teal-100/75 bg-white/72 backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/82">
+      <header className="liquid-glass-bar relative z-20 shrink-0 border-b border-white/60 dark:border-white/10">
         <div className="mx-auto flex w-full max-w-md items-center gap-2.5 px-3 pb-2.5 pt-[var(--tg-header-pad)]">
           <button
             type="button"
             onClick={handleBack}
             aria-label={t('chatBack')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/90 bg-white/90 text-slate-700 shadow-xs transition hover:bg-white active:scale-95 dark:border-teal-300/16 dark:bg-[#0d232e]/90 dark:text-slate-200"
+            className="liquid-glass-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition active:scale-95 dark:text-slate-200"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -617,10 +617,10 @@ export default function ChatPanel({
                 aria-expanded={showCallMenu}
                 aria-label={t('callViaCarrier')}
                 title={t('callViaCarrier')}
-                className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition-all active:scale-95 ${
                   showCallMenu
-                    ? 'border-sky-400/75 bg-sky-500/15 text-sky-700 dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-300'
-                    : 'border-white/90 bg-white/90 text-sky-600 shadow-xs hover:bg-white hover:text-sky-700 dark:border-teal-300/16 dark:bg-[#0d232e]/90 dark:text-sky-300 dark:hover:bg-[#112c38]'
+                    ? 'border border-sky-400/75 bg-sky-500/16 text-sky-700 backdrop-blur-xl dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-300'
+                    : 'liquid-glass-btn text-sky-600 hover:text-sky-700 dark:text-sky-300'
                 }`}
               >
                 <Phone className="h-[17px] w-[17px]" strokeWidth={2} />
@@ -697,18 +697,18 @@ export default function ChatPanel({
                 className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-xs ${
+                  className={`max-w-[82%] rounded-2xl pl-3.5 pr-2.5 pt-2 pb-1.5 shadow-xs ${
                     isMine
                       ? 'rounded-br-md bg-linear-to-br from-teal-500 via-teal-600 to-cyan-600 text-white shadow-teal-600/20 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600'
-                      : 'rounded-bl-md border border-white/90 bg-white/92 text-slate-800 shadow-[0_2px_10px_rgb(13_148_136/6%)] dark:border-teal-300/14 dark:bg-[#0e2633] dark:text-slate-100'
+                      : 'liquid-glass-bubble rounded-bl-md text-slate-800 dark:text-slate-100'
                   } ${msg.pending ? 'opacity-90' : ''}`}
                 >
-                  <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
+                  <p className="whitespace-pre-wrap break-words pr-1 text-[15px] leading-snug">
                     {msg.text}
                   </p>
                   <div
-                    className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                      isMine ? 'text-white/80' : 'text-slate-400 dark:text-slate-400'
+                    className={`mt-1 -mr-0.5 flex items-center justify-end gap-1 text-[10px] leading-none tabular-nums ${
+                      isMine ? 'text-white/85' : 'text-slate-400 dark:text-slate-400'
                     }`}
                   >
                     <span>{formatChatTime(msg.created_at, locale)}</span>
@@ -717,16 +717,16 @@ export default function ChatPanel({
                         <button
                           type="button"
                           onClick={() => handleRetryFailed(msg)}
-                          className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-rose-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                          className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-rose-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white"
                         >
                           <RotateCw className="h-2.5 w-2.5" />
                         </button>
                       ) : msg.pending ? (
-                        <Clock className="h-3 w-3 text-white/75" />
+                        <Clock className="h-3 w-3 shrink-0 text-white/80" />
                       ) : msg.is_read ? (
-                        <CheckCheck className="h-3.5 w-3.5 text-white" />
+                        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-white" strokeWidth={2.2} />
                       ) : (
-                        <Check className="h-3.5 w-3.5 text-white/80" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-white/85" strokeWidth={2.2} />
                       ))}
                   </div>
                 </div>
@@ -738,7 +738,7 @@ export default function ChatPanel({
       </div>
 
       {/* Pinned Bottom SMS Composer */}
-      <div className="shrink-0 border-t border-teal-100/75 bg-white/76 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/86">
+      <div className="liquid-glass-bar shrink-0 border-t border-white/60 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10">
         <form
           onSubmit={handleSend}
           className="mx-auto flex w-full max-w-md items-center gap-2"
