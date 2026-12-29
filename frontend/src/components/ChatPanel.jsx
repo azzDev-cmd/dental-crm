@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   Clock,
   MessageCircle,
+  Phone,
   Plus,
   RotateCw,
   Search,
@@ -79,6 +80,7 @@ export default function ChatPanel({
   patientCacheId = 'me',
   dentistName = 'Dr. Azizbek',
   dentistAvatar = '',
+  dentistPhone = '',
   DoctorAvatar,
   onCloseFullScreen,
   // Dentist-mode props
@@ -112,6 +114,26 @@ export default function ChatPanel({
   const [draft, setDraft] = useState('');
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
   const [patientQuery, setPatientQuery] = useState('');
+  const [showCallMenu, setShowCallMenu] = useState(false);
+  const callMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!showCallMenu) return undefined;
+    const handleOutside = (event) => {
+      if (!callMenuRef.current?.contains(event.target)) {
+        setShowCallMenu(false);
+      }
+    };
+    const handleKey = (event) => {
+      if (event.key === 'Escape') setShowCallMenu(false);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showCallMenu]);
 
   const messagesEndRef = useRef(null);
   const scrollContainerRef = useRef(null);
@@ -481,9 +503,17 @@ export default function ChatPanel({
 
   // FULL-SCREEN NATIVE CHAT VIEW (Both Patient & Dentist)
   const peerName = isDentist ? selectedPatient?.full_name || t('patient') : dentistName;
-  const peerSub = isDentist ? selectedPatient?.phone || '' : t('chatOnlineHint');
+  const peerPhone = isDentist ? selectedPatient?.phone || '' : dentistPhone || '';
+  const peerSub = isDentist ? peerPhone : t('chatOnlineHint');
+  const cleanTelHref = (() => {
+    const raw = String(peerPhone || '').trim();
+    if (!raw) return '';
+    const digits = raw.replace(/[^\d+]/g, '');
+    return digits ? `tel:${digits}` : '';
+  })();
 
   const handleBack = () => {
+    setShowCallMenu(false);
     if (isDentist) {
       setSelectedPatient(null);
     } else {
@@ -497,7 +527,7 @@ export default function ChatPanel({
       className="app-shell fixed inset-0 z-[60] flex h-dvh w-full flex-col overflow-hidden text-slate-900 dark:text-slate-100"
     >
       {/* Full-Screen Chat Header */}
-      <header className="shrink-0 border-b border-teal-100/75 bg-white/72 backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/82">
+      <header className="relative z-20 shrink-0 border-b border-teal-100/75 bg-white/72 backdrop-blur-2xl dark:border-teal-300/12 dark:bg-[#07161d]/82">
         <div className="mx-auto flex w-full max-w-md items-center gap-2.5 px-3 pb-2.5 pt-[var(--tg-header-pad)]">
           <button
             type="button"
@@ -532,6 +562,52 @@ export default function ChatPanel({
               </p>
             )}
           </div>
+
+          {cleanTelHref && (
+            <div ref={callMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCallMenu((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={showCallMenu}
+                aria-label="Call via carrier"
+                title="Call via carrier"
+                className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
+                  showCallMenu
+                    ? 'border-sky-400/75 bg-sky-500/15 text-sky-700 dark:border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-300'
+                    : 'border-white/90 bg-white/90 text-sky-600 shadow-xs hover:bg-white hover:text-sky-700 dark:border-teal-300/16 dark:bg-[#0d232e]/90 dark:text-sky-300 dark:hover:bg-[#112c38]'
+                }`}
+              >
+                <Phone className="h-[17px] w-[17px]" strokeWidth={2} />
+              </button>
+
+              {showCallMenu && (
+                <div
+                  role="menu"
+                  className="glass-popover absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl p-1.5"
+                >
+                  <a
+                    href={cleanTelHref}
+                    role="menuitem"
+                    onClick={() => setShowCallMenu(false)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sky-50/90 active:scale-[0.99] dark:hover:bg-white/10"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-300">
+                      <Phone className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Call via carrier
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {peerPhone}
+                      </p>
+                    </div>
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 

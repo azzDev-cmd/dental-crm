@@ -1572,6 +1572,7 @@ export default function PatientPortal({
             patientCacheId={telegramUserId || 'me'}
             dentistName={dentistDisplayName}
             dentistAvatar={dentistAvatar}
+            dentistPhone={portalData?.clinic?.phone || ''}
             DoctorAvatar={DoctorAvatar}
             onCloseFullScreen={() => setActiveTab(lastNonChatTabRef.current || 'book')}
             onUnreadUpdated={(count, msgs) => {

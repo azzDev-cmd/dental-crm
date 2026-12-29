@@ -3875,10 +3875,12 @@ export default function App() {
       tone: 'sky',
       isUnread: true,
       onClick: () => {
+        const matchedThread = chatThreads.find((tr) => tr.patient_id === msg.patient);
+        const matchedPatient = patients.find((p) => p.id === msg.patient);
         setChatInitialPatient({
           id: msg.patient,
-          full_name: msg.patient_name || t('patient'),
-          phone: '',
+          full_name: msg.patient_name || matchedThread?.patient_name || t('patient'),
+          phone: matchedThread?.patient_phone || matchedPatient?.phone || '',
         });
         setActiveTab('chat');
       },
