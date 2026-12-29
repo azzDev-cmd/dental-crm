@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  API_BASE_URL,
   dentalApi,
   getCachedChatMessages,
   saveCachedChatMessages,
@@ -513,16 +514,47 @@ export default function ChatPanel({
   const cleanTelHref = cleanPhoneDigits ? `tel:${cleanPhoneDigits}` : '';
 
   const handleCarrierCall = () => {
-    if (!cleanTelHref) return;
+    if (!cleanPhoneDigits) return;
     try {
       window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
     } catch {
       // ignore haptic errors
     }
 
-    // Trigger native iOS/Android carrier call dialog directly in-place without opening Safari
+    const tg = window.Telegram?.WebApp;
+    const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+
+    // iOS Telegram/iMe WKWebView blocks tel: inside the webview; bridge via HTTPS in Safari
+    if (isIOS && typeof tg?.openLink === 'function') {
+      try {
+        tg.openLink(`${API_BASE_URL}/call/?phone=${encodeURIComponent(cleanPhoneDigits)}`);
+        window.setTimeout(() => setShowCallMenu(false), 180);
+        return;
+      } catch {
+        // fall through to direct tel:
+      }
+    }
+
     window.location.href = cleanTelHref;
-    window.setTimeout(() => setShowCallMenu(false), 300);
+    window.setTimeout(() => setShowCallMenu(false), 220);
+  };
+
+  const handleTelegramCall = () => {
+    const digitsOnly = cleanPhoneDigits.replace(/\D/g, '');
+    if (!digitsOnly) return;
+    const tgUrl = `https://t.me/+${digitsOnly}`;
+    const tg = window.Telegram?.WebApp;
+    if (typeof tg?.openTelegramLink === 'function') {
+      try {
+        tg.openTelegramLink(tgUrl);
+        setShowCallMenu(false);
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+    window.open(tgUrl, '_blank', 'noopener,noreferrer');
+    setShowCallMenu(false);
   };
 
   const handleBack = () => {
@@ -597,7 +629,7 @@ export default function ChatPanel({
               {showCallMenu && (
                 <div
                   role="menu"
-                  className="glass-popover absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl p-1.5"
+                  className="glass-popover absolute right-0 top-full z-50 mt-2 w-60 space-y-1 overflow-hidden rounded-2xl p-1.5"
                 >
                   <button
                     type="button"
@@ -614,6 +646,21 @@ export default function ChatPanel({
                       </p>
                       <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         {peerPhone}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleTelegramCall}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-sky-50/90 active:scale-[0.99] dark:hover:bg-white/10"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-300">
+                      <Send className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        {t('callViaTelegram')}
                       </p>
                     </div>
                   </button>
