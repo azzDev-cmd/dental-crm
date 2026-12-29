@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  API_BASE_URL,
   dentalApi,
   getCachedChatMessages,
   saveCachedChatMessages,
@@ -514,29 +513,16 @@ export default function ChatPanel({
   const cleanTelHref = cleanPhoneDigits ? `tel:${cleanPhoneDigits}` : '';
 
   const handleCarrierCall = () => {
-    if (!cleanPhoneDigits) return;
+    if (!cleanTelHref) return;
     try {
       window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
     } catch {
       // ignore haptic errors
     }
 
-    const tg = window.Telegram?.WebApp;
-    const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
-
-    // iOS Telegram/iMe WKWebView blocks tel: links directly; open via HTTPS bridge in Safari
-    if (isIOS && typeof tg?.openLink === 'function') {
-      try {
-        tg.openLink(`${API_BASE_URL}/call/?phone=${encodeURIComponent(cleanPhoneDigits)}`);
-        window.setTimeout(() => setShowCallMenu(false), 180);
-        return;
-      } catch {
-        // fall through to direct tel: navigation
-      }
-    }
-
+    // Trigger native iOS/Android carrier call dialog directly in-place without opening Safari
     window.location.href = cleanTelHref;
-    window.setTimeout(() => setShowCallMenu(false), 220);
+    window.setTimeout(() => setShowCallMenu(false), 300);
   };
 
   const handleBack = () => {
