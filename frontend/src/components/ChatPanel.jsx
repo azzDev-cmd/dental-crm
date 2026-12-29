@@ -164,6 +164,7 @@ export default function ChatPanel({
   const inputRef = useRef(null);
   const inFlightRef = useRef(false);
   const fullSyncDoneRef = useRef(false);
+  const lastActivityRef = useRef(Date.now());
   const messagesRef = useRef(messages);
   const prevCountRef = useRef(messages.length);
 
@@ -218,21 +219,30 @@ export default function ChatPanel({
           ? getMaxRealId(messagesRef.current)
           : 0;
         const useIncremental = fullSyncDoneRef.current && !forceFull && lastRealId > 0;
+        const hasUnreadOwnMessage = messagesRef.current.some(
+          (m) => m.sender_role === myRole && !m.is_read && !String(m.id || '').startsWith('temp-')
+        );
 
         const response = isDentist
           ? await dentalApi.getChatMessages(selectedPatient.id, {
               markRead: true,
               afterId: useIncremental ? lastRealId : null,
+              checkRead: useIncremental && hasUnreadOwnMessage,
             })
           : await dentalApi.getPortalChatMessages(initData, {
               markRead: true,
               afterId: useIncremental ? lastRealId : null,
+              checkRead: useIncremental && hasUnreadOwnMessage,
             });
 
         const payload = response?.data || {};
         const incoming = Array.isArray(payload.messages) ? payload.messages : [];
         const isInc = Boolean(payload.incremental);
         const readUpToId = Number(payload.read_up_to_id || 0);
+
+        if (incoming.length > 0) {
+          lastActivityRef.current = Date.now();
+        }
 
         fullSyncDoneRef.current = true;
         setHasLoadedOnce(true);
@@ -274,19 +284,30 @@ export default function ChatPanel({
     ]
   );
 
-  // Fast 1.5-second incremental real-time polling while conversation is open
+  // Adaptive turbo real-time polling: 650ms while actively chatting, 2200ms when idle
   useEffect(() => {
     if (!isConversationOpen || !cacheKey) return undefined;
+    lastActivityRef.current = Date.now();
     syncMessages({ forceFull: true });
 
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        syncMessages({ forceFull: false });
-      }
-    }, 1500);
+    let cancelled = false;
+    let timerId = 0;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const isActiveBurst = Date.now() - lastActivityRef.current < 35000;
+      const delay = isActiveBurst ? 650 : 2200;
+      timerId = window.setTimeout(async () => {
+        if (document.visibilityState === 'visible') {
+          await syncMessages({ forceFull: false });
+        }
+        scheduleNext();
+      }, delay);
+    };
+    scheduleNext();
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
+        lastActivityRef.current = Date.now();
         syncMessages({ forceFull: false });
       }
     };
@@ -294,7 +315,8 @@ export default function ChatPanel({
     window.addEventListener('focus', handleVisibility);
 
     return () => {
-      window.clearInterval(intervalId);
+      cancelled = true;
+      window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleVisibility);
     };
@@ -374,6 +396,7 @@ export default function ChatPanel({
     };
 
     setDraft('');
+    lastActivityRef.current = Date.now();
     setMessages((prev) => [...prev, optimisticMsg]);
     scrollToBottom(true);
     try {

@@ -967,13 +967,27 @@ def portal_topup_view(request):
     )
 
 
-def _resolve_patient_fast(auth_data):
-    """Fast non-locking patient lookup for real-time chat; falls back to full resolver only if missing."""
+_PATIENT_ID_BY_CHAT_ID = {}
+
+
+def _resolve_patient_id_fast(auth_data):
+    """Zero-query cached telegram_chat_id -> patient_id lookup for ultra-fast real-time chat."""
     chat_id = auth_data.get('user_id')
     if chat_id is not None:
-        existing = Patient.objects.filter(telegram_chat_id=chat_id).first()
-        if existing is not None:
-            return existing, None
+        cached_pid = _PATIENT_ID_BY_CHAT_ID.get(chat_id)
+        if cached_pid:
+            return cached_pid, None
+        existing_id = (
+            Patient.objects.filter(telegram_chat_id=chat_id)
+            .values_list('id', flat=True)
+            .first()
+        )
+        if existing_id is not None:
+            if len(_PATIENT_ID_BY_CHAT_ID) > 2000:
+                _PATIENT_ID_BY_CHAT_ID.clear()
+            _PATIENT_ID_BY_CHAT_ID[chat_id] = existing_id
+            return existing_id, None
+
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(
             chat_id=chat_id,
@@ -989,31 +1003,41 @@ def _resolve_patient_fast(auth_data):
         )
     if conflict_msg:
         return None, Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
-    return patient, None
+    if chat_id is not None and patient is not None:
+        _PATIENT_ID_BY_CHAT_ID[chat_id] = patient.id
+    return patient.id, None
+
+
+def _serialize_chat_rows(rows):
+    return [
+        {
+            'id': r['id'],
+            'patient': r['patient_id'],
+            'sender_role': r['sender_role'],
+            'text': r['text'],
+            'is_read': r['is_read'],
+            'created_at': r['created_at'].isoformat() if r['created_at'] else None,
+        }
+        for r in rows
+    ]
 
 
 @api_view(['GET', 'POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def portal_chat_messages_view(request):
-    """Bemor uchun shifokor bilan tezkor real-time chat xabarlarini olish va yuborish."""
+    """Bemor uchun shifokor bilan minimal-query tezkor real-time chat."""
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
 
-    patient, patient_err = _resolve_patient_fast(auth_data)
+    patient_id, patient_err = _resolve_patient_id_fast(auth_data)
     if patient_err is not None:
         return patient_err
 
     if request.method == 'GET':
         mark_read = str(request.query_params.get('mark_read', '0')).strip().lower() in ('1', 'true', 'yes')
-        if mark_read:
-            ChatMessage.objects.filter(
-                patient=patient,
-                sender_role=ChatMessage.SenderRole.DENTIST,
-                is_read=False,
-            ).update(is_read=True)
-
+        check_read = str(request.query_params.get('check_read', '0')).strip().lower() in ('1', 'true', 'yes')
         after_id_raw = request.query_params.get('after_id')
         after_id = None
         if after_id_raw not in (None, ''):
@@ -1023,52 +1047,69 @@ def portal_chat_messages_view(request):
                 after_id = None
 
         if after_id is not None:
-            new_msgs = list(
-                ChatMessage.objects.filter(patient=patient, id__gt=after_id)
-                .select_related('patient')
-                .order_by('id')[:100]
+            new_rows = list(
+                ChatMessage.objects.filter(patient_id=patient_id, id__gt=after_id)
+                .order_by('id')
+                .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
             )
-            last_read_own = (
+            if mark_read and any(
+                r['sender_role'] == ChatMessage.SenderRole.DENTIST and not r['is_read']
+                for r in new_rows
+            ):
                 ChatMessage.objects.filter(
-                    patient=patient,
-                    sender_role=ChatMessage.SenderRole.PATIENT,
-                    is_read=True,
-                )
-                .order_by('-id')
-                .values_list('id', flat=True)
-                .first()
-            )
-            return Response({
-                'incremental': True,
-                'messages': ChatMessageSerializer(new_msgs, many=True).data,
-                'read_up_to_id': last_read_own or 0,
-                'unread_count': 0 if mark_read else ChatMessage.objects.filter(
-                    patient=patient,
+                    patient_id=patient_id,
                     sender_role=ChatMessage.SenderRole.DENTIST,
                     is_read=False,
-                ).count(),
+                ).update(is_read=True)
+
+            read_up_to_id = 0
+            if check_read:
+                read_up_to_id = (
+                    ChatMessage.objects.filter(
+                        patient_id=patient_id,
+                        sender_role=ChatMessage.SenderRole.PATIENT,
+                        is_read=True,
+                    )
+                    .order_by('-id')
+                    .values_list('id', flat=True)
+                    .first()
+                    or 0
+                )
+
+            return Response({
+                'incremental': True,
+                'messages': _serialize_chat_rows(new_rows),
+                'read_up_to_id': read_up_to_id,
+                'unread_count': 0 if mark_read else sum(
+                    1 for r in new_rows
+                    if r['sender_role'] == ChatMessage.SenderRole.DENTIST and not r['is_read']
+                ),
             })
 
-        recent_qs = list(
-            ChatMessage.objects.filter(patient=patient)
-            .select_related('patient')
-            .order_by('-id')[:100]
+        recent_rows = list(
+            ChatMessage.objects.filter(patient_id=patient_id)
+            .order_by('-id')
+            .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
         )
-        recent_qs.reverse()
-        unread_qs = (
+        recent_rows.reverse()
+
+        unread_dentist_rows = [
+            r for r in recent_rows
+            if r['sender_role'] == ChatMessage.SenderRole.DENTIST and not r['is_read']
+        ]
+        if mark_read and unread_dentist_rows:
             ChatMessage.objects.filter(
-                patient=patient,
+                patient_id=patient_id,
                 sender_role=ChatMessage.SenderRole.DENTIST,
                 is_read=False,
-            )
-            .select_related('patient')
-            .order_by('-id')
-        )
+            ).update(is_read=True)
+            unread_dentist_rows = []
+
         return Response({
             'incremental': False,
-            'messages': ChatMessageSerializer(recent_qs, many=True).data,
-            'unread_count': 0 if mark_read else unread_qs.count(),
-            'unread_messages': [] if mark_read else ChatMessageSerializer(list(unread_qs[:5]), many=True).data,
+            'messages': _serialize_chat_rows(recent_rows),
+            'unread_count': len(unread_dentist_rows),
+            'unread_messages': _serialize_chat_rows(list(reversed(unread_dentist_rows))[:5]),
         })
 
     text = str(request.data.get('text') or '').strip()
@@ -1078,17 +1119,22 @@ def portal_chat_messages_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     msg = ChatMessage.objects.create(
-        patient=patient,
+        patient_id=patient_id,
         sender_role=ChatMessage.SenderRole.PATIENT,
         text=text[:2000],
         is_read=False,
     )
-    ChatMessage.objects.filter(
-        patient=patient,
-        sender_role=ChatMessage.SenderRole.DENTIST,
-        is_read=False,
-    ).update(is_read=True)
-    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+    return Response(
+        {
+            'id': msg.id,
+            'patient': msg.patient_id,
+            'sender_role': msg.sender_role,
+            'text': msg.text,
+            'is_read': msg.is_read,
+            'created_at': msg.created_at.isoformat(),
+        },
+        status=status.HTTP_201_CREATED,
+    )
 
 
 @api_view(['POST'])
@@ -1100,12 +1146,12 @@ def portal_chat_mark_read_view(request):
     if err_response is not None:
         return err_response
 
-    patient, patient_err = _resolve_patient_fast(auth_data)
+    patient_id, patient_err = _resolve_patient_id_fast(auth_data)
     if patient_err is not None:
         return patient_err
 
     updated = ChatMessage.objects.filter(
-        patient=patient,
+        patient_id=patient_id,
         sender_role=ChatMessage.SenderRole.DENTIST,
         is_read=False,
     ).update(is_read=True)

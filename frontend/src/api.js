@@ -1034,12 +1034,13 @@ export const dentalApi = {
       { retryOnTimeout: false, ...config }
     ),
 
-  // Dentist & Patient Chat endpoints (supports fast incremental after_id polling)
+  // Dentist & Patient Chat endpoints (supports fast incremental after_id + conditional check_read)
   getChatThreads: (config = {}) =>
     api.get('/chat/threads/', { timeout: 10000, ...noCacheParams({}, config) }),
-  getChatMessages: (patientId, { markRead = true, afterId = null } = {}, config = {}) => {
+  getChatMessages: (patientId, { markRead = true, afterId = null, checkRead = false } = {}, config = {}) => {
     const params = { patient_id: patientId, mark_read: markRead ? '1' : '0' };
     if (afterId !== null && afterId !== undefined) params.after_id = afterId;
+    if (checkRead) params.check_read = '1';
     return api.get('/chat/messages/', { timeout: 10000, ...noCacheParams(params, config) });
   },
   sendChatMessage: (patientId, text, config = {}) =>
@@ -1047,9 +1048,10 @@ export const dentalApi = {
   markChatRead: (patientId, config = {}) =>
     api.post('/chat/mark-read/', { patient_id: patientId }, { timeout: 8000, ...config }),
 
-  getPortalChatMessages: (initData, { markRead = false, afterId = null } = {}, config = {}) => {
+  getPortalChatMessages: (initData, { markRead = false, afterId = null, checkRead = false } = {}, config = {}) => {
     const params = { mark_read: markRead ? '1' : '0' };
     if (afterId !== null && afterId !== undefined) params.after_id = afterId;
+    if (checkRead) params.check_read = '1';
     return api.get('/portal/chat/messages/', {
       timeout: 10000,
       ...noCacheParams(params, config),

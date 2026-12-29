@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Sum, Q, Count, Prefetch
+from django.db.models import Sum, Q, Count, Max, Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import viewsets, filters, status
@@ -1129,70 +1129,98 @@ def click_webhook_view(request):
     return Response(payload, status=status.HTTP_200_OK)
 
 
+def _serialize_dentist_chat_rows(rows):
+    return [
+        {
+            'id': r['id'],
+            'patient': r['patient_id'],
+            'sender_role': r['sender_role'],
+            'text': r['text'],
+            'is_read': r['is_read'],
+            'created_at': r['created_at'].isoformat() if r['created_at'] else None,
+        }
+        for r in rows
+    ]
+
+
 @api_view(['GET'])
 @permission_classes([IsDentistAPI])
 def dentist_chat_threads_view(request):
-    """Shifokor uchun barcha bemorlar bilan chat suhbatlari ro'yxati va o'qilmaganlar soni."""
-    all_messages = (
-        ChatMessage.objects.select_related('patient')
-        .order_by('-created_at', '-id')
+    """Shifokor uchun SQL-agregatsiyalangan tezkor chat suhbatlari ro'yxati."""
+    agg_rows = list(
+        ChatMessage.objects.values('patient_id')
+        .annotate(
+            last_id=Max('id'),
+            unread_count=Count(
+                'id',
+                filter=Q(sender_role=ChatMessage.SenderRole.PATIENT, is_read=False),
+            ),
+        )
+        .order_by('-last_id')[:60]
     )
-    threads_by_patient = {}
-    unread_counts = {}
-    unread_messages = []
+    if not agg_rows:
+        return Response({'total_unread': 0, 'threads': [], 'unread_messages': []})
 
-    for msg in all_messages:
-        pid = msg.patient_id
-        if msg.sender_role == ChatMessage.SenderRole.PATIENT and not msg.is_read:
-            unread_counts[pid] = unread_counts.get(pid, 0) + 1
-            if len(unread_messages) < 10:
-                unread_messages.append(msg)
-        if pid not in threads_by_patient:
-            threads_by_patient[pid] = {
-                'patient_id': pid,
-                'patient_name': msg.patient.full_name,
-                'patient_phone': msg.patient.phone or '',
-                'last_message_id': msg.id,
-                'last_message_text': msg.text,
-                'last_sender_role': msg.sender_role,
-                'last_message_at': msg.created_at.isoformat(),
-                'unread_count': 0,
-            }
+    last_ids = [row['last_id'] for row in agg_rows]
+    unread_by_patient = {row['patient_id']: row['unread_count'] for row in agg_rows}
+    last_msgs = {
+        m.id: m
+        for m in ChatMessage.objects.filter(id__in=last_ids).select_related('patient')
+    }
 
-    threads = list(threads_by_patient.values())
+    threads = []
     total_unread = 0
-    for thread in threads:
-        count = unread_counts.get(thread['patient_id'], 0)
-        thread['unread_count'] = count
-        total_unread += count
+    for row in agg_rows:
+        msg = last_msgs.get(row['last_id'])
+        if msg is None:
+            continue
+        unread_cnt = unread_by_patient.get(row['patient_id'], 0)
+        total_unread += unread_cnt
+        threads.append({
+            'patient_id': msg.patient_id,
+            'patient_name': msg.patient.full_name,
+            'patient_phone': msg.patient.phone or '',
+            'last_message_id': msg.id,
+            'last_message_text': msg.text,
+            'last_sender_role': msg.sender_role,
+            'last_message_at': msg.created_at.isoformat(),
+            'unread_count': unread_cnt,
+        })
+
+    unread_messages_data = []
+    if total_unread > 0:
+        unread_qs = (
+            ChatMessage.objects.filter(
+                sender_role=ChatMessage.SenderRole.PATIENT,
+                is_read=False,
+            )
+            .select_related('patient')
+            .order_by('-id')[:8]
+        )
+        unread_messages_data = ChatMessageSerializer(unread_qs, many=True).data
 
     return Response({
         'total_unread': total_unread,
         'threads': threads,
-        'unread_messages': ChatMessageSerializer(unread_messages, many=True).data,
+        'unread_messages': unread_messages_data,
     })
 
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsDentistAPI])
 def dentist_chat_messages_view(request):
-    """Shifokor uchun tanlangan bemor bilan chat xabarlarini olish yoki yuborish."""
+    """Shifokor uchun minimal-query tezkor real-time chat xabarlari."""
     if request.method == 'GET':
-        patient_id = request.query_params.get('patient_id')
-        if not patient_id:
+        patient_id_raw = request.query_params.get('patient_id')
+        try:
+            patient_id = int(patient_id_raw)
+        except (TypeError, ValueError):
             return Response(
                 {'error': 'patient_id parametri talab qilinadi.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        patient = get_object_or_404(Patient, pk=patient_id)
         mark_read = str(request.query_params.get('mark_read', '1')).strip().lower() not in ('0', 'false', 'no')
-        if mark_read:
-            ChatMessage.objects.filter(
-                patient=patient,
-                sender_role=ChatMessage.SenderRole.PATIENT,
-                is_read=False,
-            ).update(is_read=True)
-
+        check_read = str(request.query_params.get('check_read', '0')).strip().lower() in ('1', 'true', 'yes')
         after_id_raw = request.query_params.get('after_id')
         after_id = None
         if after_id_raw not in (None, ''):
@@ -1202,46 +1230,67 @@ def dentist_chat_messages_view(request):
                 after_id = None
 
         if after_id is not None:
-            new_msgs = list(
-                ChatMessage.objects.filter(patient=patient, id__gt=after_id)
-                .select_related('patient')
-                .order_by('id')[:100]
+            new_rows = list(
+                ChatMessage.objects.filter(patient_id=patient_id, id__gt=after_id)
+                .order_by('id')
+                .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
             )
-            last_read_own = (
+            if mark_read and any(
+                r['sender_role'] == ChatMessage.SenderRole.PATIENT and not r['is_read']
+                for r in new_rows
+            ):
                 ChatMessage.objects.filter(
-                    patient=patient,
-                    sender_role=ChatMessage.SenderRole.DENTIST,
-                    is_read=True,
+                    patient_id=patient_id,
+                    sender_role=ChatMessage.SenderRole.PATIENT,
+                    is_read=False,
+                ).update(is_read=True)
+
+            read_up_to_id = 0
+            if check_read:
+                read_up_to_id = (
+                    ChatMessage.objects.filter(
+                        patient_id=patient_id,
+                        sender_role=ChatMessage.SenderRole.DENTIST,
+                        is_read=True,
+                    )
+                    .order_by('-id')
+                    .values_list('id', flat=True)
+                    .first()
+                    or 0
                 )
-                .order_by('-id')
-                .values_list('id', flat=True)
-                .first()
-            )
+
             return Response({
                 'incremental': True,
-                'messages': ChatMessageSerializer(new_msgs, many=True).data,
-                'read_up_to_id': last_read_own or 0,
+                'messages': _serialize_dentist_chat_rows(new_rows),
+                'read_up_to_id': read_up_to_id,
             })
 
-        recent_qs = list(
-            ChatMessage.objects.filter(patient=patient)
-            .select_related('patient')
-            .order_by('-id')[:100]
+        recent_rows = list(
+            ChatMessage.objects.filter(patient_id=patient_id)
+            .order_by('-id')
+            .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
         )
-        recent_qs.reverse()
+        recent_rows.reverse()
+        if mark_read and any(
+            r['sender_role'] == ChatMessage.SenderRole.PATIENT and not r['is_read']
+            for r in recent_rows
+        ):
+            ChatMessage.objects.filter(
+                patient_id=patient_id,
+                sender_role=ChatMessage.SenderRole.PATIENT,
+                is_read=False,
+            ).update(is_read=True)
+
         return Response({
             'incremental': False,
-            'patient': {
-                'id': patient.id,
-                'full_name': patient.full_name,
-                'phone': patient.phone or '',
-            },
-            'messages': ChatMessageSerializer(recent_qs, many=True).data,
+            'messages': _serialize_dentist_chat_rows(recent_rows),
         })
 
-    patient_id = request.data.get('patient_id')
+    patient_id_raw = request.data.get('patient_id')
     text = str(request.data.get('text') or '').strip()
-    if not patient_id:
+    try:
+        patient_id = int(patient_id_raw)
+    except (TypeError, ValueError):
         return Response(
             {'error': 'patient_id talab qilinadi.'},
             status=status.HTTP_400_BAD_REQUEST,
@@ -1251,19 +1300,23 @@ def dentist_chat_messages_view(request):
             {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    patient = get_object_or_404(Patient, pk=patient_id)
     msg = ChatMessage.objects.create(
-        patient=patient,
+        patient_id=patient_id,
         sender_role=ChatMessage.SenderRole.DENTIST,
         text=text[:2000],
         is_read=False,
     )
-    ChatMessage.objects.filter(
-        patient=patient,
-        sender_role=ChatMessage.SenderRole.PATIENT,
-        is_read=False,
-    ).update(is_read=True)
-    return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+    return Response(
+        {
+            'id': msg.id,
+            'patient': msg.patient_id,
+            'sender_role': msg.sender_role,
+            'text': msg.text,
+            'is_read': msg.is_read,
+            'created_at': msg.created_at.isoformat(),
+        },
+        status=status.HTTP_201_CREATED,
+    )
 
 
 @api_view(['POST'])
