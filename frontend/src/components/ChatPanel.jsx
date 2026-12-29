@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   Check,
-  CheckCheck,
   ChevronLeft,
   Clock,
   MessageCircle,
@@ -20,6 +19,30 @@ import {
   saveCachedChatMessages,
 } from '../api';
 import { getInitials } from '../utils/imageUtils';
+
+const DoubleCheckIcon = ({ className = 'h-3.5 w-4' }) => (
+  <svg
+    viewBox="0 0 20 14"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+  >
+    <path
+      d="M1.5 7.4L5.1 11L12.5 3"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M7.2 7.4L10.8 11L18.5 3"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 const formatChatTime = (isoString, locale = 'uz-UZ') => {
   if (!isoString) return '';
@@ -724,7 +747,7 @@ export default function ChatPanel({
                       ) : msg.pending ? (
                         <Clock className="h-3 w-3 shrink-0 text-white/80" />
                       ) : msg.is_read ? (
-                        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-white" strokeWidth={2.2} />
+                        <DoubleCheckIcon className="h-3.5 w-4 shrink-0 text-white" />
                       ) : (
                         <Check className="h-3.5 w-3.5 shrink-0 text-white/85" strokeWidth={2.2} />
                       ))}
