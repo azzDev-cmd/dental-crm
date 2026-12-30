@@ -6,7 +6,7 @@ import {
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
-  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone, MessageCircle
+  Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone, MessageCircle, Crown
 } from 'lucide-react';
 import {
   dentalApi,
@@ -40,6 +40,7 @@ import ProfileAccordionSection from './components/ProfileAccordionSection';
 import PromoBannersManager from './components/PromoBannersManager';
 import ClinicMembersManager from './components/ClinicMembersManager';
 import ClinicIntegrationsManager from './components/ClinicIntegrationsManager';
+import ClinicSubscriptionManager from './components/ClinicSubscriptionManager';
 import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -956,6 +957,7 @@ export default function App() {
   const [telegramLinkError, setTelegramLinkError] = useState('');
   const [promoBanners, setPromoBanners] = useState([]);
   const [staffRole, setStaffRole] = useState('CLINIC_ADMIN');
+  const [subscriptionInfo, setSubscriptionInfo] = useState(null);
   const [currentMember, setCurrentMember] = useState(null);
   const [clinicMembers, setClinicMembers] = useState([]);
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState('all');
@@ -1412,6 +1414,9 @@ export default function App() {
       if (nextRole === 'dentist') {
         setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
         setCurrentMember(res?.data?.member || null);
+        if (res?.data?.subscription) {
+          setSubscriptionInfo(res.data.subscription);
+        }
         if (res?.data?.member?.id) {
           setNewAppt((prev) => (prev.doctor_id ? prev : { ...prev, doctor_id: String(res.data.member.id) }));
         }
@@ -1498,6 +1503,11 @@ export default function App() {
         .then((res) => {
           const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
           setClinicMembers(list);
+        })
+        .catch(() => {}),
+      dentalApi.getSubscription()
+        .then((res) => {
+          if (res?.data?.subscription) setSubscriptionInfo(res.data.subscription);
         })
         .catch(() => {}),
     ]);
@@ -4013,6 +4023,54 @@ export default function App() {
 
       {/* Asosiy kontent */}
       <main className="relative z-10 mx-auto flex w-full min-w-0 max-w-md flex-1 flex-col space-y-3 overflow-x-hidden scroll-pt-24 scroll-pb-28 px-4 pt-2 pb-28 text-slate-900 dark:text-slate-100">
+        {subscriptionInfo && subscriptionInfo.is_active_now === false && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-2xl border border-rose-300/80 bg-rose-50/90 px-3.5 py-3 text-xs text-rose-800 shadow-sm backdrop-blur-md dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+          >
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-bold">{t('subscriptionExpiredTitle')}</p>
+              <p className="opacity-90">{t('subscriptionExpiredBanner')}</p>
+            </div>
+            {staffRole === 'CLINIC_ADMIN' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('profile');
+                  setOpenProfileSection('subscription');
+                }}
+                className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-rose-700"
+              >
+                {t('subscriptionRenewBtn')}
+              </button>
+            )}
+          </div>
+        )}
+        {subscriptionInfo
+          && subscriptionInfo.is_active_now === true
+          && typeof subscriptionInfo.days_remaining === 'number'
+          && subscriptionInfo.days_remaining <= 3 && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-800 backdrop-blur-md dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+          >
+            <p className="min-w-0 flex-1 font-medium">
+              {t('subscriptionExpiringSoon').replace('{days}', String(subscriptionInfo.days_remaining))}
+            </p>
+            {staffRole === 'CLINIC_ADMIN' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('profile');
+                  setOpenProfileSection('subscription');
+                }}
+                className="shrink-0 font-bold underline"
+              >
+                {t('subscriptionTitle')}
+              </button>
+            )}
+          </div>
+        )}
         {(activeTab === 'today' && dashboardLoadError
           || ['patients', 'add'].includes(activeTab) && patientsLoadError) && (
           <div
@@ -5290,6 +5348,30 @@ export default function App() {
                 embedded
               />
             </ProfileAccordionSection>
+
+            {staffRole === 'CLINIC_ADMIN' && (
+              <ProfileAccordionSection
+                title={t('subscriptionTitle')}
+                subtitle={t('subscriptionSubtitle')}
+                icon={<Crown className="h-4.5 w-4.5" />}
+                iconTone="indigo"
+                badge={
+                  subscriptionInfo
+                    ? subscriptionInfo.is_active_now === false
+                      ? t('subscriptionExpired')
+                      : subscriptionInfo.plan_display || subscriptionInfo.plan
+                    : null
+                }
+                isOpen={openProfileSection === 'subscription'}
+                onToggle={() => toggleProfileSection('subscription')}
+              >
+                <ClinicSubscriptionManager
+                  t={t}
+                  formatMoney={formatMoney}
+                  onSubscriptionUpdated={(sub) => setSubscriptionInfo(sub)}
+                />
+              </ProfileAccordionSection>
+            )}
 
             {staffRole === 'CLINIC_ADMIN' && (
               <ProfileAccordionSection

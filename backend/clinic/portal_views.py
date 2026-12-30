@@ -11,7 +11,8 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
+from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, ClinicSubscription, DentalService, Patient, Payment, PromoBanner, Treatment
+from .permissions import HasActiveSubscription
 from .tenancy import get_request_clinic
 from .payment_gateways import (
     build_gateway_checkout_info,
@@ -24,6 +25,7 @@ from .serializers import (
     ChatMessageSerializer,
     ClinicMemberSummarySerializer,
     ClinicProfileSerializer,
+    ClinicSubscriptionSerializer,
     DOCTOR_ROLES,
     DentalServiceSerializer,
     PatientToothSerializer,
@@ -528,11 +530,13 @@ def portal_role_view(request):
     clinic_info = {'id': clinic.id, 'slug': clinic.slug, 'name': clinic.name}
     init_data = _extract_init_data(request)
     if not init_data:
+        subscription = ClinicSubscription.get_for_clinic(clinic)
         return Response({
             'role': 'dentist',
             'staff_role': ClinicMember.Role.CLINIC_ADMIN,
             'member': None,
             'clinic': clinic_info,
+            'subscription': ClinicSubscriptionSerializer(subscription).data,
             'in_telegram': False,
             'dentist_ids_configured': bool(settings.DENTIST_TELEGRAM_IDS),
         })
@@ -557,11 +561,13 @@ def portal_role_view(request):
             telegram_user_id=user_id,
             is_active=True,
         ).first()
+        subscription = ClinicSubscription.get_for_clinic(clinic)
         return Response({
             'role': 'dentist',
             'staff_role': member.role if member is not None else ClinicMember.Role.CLINIC_ADMIN,
             'member': ClinicMemberSummarySerializer(member).data if member is not None else None,
             'clinic': clinic_info,
+            'subscription': ClinicSubscriptionSerializer(subscription).data,
             'in_telegram': True,
             'telegram_user_id': user_id,
         })
@@ -597,7 +603,7 @@ def portal_role_view(request):
 
 @api_view(['GET', 'PATCH'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasActiveSubscription])
 def portal_me_view(request):
     """Mijozning o'z bemor kartasi, qabullari, muolajalari va balansini qaytaradi / yangilaydi."""
     clinic = get_request_clinic(request)
@@ -743,7 +749,7 @@ def portal_available_slots_view(request):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasActiveSubscription])
 def portal_book_view(request):
     """Mijoz tomonidan bo'sh vaqtga yangi qabul (PENDING) yaratadi."""
     clinic = get_request_clinic(request)
@@ -970,7 +976,7 @@ def portal_book_view(request):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasActiveSubscription])
 def portal_topup_view(request):
     """Mijoz balansini to'ldirish (Click / Payme / Karta)."""
     clinic = get_request_clinic(request)
@@ -1148,7 +1154,7 @@ def _serialize_chat_rows(rows):
 
 @api_view(['GET', 'POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasActiveSubscription])
 def portal_chat_messages_view(request):
     """Bemor uchun shifokor bilan minimal-query tezkor real-time chat."""
     clinic = get_request_clinic(request)
@@ -1268,7 +1274,7 @@ def portal_chat_messages_view(request):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasActiveSubscription])
 def portal_chat_mark_read_view(request):
     """Bemor tomonidan shifokor xabarlarini o'qilgan deb belgilash."""
     clinic = get_request_clinic(request)

@@ -3,7 +3,14 @@ from django.http import JsonResponse
 from .models import Clinic
 
 CLINIC_HEADER = 'X-Clinic-Slug'
-EXEMPT_PREFIXES = ('/admin/', '/static/', '/api/health/', '/api/call/')
+EXEMPT_PREFIXES = (
+    '/admin/',
+    '/static/',
+    '/api/health/',
+    '/api/call/',
+    '/api/billing/',
+    '/api/clinics/register/',
+)
 
 
 def extract_clinic_slug(request):

@@ -4,6 +4,7 @@ from django.db import transaction
 from .models import (
     ClinicMember,
     ClinicSubscription,
+    SubscriptionInvoice,
     Patient,
     Appointment,
     Treatment,
@@ -1232,3 +1233,53 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = ['id', 'patient', 'patient_name', 'sender_role', 'is_read', 'created_at']
+
+
+class ClinicSubscriptionSerializer(serializers.ModelSerializer):
+    """Klinika SaaS obuna holati serializeri."""
+    plan_display = serializers.CharField(source='get_plan_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    is_active_now = serializers.BooleanField(read_only=True)
+    days_remaining = serializers.IntegerField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = ClinicSubscription
+        fields = [
+            'plan',
+            'plan_display',
+            'status',
+            'status_display',
+            'max_doctors',
+            'current_period_start',
+            'current_period_end',
+            'auto_renew',
+            'is_active_now',
+            'days_remaining',
+        ]
+
+
+class SubscriptionInvoiceSerializer(serializers.ModelSerializer):
+    """Klinikaning platformaga to'laydigan obuna hisob-fakturasi serializeri."""
+    plan_display = serializers.CharField(source='get_plan_display', read_only=True)
+    payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = SubscriptionInvoice
+        fields = [
+            'id',
+            'plan',
+            'plan_display',
+            'amount',
+            'period_days',
+            'payment_method',
+            'payment_method_display',
+            'status',
+            'status_display',
+            'order_id',
+            'external_id',
+            'transaction_id',
+            'paid_at',
+            'note',
+            'created_at',
+        ]

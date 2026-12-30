@@ -1,7 +1,9 @@
 from django.conf import settings
+from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
-from .models import ClinicMember
+from .models import ClinicMember, ClinicSubscription
 from .telegram import TelegramError, parse_verified_web_app_data
 from .tenancy import get_request_clinic
 
@@ -171,3 +173,47 @@ class IsClinicAdminWriteOrStaffReadOnly(BasePermission):
         if request.method in SAFE_METHODS:
             return _is_verified_dentist_request(request)
         return is_clinic_admin_request(request)
+
+
+class SubscriptionExpiredAPIException(APIException):
+    status_code = status.HTTP_402_PAYMENT_REQUIRED
+    default_code = 'subscription_expired'
+    default_detail = {
+        'error': "Klinika obuna muddati tugagan. Ma'lumot kiritish uchun obunani uzaytiring.",
+        'code': 'subscription_expired',
+    }
+
+
+class HasActiveSubscription(BasePermission):
+    """
+    Blocks mutating requests (POST/PUT/PATCH/DELETE) with HTTP 402 when a clinic's
+    subscription has expired or is suspended. Read-only GET requests and exempt
+    subscription/auth/integration/webhook endpoints remain open.
+    """
+
+    EXEMPT_PREFIXES = (
+        '/api/subscription/',
+        '/api/health/',
+        '/api/portal/role/',
+        '/api/integrations/',
+        '/api/clinics/register/',
+        '/api/billing/',
+        '/api/payments/payme/',
+        '/api/payments/click/',
+        '/api/telegram/',
+    )
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        path = request.path or ''
+        if any(path.startswith(prefix) for prefix in self.EXEMPT_PREFIXES):
+            return True
+
+        clinic = get_request_clinic(request)
+        sub = ClinicSubscription.objects.filter(clinic=clinic).first()
+        if sub is None:
+            return True
+        if not sub.is_active_now:
+            raise SubscriptionExpiredAPIException()
+        return True

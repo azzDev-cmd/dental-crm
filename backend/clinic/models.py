@@ -1,4 +1,6 @@
 import hashlib
+import math
+from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
 from django.db import models
@@ -323,6 +325,48 @@ class ClinicMember(models.Model):
         return f"{self.full_name} [{self.get_role_display()}] — {self.clinic.slug}"
 
 
+SUBSCRIPTION_PLANS = {
+    'TRIAL': {
+        'code': 'TRIAL',
+        'name': 'Sinov (Trial)',
+        'price_uzs': Decimal('0.00'),
+        'max_doctors': 3,
+        'duration_days': 14,
+        'is_purchasable': False,
+    },
+    'SOLO': {
+        'code': 'SOLO',
+        'name': 'Solo',
+        'price_uzs': Decimal('199000.00'),
+        'max_doctors': 1,
+        'duration_days': 30,
+        'is_purchasable': True,
+    },
+    'CLINIC': {
+        'code': 'CLINIC',
+        'name': 'Clinic',
+        'price_uzs': Decimal('499000.00'),
+        'max_doctors': 5,
+        'duration_days': 30,
+        'is_purchasable': True,
+    },
+    'PRO': {
+        'code': 'PRO',
+        'name': 'Pro',
+        'price_uzs': Decimal('999000.00'),
+        'max_doctors': 50,
+        'duration_days': 30,
+        'is_purchasable': True,
+    },
+}
+
+
+def get_subscription_plan_config(plan_code):
+    if not plan_code:
+        return None
+    return SUBSCRIPTION_PLANS.get(str(plan_code).strip().upper())
+
+
 class ClinicSubscription(models.Model):
     """
     Klinikaning oylik obuna holati va limiti (SaaS billing).
@@ -387,8 +431,176 @@ class ClinicSubscription(models.Model):
             self.current_period_end is None or self.current_period_end >= timezone.now()
         )
 
+    @property
+    def days_remaining(self):
+        if self.status != self.Status.ACTIVE:
+            return 0
+        if self.current_period_end is None:
+            return None
+        remaining_seconds = (self.current_period_end - timezone.now()).total_seconds()
+        if remaining_seconds <= 0:
+            return 0
+        return int(math.ceil(remaining_seconds / 86400))
+
+    def extend_period(self, *, days=30, plan=None):
+        now = timezone.now()
+        if self.current_period_end and self.current_period_end > now:
+            self.current_period_end = self.current_period_end + timedelta(days=days)
+        else:
+            self.current_period_start = now
+            self.current_period_end = now + timedelta(days=days)
+        self.status = self.Status.ACTIVE
+        if plan and plan in SUBSCRIPTION_PLANS:
+            self.plan = plan
+            self.max_doctors = SUBSCRIPTION_PLANS[plan]['max_doctors']
+        self.save(update_fields=[
+            'plan',
+            'status',
+            'max_doctors',
+            'current_period_start',
+            'current_period_end',
+            'updated_at',
+        ])
+        return self
+
+    @classmethod
+    def get_for_clinic(cls, clinic):
+        existing = cls.objects.filter(clinic=clinic).first()
+        if existing is not None:
+            return existing
+        now = timezone.now()
+        if clinic.slug == 'default':
+            return cls.objects.create(
+                clinic=clinic,
+                plan=cls.Plan.PRO,
+                status=cls.Status.ACTIVE,
+                max_doctors=SUBSCRIPTION_PLANS['PRO']['max_doctors'],
+                current_period_start=now,
+                current_period_end=None,
+            )
+        trial_cfg = SUBSCRIPTION_PLANS['TRIAL']
+        return cls.objects.create(
+            clinic=clinic,
+            plan=cls.Plan.TRIAL,
+            status=cls.Status.ACTIVE,
+            max_doctors=trial_cfg['max_doctors'],
+            current_period_start=now,
+            current_period_end=now + timedelta(days=trial_cfg['duration_days']),
+        )
+
     def __str__(self):
         return f"{self.clinic.slug} — {self.get_plan_display()} [{self.get_status_display()}]"
+
+
+class SubscriptionInvoice(models.Model):
+    """
+    Klinikaning platformaga to'laydigan SaaS obuna hisob-fakturasi
+    (bemor to'lovlaridan butunlay alohida).
+    """
+    class PaymentMethod(models.TextChoices):
+        PAYME = 'PAYME', 'Payme'
+        CLICK = 'CLICK', 'Click'
+        MANUAL = 'MANUAL', "Qo'lda / Hisob-faktura"
+
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Kutilmoqda'
+        PAID = 'PAID', "To'langan"
+        FAILED = 'FAILED', 'Xatolik'
+        CANCELLED = 'CANCELLED', 'Bekor qilingan'
+
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='subscription_invoices',
+        verbose_name="Klinika",
+    )
+    plan = models.CharField(
+        max_length=20,
+        choices=ClinicSubscription.Plan.choices,
+        default=ClinicSubscription.Plan.SOLO,
+        verbose_name="Tarif",
+    )
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+        verbose_name="Summa (so‘m)",
+    )
+    period_days = models.PositiveSmallIntegerField(
+        default=30,
+        verbose_name="Muddat (kun)",
+    )
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.PAYME,
+        verbose_name="To‘lov usuli",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+        verbose_name="Holat",
+    )
+    order_id = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+        verbose_name="Buyurtma ID (Order ID)",
+    )
+    external_id = models.CharField(
+        max_length=128,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Tashqi to‘lov ID",
+    )
+    transaction_id = models.CharField(
+        max_length=128,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Tranzaksiya ID",
+    )
+    paid_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="To‘langan vaqt",
+    )
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Bekor qilingan vaqt",
+    )
+    cancel_reason = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Bekor qilish sababi kodi",
+    )
+    was_paid_before_cancel = models.BooleanField(
+        default=False,
+        verbose_name="Bekor qilinishidan oldin to‘langan edi",
+    )
+    note = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name="Izoh",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Obuna hisob-fakturasi"
+        verbose_name_plural = "Obuna hisob-fakturalari"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['clinic', 'created_at'], name='clinic_subi_clinic__c9c3f1_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.order_id} — {self.clinic.slug} [{self.get_plan_display()}] ({self.get_status_display()})"
 
 
 class Patient(models.Model):

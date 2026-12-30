@@ -25,6 +25,8 @@ from .models import (
     Patient,
     Payment,
     PromoBanner,
+    SUBSCRIPTION_PLANS,
+    SubscriptionInvoice,
     Treatment,
 )
 from .telegram import TelegramError
@@ -2892,3 +2894,427 @@ class MultiBotAndGatewayTests(APITestCase):
         self.assertEqual(bad_click.data['error'], -1)
         pay_a.refresh_from_db()
         self.assertEqual(pay_a.status, Payment.Status.PENDING)
+
+
+@override_settings(
+    DEBUG=False,
+    TELEGRAM_BOT_TOKEN='999999:platform-bot-token',
+    TELEGRAM_BOT_USERNAME='SharedDentBot',
+    PLATFORM_PAYME_MERCHANT_ID='',
+    PLATFORM_PAYME_SECRET_KEY='',
+    PLATFORM_PAYME_TEST_KEY='',
+    PLATFORM_CLICK_SERVICE_ID='',
+    PLATFORM_CLICK_SECRET_KEY='',
+    PAYME_MERCHANT_ID='',
+    PAYME_SECRET_KEY='',
+    PAYME_TEST_KEY='',
+    CLICK_SERVICE_ID='',
+    CLICK_SECRET_KEY='',
+)
+class SubscriptionBillingTests(APITestCase):
+    def setUp(self):
+        self.clinic = Clinic.objects.create(slug='smile-saas', name='Smile SaaS')
+        self.subscription = ClinicSubscription.objects.create(
+            clinic=self.clinic,
+            plan=ClinicSubscription.Plan.SOLO,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=1,
+            current_period_start=timezone.now() - timedelta(days=5),
+            current_period_end=timezone.now() + timedelta(days=5),
+        )
+        self.admin = ClinicMember.objects.create(
+            clinic=self.clinic,
+            telegram_user_id=7101,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Admin Smile',
+        )
+        self.dentist = ClinicMember.objects.create(
+            clinic=self.clinic,
+            telegram_user_id=7102,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dentist Smile',
+        )
+
+    def make_init_data(self, user_id, bot_token='999999:platform-bot-token'):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({'id': user_id, 'first_name': 'Test', 'last_name': 'User'}),
+        }
+        data_check_string = '\n'.join(f'{k}={v}' for k, v in sorted(data.items()))
+        secret_key = hmac.new(b'WebAppData', bot_token.encode(), hashlib.sha256).digest()
+        data['hash'] = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        return urlencode(data)
+
+    def _headers(self, user_id=7101, slug='smile-saas'):
+        return {
+            'HTTP_X_CLINIC_SLUG': slug,
+            'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(user_id),
+        }
+
+    def test_clinic_register_creates_trial_admin_and_defaults(self):
+        res = self.client.post(
+            reverse('clinic-register'),
+            {
+                'name': 'Navoiy Dental',
+                'slug': 'navoiy-dental',
+                'phone': '+998901234567',
+                'admin_name': 'Dr. Karim',
+                'admin_telegram_user_id': 8801,
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['clinic']['slug'], 'navoiy-dental')
+        self.assertEqual(res.data['subscription']['plan'], ClinicSubscription.Plan.TRIAL)
+        self.assertEqual(res.data['subscription']['max_doctors'], SUBSCRIPTION_PLANS['TRIAL']['max_doctors'])
+        self.assertTrue(res.data['subscription']['is_active_now'])
+        self.assertIn('start=clinic_navoiy-dental', res.data['shared_bot_link'])
+
+        new_clinic = Clinic.objects.get(slug='navoiy-dental')
+        self.assertTrue(
+            ClinicMember.objects.filter(
+                clinic=new_clinic,
+                telegram_user_id=8801,
+                role=ClinicMember.Role.CLINIC_ADMIN,
+            ).exists()
+        )
+        self.assertTrue(DentalService.objects.filter(clinic=new_clinic).exists())
+        self.assertTrue(PromoBanner.objects.filter(clinic=new_clinic).exists())
+
+        # Duplicate explicit slug returns 409
+        dup = self.client.post(
+            reverse('clinic-register'),
+            {'name': 'Navoiy 2', 'slug': 'navoiy-dental'},
+            format='json',
+        )
+        self.assertEqual(dup.status_code, status.HTTP_409_CONFLICT)
+
+    def test_expired_subscription_allows_read_and_exempt_routes_blocks_writes(self):
+        self.subscription.current_period_end = timezone.now() - timedelta(days=2)
+        self.subscription.save(update_fields=['current_period_end'])
+
+        admin_h = self._headers(7101)
+
+        # GET /api/patients/ stays open
+        self.assertEqual(self.client.get(reverse('patient-list'), **admin_h).status_code, status.HTTP_200_OK)
+
+        # Exempt routes stay open
+        self.assertEqual(self.client.get(reverse('health-check')).status_code, status.HTTP_200_OK)
+        role_res = self.client.get(reverse('portal-role'), **admin_h)
+        self.assertEqual(role_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(role_res.data['subscription']['is_active_now'])
+        self.assertEqual(self.client.get(reverse('clinic-subscription'), **admin_h).status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.patch(
+                reverse('clinic-integrations'),
+                {'telegram_bot_username': 'NewSmileBot'},
+                format='json',
+                **admin_h,
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        # Writes are blocked with 402
+        create_res = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Blocked', 'phone': '+998901112233'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_402_PAYMENT_REQUIRED)
+        self.assertEqual(create_res.data['code'], 'subscription_expired')
+
+        # Suspended subscription also blocks writes
+        self.subscription.current_period_end = timezone.now() + timedelta(days=10)
+        self.subscription.status = ClinicSubscription.Status.SUSPENDED
+        self.subscription.save(update_fields=['current_period_end', 'status'])
+        susp_res = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Suspended', 'phone': '+998901112244'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(susp_res.status_code, status.HTTP_402_PAYMENT_REQUIRED)
+
+        # Demo checkout reactivates subscription and unblocks writes
+        co_res = self.client.post(
+            reverse('clinic-subscription-checkout'),
+            {'plan': 'CLINIC', 'payment_method': 'PAYME'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(co_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(co_res.data['mode'], 'demo')
+        self.assertEqual(co_res.data['status'], SubscriptionInvoice.Status.PAID)
+        self.assertTrue(co_res.data['subscription']['is_active_now'])
+        self.assertEqual(co_res.data['subscription']['plan'], 'CLINIC')
+        self.assertEqual(co_res.data['subscription']['max_doctors'], 5)
+
+        unblocked = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Allowed', 'phone': '+998901112255'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(unblocked.status_code, status.HTTP_201_CREATED)
+
+    def test_subscription_checkout_permissions_and_validation(self):
+        dentist_h = self._headers(7102)
+        admin_h = self._headers(7101)
+
+        # Dentist can GET subscription but cannot checkout
+        self.assertEqual(self.client.get(reverse('clinic-subscription'), **dentist_h).status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.post(
+                reverse('clinic-subscription-checkout'),
+                {'plan': 'PRO', 'payment_method': 'PAYME'},
+                format='json',
+                **dentist_h,
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # TRIAL is not purchasable
+        bad_plan = self.client.post(
+            reverse('clinic-subscription-checkout'),
+            {'plan': 'TRIAL', 'payment_method': 'PAYME'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(bad_plan.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(
+        PLATFORM_PAYME_MERCHANT_ID='plat-payme-mid',
+        PLATFORM_PAYME_SECRET_KEY='plat-payme-secret',
+    )
+    def test_live_billing_payme_webhook_extends_subscription_idempotently(self):
+        import base64
+
+        admin_h = self._headers(7101)
+        prev_end = self.subscription.current_period_end
+
+        co_res = self.client.post(
+            reverse('clinic-subscription-checkout'),
+            {'plan': 'PRO', 'payment_method': 'PAYME'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(co_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(co_res.data['mode'], 'live')
+        self.assertEqual(co_res.data['status'], SubscriptionInvoice.Status.PENDING)
+        self.assertTrue(co_res.data['payment_url'].startswith('https://checkout.paycom.uz/'))
+        order_id = co_res.data['order_id']
+        expected_tiyin = int(SUBSCRIPTION_PLANS['PRO']['price_uzs'] * Decimal('100'))
+
+        url = reverse('billing-payme-webhook')
+        bad_auth = 'Basic ' + base64.b64encode(b'Paycom:wrong').decode()
+        good_auth = 'Basic ' + base64.b64encode(b'Paycom:plat-payme-secret').decode()
+
+        unauth_res = self.client.post(
+            url,
+            {'id': 1, 'method': 'CheckPerformTransaction', 'params': {'amount': expected_tiyin, 'account': {'order_id': order_id}}},
+            format='json',
+            HTTP_AUTHORIZATION=bad_auth,
+        )
+        self.assertEqual(unauth_res.data['error']['code'], -32504)
+
+        chk_res = self.client.post(
+            url,
+            {'id': 2, 'method': 'CheckPerformTransaction', 'params': {'amount': expected_tiyin, 'account': {'order_id': order_id}}},
+            format='json',
+            HTTP_AUTHORIZATION=good_auth,
+        )
+        self.assertTrue(chk_res.data['result']['allow'])
+
+        crt_res = self.client.post(
+            url,
+            {'id': 3, 'method': 'CreateTransaction', 'params': {'id': 'pm-sub-tx-1', 'amount': expected_tiyin, 'account': {'order_id': order_id}}},
+            format='json',
+            HTTP_AUTHORIZATION=good_auth,
+        )
+        self.assertEqual(crt_res.data['result']['state'], 1)
+
+        perf_res = self.client.post(
+            url,
+            {'id': 4, 'method': 'PerformTransaction', 'params': {'id': 'pm-sub-tx-1'}},
+            format='json',
+            HTTP_AUTHORIZATION=good_auth,
+        )
+        self.assertEqual(perf_res.data['result']['state'], 2)
+
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.plan, 'PRO')
+        self.assertEqual(self.subscription.max_doctors, 50)
+        self.assertAlmostEqual(
+            (self.subscription.current_period_end - prev_end).total_seconds(),
+            30 * 86400,
+            delta=5,
+        )
+        first_end = self.subscription.current_period_end
+
+        # Repeat PerformTransaction is idempotent (does not add another 30 days)
+        perf_repeat = self.client.post(
+            url,
+            {'id': 5, 'method': 'PerformTransaction', 'params': {'id': 'pm-sub-tx-1'}},
+            format='json',
+            HTTP_AUTHORIZATION=good_auth,
+        )
+        self.assertEqual(perf_repeat.data['result']['state'], 2)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.current_period_end, first_end)
+
+        chk_tx = self.client.post(
+            url,
+            {'id': 6, 'method': 'CheckTransaction', 'params': {'id': 'pm-sub-tx-1'}},
+            format='json',
+            HTTP_AUTHORIZATION=good_auth,
+        )
+        self.assertEqual(chk_tx.data['result']['state'], 2)
+
+    @override_settings(
+        PLATFORM_CLICK_SERVICE_ID='77777',
+        PLATFORM_CLICK_SECRET_KEY='plat-click-secret',
+    )
+    def test_live_billing_click_webhook_extends_subscription_idempotently(self):
+        admin_h = self._headers(7101)
+        prev_end = self.subscription.current_period_end
+
+        co_res = self.client.post(
+            reverse('clinic-subscription-checkout'),
+            {'plan': 'CLINIC', 'payment_method': 'CLICK'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(co_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(co_res.data['mode'], 'live')
+        order_id = co_res.data['order_id']
+        amount_str = f"{SUBSCRIPTION_PLANS['CLINIC']['price_uzs']:.2f}"
+        sign_time = '2026-12-30 12:30:00'
+        url = reverse('billing-click-webhook')
+
+        # Invalid signature rejected
+        bad_res = self.client.post(
+            url,
+            {
+                'click_trans_id': 'c-101',
+                'service_id': '77777',
+                'merchant_trans_id': order_id,
+                'amount': amount_str,
+                'action': '0',
+                'sign_time': sign_time,
+                'sign_string': 'deadbeef',
+            },
+            format='json',
+        )
+        self.assertEqual(bad_res.data['error'], -1)
+
+        # Prepare (action=0)
+        prep_sign = hashlib.md5(f"c-10177777plat-click-secret{order_id}{amount_str}0{sign_time}".encode()).hexdigest()
+        prep_res = self.client.post(
+            url,
+            {
+                'click_trans_id': 'c-101',
+                'service_id': '77777',
+                'merchant_trans_id': order_id,
+                'amount': amount_str,
+                'action': '0',
+                'sign_time': sign_time,
+                'sign_string': prep_sign,
+            },
+            format='json',
+        )
+        self.assertEqual(prep_res.data['error'], 0)
+        prep_id = prep_res.data['merchant_prepare_id']
+
+        # Complete (action=1)
+        comp_sign = hashlib.md5(
+            f"c-10177777plat-click-secret{order_id}{prep_id}{amount_str}1{sign_time}".encode()
+        ).hexdigest()
+        comp_res = self.client.post(
+            url,
+            {
+                'click_trans_id': 'c-101',
+                'service_id': '77777',
+                'merchant_trans_id': order_id,
+                'merchant_prepare_id': prep_id,
+                'amount': amount_str,
+                'action': '1',
+                'sign_time': sign_time,
+                'sign_string': comp_sign,
+            },
+            format='json',
+        )
+        self.assertEqual(comp_res.data['error'], 0)
+
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.plan, 'CLINIC')
+        self.assertEqual(self.subscription.max_doctors, 5)
+        self.assertAlmostEqual(
+            (self.subscription.current_period_end - prev_end).total_seconds(),
+            30 * 86400,
+            delta=5,
+        )
+        first_end = self.subscription.current_period_end
+
+        # Repeat Complete is idempotent
+        comp_repeat = self.client.post(
+            url,
+            {
+                'click_trans_id': 'c-101',
+                'service_id': '77777',
+                'merchant_trans_id': order_id,
+                'merchant_prepare_id': prep_id,
+                'amount': amount_str,
+                'action': '1',
+                'sign_time': sign_time,
+                'sign_string': comp_sign,
+            },
+            format='json',
+        )
+        self.assertEqual(comp_repeat.data['error'], 0)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.current_period_end, first_end)
+
+    def test_super_admin_actions_extend_suspend_and_confirm_invoice(self):
+        from django.contrib import admin as django_admin
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import RequestFactory
+
+        rf = RequestFactory()
+        req = rf.post('/admin/')
+        req.session = {}
+        setattr(req, '_messages', FallbackStorage(req))
+
+        sub_admin = django_admin.site._registry[ClinicSubscription]
+        inv_admin = django_admin.site._registry[SubscriptionInvoice]
+
+        prev_end = self.subscription.current_period_end
+        sub_admin.extend_30_days(req, ClinicSubscription.objects.filter(pk=self.subscription.pk))
+        self.subscription.refresh_from_db()
+        self.assertAlmostEqual(
+            (self.subscription.current_period_end - prev_end).total_seconds(),
+            30 * 86400,
+            delta=5,
+        )
+
+        sub_admin.suspend_subscriptions(req, ClinicSubscription.objects.filter(pk=self.subscription.pk))
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, ClinicSubscription.Status.SUSPENDED)
+
+        inv = SubscriptionInvoice.objects.create(
+            clinic=self.clinic,
+            plan='PRO',
+            amount=SUBSCRIPTION_PLANS['PRO']['price_uzs'],
+            period_days=30,
+            payment_method=SubscriptionInvoice.PaymentMethod.MANUAL,
+            status=SubscriptionInvoice.Status.PENDING,
+            order_id='SUB-ADMIN-TEST-1',
+        )
+        inv_admin.confirm_paid_and_extend(req, SubscriptionInvoice.objects.filter(pk=inv.pk))
+        inv.refresh_from_db()
+        self.subscription.refresh_from_db()
+        self.assertEqual(inv.status, SubscriptionInvoice.Status.PAID)
+        self.assertIsNotNone(inv.paid_at)
+        self.assertEqual(self.subscription.status, ClinicSubscription.Status.ACTIVE)
+        self.assertEqual(self.subscription.plan, 'PRO')
+        self.assertEqual(self.subscription.max_doctors, 50)

@@ -1,9 +1,11 @@
 import calendar
 import logging
+import re
 import secrets
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from django.utils import timezone
+from django.utils.text import slugify
 from django.db import transaction
 from django.db.models import Sum, Q, Count, Max, Prefetch
 from django.shortcuts import get_object_or_404
@@ -16,9 +18,35 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
+from .billing import (
+    build_platform_checkout_info,
+    confirm_subscription_invoice_as_paid,
+    generate_subscription_order_id,
+    handle_billing_click_webhook_request,
+    handle_billing_payme_webhook_request,
+    is_platform_click_configured,
+    is_platform_payme_configured,
+)
 from .crypto import decrypt_secret, mask_secret
-from .models import Clinic, ClinicMember, Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
+from .models import (
+    Clinic,
+    ClinicMember,
+    ClinicSubscription,
+    SUBSCRIPTION_PLANS,
+    SubscriptionInvoice,
+    Patient,
+    Appointment,
+    Treatment,
+    Payment,
+    ClinicProfile,
+    PatientTooth,
+    DentalService,
+    PromoBanner,
+    ChatMessage,
+    get_subscription_plan_config,
+)
 from .permissions import (
+    HasActiveSubscription,
     IsClinicAdminAPI,
     IsClinicAdminWriteOrStaffReadOnly,
     IsDentistAPI,
@@ -37,6 +65,8 @@ from .payment_gateways import (
 from .serializers import (
     ClinicMemberSerializer,
     ClinicMemberSummarySerializer,
+    ClinicSubscriptionSerializer,
+    SubscriptionInvoiceSerializer,
     DOCTOR_ROLES,
     PatientListSerializer,
     PatientDetailSerializer,
@@ -56,6 +86,7 @@ from .telegram import (
     ensure_telegram_webhook,
     get_bot_username,
     get_telegram_chat,
+    parse_verified_web_app_data,
     send_telegram_message,
     validate_web_app_init_data,
 )
@@ -71,7 +102,7 @@ class PatientViewSet(viewsets.ModelViewSet):
     - Bemor tafsilotlari (qabullar va to'lovlar tarixi)
     """
     queryset = Patient.objects.all().order_by('-created_at')
-    permission_classes = [IsDentistAPI]
+    permission_classes = [IsDentistAPI, HasActiveSubscription]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['first_name', 'last_name', 'phone']
     ordering_fields = ['created_at', 'first_name', 'last_name']
@@ -258,7 +289,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     - Holatni o'zgartirish (/api/appointments/{id}/status/)
     """
     queryset = Appointment.objects.select_related('patient', 'doctor').order_by('appointment_time')
-    permission_classes = [IsDentistAPI]
+    permission_classes = [IsDentistAPI, HasActiveSubscription]
     filter_backends = [filters.SearchFilter]
     search_fields = ['patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note']
 
@@ -765,7 +796,7 @@ class TreatmentViewSet(viewsets.ModelViewSet):
     Qabul ichida amalga oshirilgan xizmatlar va narxlari.
     """
     queryset = Treatment.objects.select_related('appointment', 'appointment__patient', 'payments').order_by('-performed_at')
-    permission_classes = [IsDentistAPI]
+    permission_classes = [IsDentistAPI, HasActiveSubscription]
     serializer_class = TreatmentSerializer
 
     def get_queryset(self):
@@ -889,7 +920,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
     Bemor to‘lagan summalar tarixi va yangi to‘lov kiritish.
     """
     queryset = Payment.objects.select_related('patient', 'appointment', 'treatment').order_by('-payment_date')
-    permission_classes = [IsDentistAPI]
+    permission_classes = [IsDentistAPI, HasActiveSubscription]
     serializer_class = PaymentSerializer
 
     def get_queryset(self):
@@ -1188,7 +1219,7 @@ def revenue_stats_view(request):
 
 
 @api_view(['GET', 'PUT', 'PATCH'])
-@permission_classes([IsDentistWriteOrReadOnly])
+@permission_classes([IsDentistWriteOrReadOnly, HasActiveSubscription])
 def clinic_profile_view(request):
     """Har bir klinika uchun yagona shifokor va klinika profili endpointi."""
     clinic = get_request_clinic(request)
@@ -1215,7 +1246,7 @@ class DentalServiceViewSet(viewsets.ModelViewSet):
     Dentist CRM orqali tahrirlash/qo'shish/o'chirish va Patient Portal uchun ro'yxat.
     """
     serializer_class = DentalServiceSerializer
-    permission_classes = [IsDentistWriteOrReadOnly]
+    permission_classes = [IsDentistWriteOrReadOnly, HasActiveSubscription]
     pagination_class = None
 
     def get_queryset(self):
@@ -1237,7 +1268,7 @@ class PromoBannerViewSet(viewsets.ModelViewSet):
     Shifokor CRM orqali qo'shadi/tahrirlaydi/o'chiradi, Patient Portal faollarini o'qiydi.
     """
     serializer_class = PromoBannerSerializer
-    permission_classes = [IsDentistWriteOrReadOnly]
+    permission_classes = [IsDentistWriteOrReadOnly, HasActiveSubscription]
     pagination_class = None
 
     def get_queryset(self):
@@ -1261,7 +1292,7 @@ class ClinicMemberViewSet(viewsets.ModelViewSet):
     - GET /api/members/commissions/?month=YYYY-MM: oylik shifokor ulushlari hisobi
     """
     serializer_class = ClinicMemberSerializer
-    permission_classes = [IsClinicAdminWriteOrStaffReadOnly]
+    permission_classes = [IsClinicAdminWriteOrStaffReadOnly, HasActiveSubscription]
     pagination_class = None
 
     def get_queryset(self):
@@ -1542,6 +1573,266 @@ def click_webhook_view(request, clinic_slug=None):
     return Response(payload, status=status.HTTP_200_OK)
 
 
+RESERVED_CLINIC_SLUGS = frozenset({
+    'admin', 'api', 'billing', 'static', 'media', 'health', 'register', 'webhook',
+})
+CLINIC_SLUG_RE = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+
+
+def _build_subscription_payload(clinic):
+    subscription = ClinicSubscription.get_for_clinic(clinic)
+    active_doctors = ClinicMember.objects.filter(
+        clinic=clinic,
+        is_active=True,
+        role__in=DOCTOR_ROLES,
+    ).count()
+    max_doctors = int(subscription.max_doctors or 1)
+    invoices = SubscriptionInvoice.objects.filter(clinic=clinic).order_by('-created_at')[:20]
+    plans_list = [
+        {
+            'code': cfg['code'],
+            'name': cfg['name'],
+            'price_uzs': float(cfg['price_uzs']),
+            'max_doctors': cfg['max_doctors'],
+            'duration_days': cfg['duration_days'],
+            'is_purchasable': cfg['is_purchasable'],
+        }
+        for cfg in SUBSCRIPTION_PLANS.values()
+    ]
+    return {
+        'clinic': {
+            'id': clinic.id,
+            'slug': clinic.slug,
+            'name': clinic.name,
+        },
+        'subscription': ClinicSubscriptionSerializer(subscription).data,
+        'usage': {
+            'active_doctors': active_doctors,
+            'max_doctors': max_doctors,
+            'remaining_doctor_slots': max(0, max_doctors - active_doctors),
+        },
+        'plans': plans_list,
+        'invoices': SubscriptionInvoiceSerializer(invoices, many=True).data,
+        'gateways': {
+            'payme_configured': is_platform_payme_configured(),
+            'click_configured': is_platform_click_configured(),
+        },
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsDentistAPI])
+def clinic_subscription_view(request):
+    """Klinikaning joriy SaaS obunasi, shifokorlar limiti, tariflar katalogi va to'lovlar tarixi."""
+    clinic = get_request_clinic(request)
+    return Response(_build_subscription_payload(clinic), status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsClinicAdminAPI])
+def subscription_checkout_view(request):
+    """Tarif tanlab platforma hisobiga Payme/Click obuna hisob-fakturasini yaratish (demo rejimda darhol faollashtirish)."""
+    clinic = get_request_clinic(request)
+    data = request.data if isinstance(request.data, dict) else {}
+
+    plan_code = str(data.get('plan') or '').strip().upper()
+    plan_cfg = get_subscription_plan_config(plan_code)
+    if not plan_cfg or not plan_cfg.get('is_purchasable'):
+        return Response(
+            {'plan': ["Sotib olinadigan tarifni tanlang: SOLO, CLINIC yoki PRO."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    payment_method = str(data.get('payment_method') or SubscriptionInvoice.PaymentMethod.PAYME).strip().upper()
+    if payment_method not in (
+        SubscriptionInvoice.PaymentMethod.PAYME,
+        SubscriptionInvoice.PaymentMethod.CLICK,
+    ):
+        return Response(
+            {'payment_method': ["To'lov usuli PAYME yoki CLICK bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    order_id = generate_subscription_order_id(clinic.id)
+    amount = plan_cfg['price_uzs']
+    period_days = int(plan_cfg['duration_days'])
+    gateway_info = build_platform_checkout_info(payment_method, order_id, amount)
+    any_live = is_platform_payme_configured() or is_platform_click_configured()
+    if not gateway_info['configured'] and any_live and not getattr(settings, 'DEBUG', False):
+        return Response(
+            {'error': "Ushbu to'lov usuli hozircha faol emas. Payme yoki Click orqali to'lang."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    with transaction.atomic():
+        invoice = SubscriptionInvoice.objects.create(
+            clinic=clinic,
+            plan=plan_code,
+            amount=amount,
+            period_days=period_days,
+            payment_method=payment_method,
+            status=SubscriptionInvoice.Status.PENDING,
+            order_id=order_id,
+            note=f"{plan_cfg['name']} tarifi ({period_days} kun)",
+        )
+        if not gateway_info['configured']:
+            invoice, _, _ = confirm_subscription_invoice_as_paid(
+                invoice,
+                external_id=f"DEMO-{order_id}",
+                transaction_id=f"DEMO-{order_id}",
+            )
+
+    payload = _build_subscription_payload(clinic)
+    payload.update({
+        'order_id': invoice.order_id,
+        'status': invoice.status,
+        'mode': gateway_info['mode'],
+        'configured': gateway_info['configured'],
+        'payment_url': gateway_info['payment_url'],
+        'invoice': SubscriptionInvoiceSerializer(invoice).data,
+    })
+    return Response(payload, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def billing_payme_webhook_view(request):
+    """Platform SaaS obuna Payme Merchant JSON-RPC webhook."""
+    payload = handle_billing_payme_webhook_request(request)
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def billing_click_webhook_view(request):
+    """Platform SaaS obuna Click SHOP-API Prepare / Complete webhook."""
+    payload = handle_billing_click_webhook_request(request)
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def clinic_register_view(request):
+    """Yangi klinika + 14 kunlik TRIAL obuna + birinchi CLINIC_ADMIN yaratish."""
+    data = request.data if isinstance(request.data, dict) else {}
+    name = str(data.get('name') or data.get('clinic_name') or '').strip()[:150]
+    if not name:
+        return Response(
+            {'name': ["Klinika nomini kiriting."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    raw_slug = str(data.get('slug') or '').strip().lower()
+    explicit_slug = bool(raw_slug)
+    if explicit_slug:
+        slug = slugify(raw_slug)[:64]
+        if not slug or not CLINIC_SLUG_RE.match(slug) or slug in RESERVED_CLINIC_SLUGS:
+            return Response(
+                {'slug': ["Klinika slug faqat kichik lotin harflari, raqam va chiziqchadan iborat bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if Clinic.objects.filter(slug=slug).exists():
+            return Response(
+                {'slug': ["Ushbu slug allaqachon band. Boshqa nom tanlang."]},
+                status=status.HTTP_409_CONFLICT,
+            )
+    else:
+        base_slug = slugify(name)[:52] or 'clinic'
+        if base_slug in RESERVED_CLINIC_SLUGS:
+            base_slug = f"{base_slug}-dental"
+        slug = base_slug
+        if Clinic.objects.filter(slug=slug).exists():
+            slug = f"{base_slug[:55]}-{secrets.token_hex(3)}"
+
+    phone = str(data.get('phone') or '').strip()[:32]
+    address = str(data.get('address') or '').strip()[:255]
+    admin_full_name = str(data.get('admin_name') or data.get('doctor_name') or name).strip()[:120]
+    admin_specialty = str(data.get('specialty') or 'Stomatolog-terapevt').strip()[:120]
+
+    admin_telegram_user_id = None
+    raw_tg_id = data.get('admin_telegram_user_id')
+    if raw_tg_id in (None, ''):
+        raw_tg_id = data.get('telegram_user_id')
+    if raw_tg_id not in (None, ''):
+        try:
+            admin_telegram_user_id = int(str(raw_tg_id).strip())
+        except (TypeError, ValueError):
+            return Response(
+                {'admin_telegram_user_id': ["Telegram user ID butun son bo'lishi kerak."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    else:
+        init_data = (request.headers.get('X-Telegram-Init-Data') or '').strip()
+        if init_data:
+            try:
+                auth_data = parse_verified_web_app_data(init_data)
+            except TelegramError:
+                auth_data = None
+            if auth_data and auth_data.get('user_id') is not None:
+                admin_telegram_user_id = auth_data['user_id']
+
+    now = timezone.now()
+    trial_cfg = SUBSCRIPTION_PLANS['TRIAL']
+    with transaction.atomic():
+        clinic = Clinic.objects.create(
+            slug=slug,
+            name=name,
+            phone=phone,
+            address=address,
+            is_active=True,
+        )
+        subscription = ClinicSubscription.objects.create(
+            clinic=clinic,
+            plan=ClinicSubscription.Plan.TRIAL,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=trial_cfg['max_doctors'],
+            current_period_start=now,
+            current_period_end=now + timedelta(days=trial_cfg['duration_days']),
+        )
+        admin_member = ClinicMember.objects.create(
+            clinic=clinic,
+            telegram_user_id=admin_telegram_user_id,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name=admin_full_name,
+            specialty=admin_specialty,
+            phone=phone,
+            is_active=True,
+        )
+        ClinicProfile.objects.create(
+            clinic=clinic,
+            doctor_name=admin_full_name,
+            specialty=admin_specialty,
+            clinic_name=name,
+            phone=phone,
+        )
+        DentalService.ensure_defaults(clinic=clinic)
+        PromoBanner.ensure_defaults(clinic=clinic)
+
+    shared_bot = get_bot_username(clinic=None)
+    return Response(
+        {
+            'clinic': {
+                'id': clinic.id,
+                'slug': clinic.slug,
+                'name': clinic.name,
+                'phone': clinic.phone,
+                'address': clinic.address,
+            },
+            'subscription': ClinicSubscriptionSerializer(subscription).data,
+            'admin_member': ClinicMemberSummarySerializer(admin_member).data,
+            'shared_bot_link': (
+                f'https://t.me/{shared_bot}?start=clinic_{clinic.slug}'
+                if shared_bot
+                else ''
+            ),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
 def _serialize_dentist_chat_rows(rows):
     return [
         {
@@ -1622,7 +1913,7 @@ def dentist_chat_threads_view(request):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsDentistAPI])
+@permission_classes([IsDentistAPI, HasActiveSubscription])
 def dentist_chat_messages_view(request):
     """Shifokor uchun minimal-query tezkor real-time chat xabarlari."""
     clinic = get_request_clinic(request)
@@ -1751,7 +2042,7 @@ def dentist_chat_messages_view(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsDentistAPI])
+@permission_classes([IsDentistAPI, HasActiveSubscription])
 def dentist_chat_mark_read_view(request):
     """Shifokor tomonidan bemorning o'qilmagan xabarlarini o'qilgan deb belgilash."""
     clinic = get_request_clinic(request)

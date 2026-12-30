@@ -1054,6 +1054,18 @@ export const dentalApi = {
     runMutationRequest((reqConfig) => api.patch('/integrations/', data, reqConfig), config),
   registerClinicWebhook: (config = {}) =>
     runMutationRequest((reqConfig) => api.post('/integrations/register-webhook/', {}, reqConfig), config),
+  getSubscription: (config = {}) =>
+    api.get('/subscription/', noCacheParams({}, config)),
+  checkoutSubscription: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/subscription/checkout/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  registerClinic: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/clinics/register/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
   bookPortalAppointment: (data, initData, config = {}) =>
     runMutationRequest(
       (reqConfig) =>

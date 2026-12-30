@@ -14,6 +14,7 @@ from .models import (
     Clinic,
     ClinicMember,
     ClinicSubscription,
+    SubscriptionInvoice,
     Patient,
     Appointment,
     Treatment,
@@ -23,6 +24,7 @@ from .models import (
     PromoBanner,
     ChatMessage,
 )
+from .billing import confirm_subscription_invoice_as_paid
 
 
 admin.site.site_header = "Dental CRM Admin"
@@ -86,13 +88,22 @@ class ClinicSubscriptionInline(TabularInline):
     fields = ('plan', 'status', 'max_doctors', 'current_period_start', 'current_period_end', 'auto_renew')
 
 
+class SubscriptionInvoiceInline(TabularInline):
+    model = SubscriptionInvoice
+    extra = 0
+    can_delete = False
+    fields = ('order_id', 'plan', 'amount', 'payment_method', 'status', 'period_days', 'paid_at')
+    readonly_fields = ('order_id', 'plan', 'amount', 'payment_method', 'status', 'period_days', 'paid_at')
+    ordering = ('-created_at',)
+
+
 @admin.register(Clinic)
 class ClinicAdmin(ModelAdmin):
     list_display = ('name', 'slug', 'phone', 'is_active', 'subscription_status', 'members_count', 'created_at')
     list_filter = ('is_active',)
     search_fields = ('name', 'slug', 'phone')
     prepopulated_fields = {'slug': ('name',)}
-    inlines = [ClinicSubscriptionInline, ClinicMemberInline]
+    inlines = [ClinicSubscriptionInline, ClinicMemberInline, SubscriptionInvoiceInline]
     fieldsets = (
         ("Asosiy ma'lumotlar", {
             'fields': ('name', 'slug', 'phone', 'address', 'timezone_name', 'is_active'),
@@ -132,9 +143,129 @@ class ClinicMemberAdmin(ModelAdmin):
 
 @admin.register(ClinicSubscription)
 class ClinicSubscriptionAdmin(ModelAdmin):
-    list_display = ('clinic', 'plan', 'status', 'max_doctors', 'current_period_end', 'auto_renew')
+    list_display = (
+        'clinic',
+        'plan',
+        'status_badge',
+        'max_doctors',
+        'days_remaining_display',
+        'current_period_end',
+        'auto_renew',
+    )
     list_filter = ('plan', 'status', 'auto_renew')
     search_fields = ('clinic__name', 'clinic__slug')
+    actions = ['extend_30_days', 'activate_subscriptions', 'suspend_subscriptions']
+
+    def status_badge(self, obj):
+        if obj.status == ClinicSubscription.Status.ACTIVE and not obj.is_active_now:
+            text_color, bg_color, label = ("#b45309", "#fef3c7", "Muddati tugagan")
+        elif obj.status == ClinicSubscription.Status.ACTIVE:
+            text_color, bg_color, label = ("#166534", "#dcfce7", "Faol")
+        elif obj.status == ClinicSubscription.Status.PAST_DUE:
+            text_color, bg_color, label = ("#b45309", "#fef3c7", "To'lov kutilmoqda")
+        else:
+            text_color, bg_color, label = ("#991b1b", "#fee2e2", "To'xtatilgan")
+        return format_html(
+            '<span style="color: {}; background: {}; padding: 3px 9px; border-radius: 9999px; font-weight: 600; font-size: 11px;">{}</span>',
+            text_color, bg_color, label
+        )
+    status_badge.short_description = "Holat"
+
+    def days_remaining_display(self, obj):
+        days = obj.days_remaining
+        if days is None:
+            return "Cheksiz"
+        return f"{days} kun"
+    days_remaining_display.short_description = "Qolgan kun"
+
+    @admin.action(description="Tanlangan obunalarni +30 kun uzaytirish")
+    def extend_30_days(self, request, queryset):
+        count = 0
+        for sub in queryset:
+            sub.extend_period(days=30)
+            count += 1
+        self.message_user(
+            request,
+            f"{count} ta klinika obunasi +30 kun uzaytirildi.",
+            level=messages.SUCCESS,
+        )
+
+    @admin.action(description="Tanlangan obunalarni faollashtirish")
+    def activate_subscriptions(self, request, queryset):
+        now = timezone.now()
+        count = 0
+        for sub in queryset:
+            if sub.current_period_end is not None and sub.current_period_end < now:
+                sub.extend_period(days=30)
+            else:
+                sub.status = ClinicSubscription.Status.ACTIVE
+                sub.save(update_fields=['status', 'updated_at'])
+            count += 1
+        self.message_user(
+            request,
+            f"{count} ta klinika obunasi faollashtirildi.",
+            level=messages.SUCCESS,
+        )
+
+    @admin.action(description="Tanlangan obunalarni muzlatish (to'xtatish)")
+    def suspend_subscriptions(self, request, queryset):
+        updated = queryset.update(status=ClinicSubscription.Status.SUSPENDED, updated_at=timezone.now())
+        self.message_user(
+            request,
+            f"{updated} ta klinika obunasi muzlatildi.",
+            level=messages.WARNING,
+        )
+
+
+@admin.register(SubscriptionInvoice)
+class SubscriptionInvoiceAdmin(ModelAdmin):
+    list_display = (
+        'order_id',
+        'clinic',
+        'plan',
+        'amount_formatted',
+        'payment_method',
+        'status_badge',
+        'period_days',
+        'paid_at',
+        'created_at',
+    )
+    list_filter = ('status', 'plan', 'payment_method', 'clinic', 'created_at')
+    search_fields = ('order_id', 'external_id', 'transaction_id', 'clinic__name', 'clinic__slug', 'note')
+    readonly_fields = ('created_at', 'updated_at', 'paid_at', 'cancelled_at')
+    actions = ['confirm_paid_and_extend']
+
+    def amount_formatted(self, obj):
+        return format_html('<span style="font-weight: 700; color: #047857;">{:,.0f} so‘m</span>', obj.amount)
+    amount_formatted.short_description = "Summa"
+
+    def status_badge(self, obj):
+        colors = {
+            SubscriptionInvoice.Status.PENDING: ("#b45309", "#fef3c7"),
+            SubscriptionInvoice.Status.PAID: ("#166534", "#dcfce7"),
+            SubscriptionInvoice.Status.FAILED: ("#991b1b", "#fee2e2"),
+            SubscriptionInvoice.Status.CANCELLED: ("#475569", "#f1f5f9"),
+        }
+        text_color, bg_color = colors.get(obj.status, ("#475569", "#f1f5f9"))
+        return format_html(
+            '<span style="color: {}; background: {}; padding: 3px 9px; border-radius: 9999px; font-weight: 600; font-size: 11px;">{}</span>',
+            text_color, bg_color, obj.get_status_display()
+        )
+    status_badge.short_description = "Holat"
+
+    @admin.action(description="Tanlangan hisob-fakturalarni to'langan deb tasdiqlash va obunani uzaytirish")
+    def confirm_paid_and_extend(self, request, queryset):
+        confirmed = 0
+        for invoice in queryset:
+            if invoice.status == SubscriptionInvoice.Status.PENDING:
+                _, _, newly_confirmed = confirm_subscription_invoice_as_paid(invoice)
+                if newly_confirmed:
+                    confirmed += 1
+        self.message_user(
+            request,
+            f"{confirmed} ta hisob-faktura tasdiqlandi va tegishli obunalar uzaytirildi.",
+            level=messages.SUCCESS,
+        )
 
 
 # -------------------------------------------------------------

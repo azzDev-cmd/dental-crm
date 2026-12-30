@@ -242,6 +242,15 @@ CLICK_SECRET_KEY = os.getenv('CLICK_SECRET_KEY', '').strip()
 CLICK_CHECKOUT_URL = os.getenv('CLICK_CHECKOUT_URL', 'https://my.click.uz/services/pay').strip()
 CLICK_RETURN_URL = os.getenv('CLICK_RETURN_URL', TELEGRAM_WEBAPP_URL).strip()
 
+# Platform SaaS subscription billing credentials (falls back to global PAYME_*/CLICK_* when unset)
+PLATFORM_PAYME_MERCHANT_ID = os.getenv('PLATFORM_PAYME_MERCHANT_ID', '').strip()
+PLATFORM_PAYME_SECRET_KEY = os.getenv('PLATFORM_PAYME_SECRET_KEY', '').strip()
+PLATFORM_PAYME_TEST_KEY = os.getenv('PLATFORM_PAYME_TEST_KEY', '').strip()
+PLATFORM_CLICK_SERVICE_ID = os.getenv('PLATFORM_CLICK_SERVICE_ID', '').strip()
+PLATFORM_CLICK_MERCHANT_ID = os.getenv('PLATFORM_CLICK_MERCHANT_ID', '').strip()
+PLATFORM_CLICK_MERCHANT_USER_ID = os.getenv('PLATFORM_CLICK_MERCHANT_USER_ID', '').strip()
+PLATFORM_CLICK_SECRET_KEY = os.getenv('PLATFORM_CLICK_SECRET_KEY', '').strip()
+
 # CORS settings for Frontend & Telegram Mini App (TMA)
 CORS_ALLOWED_ORIGINS = [
     origin.strip().rstrip('/')

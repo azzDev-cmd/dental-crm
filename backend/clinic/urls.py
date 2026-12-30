@@ -8,8 +8,12 @@ from .views import (
     PaymentViewSet,
     DentalServiceViewSet,
     PromoBannerViewSet,
+    billing_click_webhook_view,
+    billing_payme_webhook_view,
     clinic_integrations_view,
     clinic_profile_view,
+    clinic_register_view,
+    clinic_subscription_view,
     click_webhook_view,
     carrier_call_redirect_view,
     dentist_chat_mark_read_view,
@@ -21,6 +25,7 @@ from .views import (
     portal_services_view,
     register_clinic_webhook_view,
     revenue_stats_view,
+    subscription_checkout_view,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
 from .portal_views import (
@@ -50,6 +55,11 @@ urlpatterns = [
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
     path('integrations/', clinic_integrations_view, name='clinic-integrations'),
     path('integrations/register-webhook/', register_clinic_webhook_view, name='clinic-register-webhook'),
+    path('subscription/', clinic_subscription_view, name='clinic-subscription'),
+    path('subscription/checkout/', subscription_checkout_view, name='clinic-subscription-checkout'),
+    path('billing/payme/webhook/', billing_payme_webhook_view, name='billing-payme-webhook'),
+    path('billing/click/webhook/', billing_click_webhook_view, name='billing-click-webhook'),
+    path('clinics/register/', clinic_register_view, name='clinic-register'),
     path('portal/services/', portal_services_view, name='portal-services'),
     path('portal/doctors/', portal_doctors_view, name='portal-doctors'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
