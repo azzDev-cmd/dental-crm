@@ -26,6 +26,7 @@ from .models import (
     ChatMessage,
 )
 from .billing import confirm_subscription_invoice_as_paid
+from .management.commands.reset_clinic_data import reset_clinic_operational_records
 
 
 admin.site.site_header = "Dental CRM Admin"
@@ -105,6 +106,23 @@ class ClinicAdmin(ModelAdmin):
     search_fields = ('name', 'slug', 'phone')
     prepopulated_fields = {'slug': ('name',)}
     inlines = [ClinicSubscriptionInline, ClinicMemberInline, SubscriptionInvoiceInline]
+    actions = ['reset_clinic_operational_data']
+
+    @admin.action(description="Tanlangan klinika test ma'lumotlarini tozalash (bemorlar, qabullar, to'lovlar, chat)")
+    def reset_clinic_operational_data(self, request, queryset):
+        from django.db import transaction
+        total_deleted = 0
+        clinic_count = 0
+        with transaction.atomic():
+            for clinic in queryset:
+                counts = reset_clinic_operational_records(clinic, reset_profile=False)
+                total_deleted += sum(counts.values())
+                clinic_count += 1
+        self.message_user(
+            request,
+            f"{clinic_count} ta klinikaning test ma'lumotlari tozalandi (jami {total_deleted} ta yozuv).",
+            level=messages.WARNING,
+        )
     fieldsets = (
         ("Asosiy ma'lumotlar", {
             'fields': ('name', 'slug', 'phone', 'address', 'timezone_name', 'is_active'),

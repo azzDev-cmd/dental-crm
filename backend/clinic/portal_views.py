@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, ClinicSubscription, DentalService, Patient, Payment, PromoBanner, StaffAuthSession, Treatment
 from .permissions import HasActiveSubscription, extract_bearer_token
-from .tenancy import get_request_clinic
+from .tenancy import extract_clinic_slug, get_request_clinic
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -602,6 +602,32 @@ def portal_role_view(request):
             'in_telegram': True,
             'telegram_user_id': user_id,
         })
+
+    # When launching the shared Mini App without pinning ?clinic=<slug>, route registered
+    # clinic staff automatically to their own clinic instead of treating them as patients.
+    if not extract_clinic_slug(request):
+        other_member = (
+            ClinicMember.objects.select_related('clinic')
+            .filter(
+                telegram_user_id=user_id,
+                is_active=True,
+                clinic__is_active=True,
+            )
+            .order_by('id')
+            .first()
+        )
+        if other_member is not None:
+            other_clinic = other_member.clinic
+            other_sub = ClinicSubscription.get_for_clinic(other_clinic)
+            return Response({
+                'role': 'dentist',
+                'staff_role': other_member.role,
+                'member': ClinicMemberSummarySerializer(other_member).data,
+                'clinic': {'id': other_clinic.id, 'slug': other_clinic.slug, 'name': other_clinic.name},
+                'subscription': ClinicSubscriptionSerializer(other_sub).data,
+                'in_telegram': True,
+                'telegram_user_id': user_id,
+            })
 
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(

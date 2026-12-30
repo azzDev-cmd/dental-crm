@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, KeyRound, Lock, RefreshCw, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, KeyRound, Lock, RefreshCw, Send, UserPlus } from 'lucide-react';
 import { dentalApi, getActiveClinicSlug } from '../api';
 import { UzbekPhoneInput } from './SmartInputs';
 
@@ -7,11 +7,16 @@ export default function WebLoginScreen({
   t,
   onLoginSuccess,
   pwaInstall,
+  initialMode = 'password',
+  inTelegram = false,
 }) {
-  const [mode, setMode] = useState('password'); // 'password' | 'otp'
+  const [mode, setMode] = useState(initialMode); // 'password' | 'otp' | 'signup'
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [clinicSlug, setClinicSlug] = useState(() => getActiveClinicSlug() || '');
+  const [clinicName, setClinicName] = useState('');
+  const [doctorName, setDoctorName] = useState('');
+  const [specialty, setSpecialty] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [clinicsChoice, setClinicsChoice] = useState([]);
@@ -99,6 +104,47 @@ export default function WebLoginScreen({
     }
   };
 
+  const handleSignupSubmit = async (e) => {
+    e.preventDefault();
+    if (isBusy) return;
+    setError('');
+    setNotice('');
+    setIsBusy(true);
+    try {
+      const payload = {
+        name: clinicName.trim(),
+        admin_name: doctorName.trim() || clinicName.trim(),
+        specialty: specialty.trim() || 'Stomatolog-terapevt',
+        phone: phone.trim(),
+        ...(clinicSlug.trim() ? { slug: clinicSlug.trim().toLowerCase() } : {}),
+        ...(password.trim() ? { admin_password: password.trim() } : {}),
+      };
+      const res = await dentalApi.registerClinic(payload);
+      if (res?.data?.clinic?.slug) {
+        onLoginSuccess?.(res.data);
+      }
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr =
+        data?.error
+        || (Array.isArray(data?.name) ? data.name[0] : null)
+        || (Array.isArray(data?.slug) ? data.slug[0] : null)
+        || (Array.isArray(data?.admin_password) ? data.admin_password[0] : null)
+        || t('webSignupFailed');
+      setError(firstErr);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const title = mode === 'signup' ? t('webSignupTitle') : t('webLoginTitle');
+  const subtitle = mode === 'signup' ? t('webSignupSubtitle') : t('webLoginSubtitle');
+  const onSubmit = mode === 'password'
+    ? handlePasswordSubmit
+    : mode === 'otp'
+      ? handleVerifyOtp
+      : handleSignupSubmit;
+
   return (
     <div className="app-shell flex min-h-dvh w-full items-center justify-center px-4 py-8 text-slate-900 dark:text-slate-100">
       <div className="glass-card w-full max-w-sm space-y-5 rounded-3xl p-6 shadow-xl">
@@ -106,12 +152,12 @@ export default function WebLoginScreen({
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-md shadow-teal-600/25">
             <img src="/icons/icon.svg" alt="Dental CRM" className="h-14 w-14 rounded-2xl" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">{t('webLoginTitle')}</h1>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t('webLoginSubtitle')}</p>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">{title}</h1>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{subtitle}</p>
         </div>
 
         {/* Mode toggle */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-white/60 p-1 dark:border-white/10 dark:bg-slate-950/45">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/80 bg-white/60 p-1 dark:border-white/10 dark:bg-slate-950/45">
           <button
             type="button"
             onClick={() => {
@@ -119,14 +165,14 @@ export default function WebLoginScreen({
               setError('');
               setNotice('');
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition ${
               mode === 'password'
                 ? 'bg-white text-teal-700 shadow-sm dark:bg-white/15 dark:text-teal-300'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            <Lock className="h-3.5 w-3.5" />
-            <span>{t('webLoginPasswordTab')}</span>
+            <Lock className="h-3 w-3 shrink-0" />
+            <span className="truncate">{t('webLoginPasswordTab')}</span>
           </button>
           <button
             type="button"
@@ -135,14 +181,30 @@ export default function WebLoginScreen({
               setError('');
               setNotice('');
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition ${
               mode === 'otp'
                 ? 'bg-white text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            <Send className="h-3.5 w-3.5" />
-            <span>{t('webLoginOtpTab')}</span>
+            <Send className="h-3 w-3 shrink-0" />
+            <span className="truncate">{t('webLoginOtpTab')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setError('');
+              setNotice('');
+            }}
+            className={`inline-flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition ${
+              mode === 'signup'
+                ? 'bg-white text-indigo-700 shadow-sm dark:bg-white/15 dark:text-indigo-300'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <UserPlus className="h-3 w-3 shrink-0" />
+            <span className="truncate">{t('webSignupTab')}</span>
           </button>
         </div>
 
@@ -165,10 +227,50 @@ export default function WebLoginScreen({
           </p>
         )}
 
-        <form
-          onSubmit={mode === 'password' ? handlePasswordSubmit : handleVerifyOtp}
-          className="space-y-3"
-        >
+        <form onSubmit={onSubmit} className="space-y-3">
+          {mode === 'signup' && (
+            <>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t('webSignupClinicName')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={clinicName}
+                  onChange={(e) => setClinicName(e.target.value)}
+                  placeholder="Smile Dental"
+                  className="w-full rounded-xl border border-slate-200/85 bg-white/80 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t('webSignupDoctorName')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={doctorName}
+                  onChange={(e) => setDoctorName(e.target.value)}
+                  placeholder="Dr. Azizbek"
+                  className="w-full rounded-xl border border-slate-200/85 bg-white/80 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t('webSignupSpecialty')}
+                </label>
+                <input
+                  type="text"
+                  value={specialty}
+                  onChange={(e) => setSpecialty(e.target.value)}
+                  placeholder="Stomatolog-terapevt"
+                  className="w-full rounded-xl border border-slate-200/85 bg-white/80 px-3 py-2 text-xs text-slate-900 outline-none focus:border-teal-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                />
+              </div>
+            </>
+          )}
+
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               {t('webLoginPhoneLabel')}
@@ -181,7 +283,7 @@ export default function WebLoginScreen({
             />
           </div>
 
-          {clinicsChoice.length > 0 && (
+          {clinicsChoice.length > 0 && mode !== 'signup' && (
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('webLoginChooseClinic')}
@@ -201,7 +303,7 @@ export default function WebLoginScreen({
             </div>
           )}
 
-          {clinicsChoice.length === 0 && (
+          {(clinicsChoice.length === 0 || mode === 'signup') && (
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {t('webLoginClinicSlug')}
@@ -216,7 +318,7 @@ export default function WebLoginScreen({
             </div>
           )}
 
-          {mode === 'password' ? (
+          {mode === 'password' && (
             <>
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -239,7 +341,9 @@ export default function WebLoginScreen({
                 <span>{t('webLoginSubmit')}</span>
               </button>
             </>
-          ) : (
+          )}
+
+          {mode === 'otp' && (
             <>
               <button
                 type="button"
@@ -277,6 +381,35 @@ export default function WebLoginScreen({
                   </button>
                 </>
               )}
+            </>
+          )}
+
+          {mode === 'signup' && (
+            <>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t('webSignupPasswordLabel')}
+                </label>
+                <input
+                  type="password"
+                  minLength={6}
+                  required={!inTelegram}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200/85 bg-white/80 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t('webSignupTrialHint')}
+              </p>
+              <button
+                type="submit"
+                disabled={isBusy}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 px-4 py-3 text-sm font-bold text-white shadow-md transition hover:from-indigo-700 hover:to-teal-700 disabled:opacity-60"
+              >
+                {isBusy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                <span>{t('webSignupSubmit')}</span>
+              </button>
             </>
           )}
         </form>

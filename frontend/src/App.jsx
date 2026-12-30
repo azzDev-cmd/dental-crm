@@ -33,6 +33,7 @@ import HeaderActions from './components/HeaderActions';
 import ChatPanel from './components/ChatPanel';
 import PatientPortal from './components/PatientPortal';
 import WebLoginScreen from './components/WebLoginScreen';
+import ClinicFirstRunSetupModal from './components/ClinicFirstRunSetupModal';
 import { AppointmentActionsMenu, DoctorAvatar, LanguageDropdown, ThemeDropdown } from './components/AppControls';
 import { SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
@@ -96,6 +97,18 @@ export default function App() {
     return getCachedPortalRole(getTelegramUser()?.id) || 'checking';
   });
   const [authMode, setAuthMode] = useState('none');
+  const [activeClinicMeta, setActiveClinicMeta] = useState(null);
+  const [firstSetupDismissed, setFirstSetupDismissed] = useState(false);
+  const [openSignupMode] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const modeParam = new URLSearchParams(window.location.search).get('mode')?.trim().toLowerCase();
+      const startParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
+      return modeParam === 'register' || modeParam === 'signup' || startParam === 'register';
+    } catch {
+      return false;
+    }
+  });
   const pwaInstall = usePwaInstall();
   const [portalRoleError, setPortalRoleError] = useState('');
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
@@ -808,6 +821,7 @@ export default function App() {
         }
         if (res?.data?.clinic?.slug) {
           setActiveClinicSlug(res.data.clinic.slug);
+          setActiveClinicMeta(res.data.clinic);
         }
         if (res?.data?.member?.id) {
           setNewAppt((prev) => (prev.doctor_id ? prev : { ...prev, doctor_id: String(res.data.member.id) }));
@@ -842,6 +856,10 @@ export default function App() {
         setAuthMode('telegram');
         setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
         setCurrentMember(res?.data?.member || null);
+        if (res?.data?.clinic?.slug) {
+          setActiveClinicSlug(res.data.clinic.slug);
+          setActiveClinicMeta(res.data.clinic);
+        }
         if (res?.data?.subscription) {
           setSubscriptionInfo(res.data.subscription);
         }
@@ -870,18 +888,23 @@ export default function App() {
   }, [syncLanguageFromBackend]);
 
   const handleWebLoginSuccess = useCallback((payload) => {
-    saveWebAuthToken(payload.token);
+    const inTg = Boolean(getTelegramInitData());
+    if (payload?.token && !inTg) {
+      saveWebAuthToken(payload.token);
+    }
     if (payload?.clinic?.slug) {
       setActiveClinicSlug(payload.clinic.slug);
+      setActiveClinicMeta(payload.clinic);
     }
-    setAuthMode('web_token');
+    setAuthMode(inTg ? 'telegram' : 'web_token');
     setStaffRole(payload?.staff_role || 'DENTIST');
-    setCurrentMember(payload?.member || null);
+    setCurrentMember(payload?.member || payload?.admin_member || null);
     if (payload?.subscription) {
       setSubscriptionInfo(payload.subscription);
     }
-    if (payload?.member?.id) {
-      setNewAppt((prev) => ({ ...prev, doctor_id: String(payload.member.id) }));
+    const memberObj = payload?.member || payload?.admin_member;
+    if (memberObj?.id) {
+      setNewAppt((prev) => ({ ...prev, doctor_id: String(memberObj.id) }));
     }
     hasLoadedDentistDataRef.current = false;
     setActiveTab('today');
@@ -902,6 +925,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (openSignupMode && !getWebAuthToken()) {
+      setPortalRole('web_login');
+      return;
+    }
     if (getTelegramInitData()) {
       const hasCachedRole = Boolean(getCachedPortalRole(getTelegramUser()?.id));
       void resolvePortalRole({ background: hasCachedRole });
@@ -910,7 +937,7 @@ export default function App() {
     } else {
       void resolvePortalRole({ background: true });
     }
-  }, [resolvePortalRole]);
+  }, [openSignupMode, resolvePortalRole]);
 
   // Dastlabki yuklanish (faqat Dentist CRM uchun — keshdan darhol ko'rsatib, parallel fon yangilash)
   useEffect(() => {
@@ -3326,6 +3353,8 @@ export default function App() {
         t={t}
         onLoginSuccess={handleWebLoginSuccess}
         pwaInstall={pwaInstall}
+        initialMode={openSignupMode ? 'signup' : 'password'}
+        inTelegram={Boolean(getTelegramInitData())}
       />
     );
   }
@@ -5316,6 +5345,41 @@ export default function App() {
       />
       </div>
       {onboardingOverlay}
+      {(() => {
+        if (portalRole !== 'dentist' || staffRole !== 'CLINIC_ADMIN' || firstSetupDismissed || !sharedProfile) {
+          return null;
+        }
+        const clinicSlugKey = `first_setup_done_${activeClinicMeta?.slug || 'default'}`;
+        let alreadyDone = false;
+        try {
+          alreadyDone = window.localStorage.getItem(clinicSlugKey) === '1';
+        } catch {
+          alreadyDone = false;
+        }
+        const needsSetup = !alreadyDone && !String(sharedProfile.phone || '').trim() && (
+          !String(sharedProfile.doctor_name || '').trim() || sharedProfile.doctor_name === DEFAULT_DOCTOR_PROFILE.name
+        );
+        if (!needsSetup) return null;
+        const markDone = () => {
+          setFirstSetupDismissed(true);
+          try {
+            window.localStorage.setItem(clinicSlugKey, '1');
+          } catch {
+            // ignore storage errors
+          }
+        };
+        return (
+          <ClinicFirstRunSetupModal
+            t={t}
+            sharedProfile={sharedProfile}
+            onCompleted={(updated) => {
+              setSharedProfile(updated);
+              markDone();
+            }}
+            onSkip={markDone}
+          />
+        );
+      })()}
     </>
   );
 }

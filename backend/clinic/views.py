@@ -33,6 +33,7 @@ from .models import (
     ClinicMember,
     ClinicSubscription,
     SUBSCRIPTION_PLANS,
+    StaffAuthSession,
     SubscriptionInvoice,
     Patient,
     Appointment,
@@ -1822,10 +1823,17 @@ def clinic_register_view(request):
         )
         DentalService.ensure_defaults(clinic=clinic)
         PromoBanner.ensure_defaults(clinic=clinic)
+        session, raw_token = StaffAuthSession.issue_for_member(
+            admin_member,
+            device_name=str(data.get('device_name') or request.headers.get('User-Agent', '')[:120]).strip(),
+        )
 
     shared_bot = get_bot_username(clinic=None)
+    admin_summary = ClinicMemberSummarySerializer(admin_member).data
     return Response(
         {
+            'token': raw_token,
+            'expires_at': session.expires_at,
             'clinic': {
                 'id': clinic.id,
                 'slug': clinic.slug,
@@ -1834,7 +1842,9 @@ def clinic_register_view(request):
                 'address': clinic.address,
             },
             'subscription': ClinicSubscriptionSerializer(subscription).data,
-            'admin_member': ClinicMemberSummarySerializer(admin_member).data,
+            'staff_role': admin_member.role,
+            'member': admin_summary,
+            'admin_member': admin_summary,
             'shared_bot_link': (
                 f'https://t.me/{shared_bot}?start=clinic_{clinic.slug}'
                 if shared_bot

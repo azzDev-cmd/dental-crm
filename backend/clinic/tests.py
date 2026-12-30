@@ -3500,11 +3500,36 @@ class WebAuthTests(APITestCase):
                 'phone': '+998905556677',
                 'admin_name': 'Dr. Jamshid',
                 'admin_password': 'strongpassword',
+                'admin_telegram_user_id': 998877,
             },
             format='json',
         )
         self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
         self.assertTrue(reg.data['admin_member']['has_web_password'])
+        # Register auto-issues a valid Bearer token for immediate login
+        self.assertTrue(bool(reg.data.get('token')))
+        me_res = self.client.get(
+            reverse('web-auth-me'),
+            HTTP_AUTHORIZATION=f"Bearer {reg.data['token']}",
+        )
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_res.data['clinic']['slug'], 'yangi-klinika')
+
+        # Shared Mini App routes registered admin directly to their own clinic when no slug is passed
+        init_payload = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({'id': 998877, 'first_name': 'Jamshid'}),
+        }
+        dcs = '\n'.join(f'{k}={v}' for k, v in sorted(init_payload.items()))
+        sk = hmac.new(b'WebAppData', b'888888:web-auth-test-bot', hashlib.sha256).digest()
+        init_payload['hash'] = hmac.new(sk, dcs.encode(), hashlib.sha256).hexdigest()
+        role_res = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=urlencode(init_payload),
+        )
+        self.assertEqual(role_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(role_res.data['role'], 'dentist')
+        self.assertEqual(role_res.data['clinic']['slug'], 'yangi-klinika')
 
         login = self.client.post(
             reverse('web-auth-login'),
@@ -3513,3 +3538,11 @@ class WebAuthTests(APITestCase):
         )
         self.assertEqual(login.status_code, status.HTTP_200_OK)
         self.assertEqual(login.data['clinic']['slug'], 'yangi-klinika')
+
+    def test_reset_clinic_data_command_isolates_target_clinic(self):
+        call_command('reset_clinic_data', clinic='web-alpha', reset_profile=True, yes=True)
+        self.assertEqual(Patient.objects.filter(clinic=self.clinic_a).count(), 0)
+        self.assertEqual(Patient.objects.filter(clinic=self.clinic_b).count(), 1)
+        profile_a = ClinicProfile.objects.get(clinic=self.clinic_a)
+        self.assertEqual(profile_a.doctor_name, '')
+        self.assertEqual(profile_a.phone, '')
