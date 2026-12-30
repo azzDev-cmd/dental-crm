@@ -3,7 +3,7 @@ from datetime import date
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from clinic.models import Patient
+from clinic.models import Clinic, Patient
 
 DEMO_SEED_TAG = '[DEMO_SEED]'
 
@@ -219,8 +219,10 @@ class Command(BaseCommand):
         created_count = 0
         existing_count = 0
 
+        default_clinic = Clinic.get_default()
         for item in DEMO_PATIENTS:
             _, created = Patient.objects.get_or_create(
+                clinic=default_clinic,
                 phone=item['phone'],
                 defaults={
                     'first_name': item['first_name'],

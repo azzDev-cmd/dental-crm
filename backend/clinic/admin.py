@@ -10,7 +10,19 @@ from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth.models import Group
 from unfold.admin import ModelAdmin, TabularInline
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, DentalService, PromoBanner, ChatMessage
+from .models import (
+    Clinic,
+    ClinicMember,
+    ClinicSubscription,
+    Patient,
+    Appointment,
+    Treatment,
+    Payment,
+    ClinicProfile,
+    DentalService,
+    PromoBanner,
+    ChatMessage,
+)
 
 
 admin.site.site_header = "Dental CRM Admin"
@@ -58,14 +70,66 @@ class PaymentInline(TabularInline):
 
 
 # -------------------------------------------------------------
+# MULTI-TENANT SAAS MODELLAR
+# -------------------------------------------------------------
+
+class ClinicMemberInline(TabularInline):
+    model = ClinicMember
+    extra = 0
+    fields = ('full_name', 'role', 'specialty', 'telegram_user_id', 'commission_percent', 'is_active')
+
+
+class ClinicSubscriptionInline(TabularInline):
+    model = ClinicSubscription
+    extra = 0
+    can_delete = False
+    fields = ('plan', 'status', 'max_doctors', 'current_period_start', 'current_period_end', 'auto_renew')
+
+
+@admin.register(Clinic)
+class ClinicAdmin(ModelAdmin):
+    list_display = ('name', 'slug', 'phone', 'is_active', 'subscription_status', 'members_count', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name', 'slug', 'phone')
+    prepopulated_fields = {'slug': ('name',)}
+    inlines = [ClinicSubscriptionInline, ClinicMemberInline]
+
+    def subscription_status(self, obj):
+        sub = getattr(obj, 'subscription', None)
+        if sub is None:
+            return "-"
+        return f"{sub.get_plan_display()} ({sub.get_status_display()})"
+    subscription_status.short_description = "Obuna"
+
+    def members_count(self, obj):
+        return obj.members.filter(is_active=True).count()
+    members_count.short_description = "Faol xodimlar"
+
+
+@admin.register(ClinicMember)
+class ClinicMemberAdmin(ModelAdmin):
+    list_display = ('full_name', 'clinic', 'role', 'specialty', 'telegram_user_id', 'commission_percent', 'is_active')
+    list_filter = ('clinic', 'role', 'is_active')
+    search_fields = ('full_name', 'specialty', 'phone', 'clinic__name', 'clinic__slug')
+
+
+@admin.register(ClinicSubscription)
+class ClinicSubscriptionAdmin(ModelAdmin):
+    list_display = ('clinic', 'plan', 'status', 'max_doctors', 'current_period_end', 'auto_renew')
+    list_filter = ('plan', 'status', 'auto_renew')
+    search_fields = ('clinic__name', 'clinic__slug')
+
+
+# -------------------------------------------------------------
 # ASOSIY ADMIN MODELLAR
 # -------------------------------------------------------------
 
 @admin.register(Patient)
 class PatientAdmin(ModelAdmin):
-    list_display = ('full_name', 'phone', 'telegram_username', 'birth_date', 'display_balance', 'appointments_count', 'created_at_formatted')
+    list_display = ('full_name', 'clinic', 'phone', 'telegram_username', 'birth_date', 'display_balance', 'appointments_count', 'created_at_formatted')
     list_display_links = ('full_name',)
-    search_fields = ('first_name', 'last_name', 'phone', 'telegram_username')
+    list_filter = ('clinic',)
+    search_fields = ('first_name', 'last_name', 'phone', 'telegram_username', 'clinic__slug')
     readonly_fields = ('created_at', 'updated_at', 'display_total_cost', 'display_total_paid', 'display_balance')
     inlines = [AppointmentInline, PaymentInline]
     actions = ['generate_telegram_link']
@@ -163,8 +227,8 @@ class PatientAdmin(ModelAdmin):
 
 @admin.register(Appointment)
 class AppointmentAdmin(ModelAdmin):
-    list_display = ('patient_link', 'appointment_time_formatted', 'status_badge', 'complaint_or_note_short', 'total_price_formatted')
-    list_filter = ('status', 'appointment_time')
+    list_display = ('patient_link', 'clinic', 'doctor', 'appointment_time_formatted', 'status_badge', 'complaint_or_note_short', 'total_price_formatted')
+    list_filter = ('clinic', 'status', 'appointment_time')
     search_fields = ('patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note')
     autocomplete_fields = ('patient',)
     date_hierarchy = 'appointment_time'
@@ -231,8 +295,8 @@ class AppointmentAdmin(ModelAdmin):
 
 @admin.register(Treatment)
 class TreatmentAdmin(ModelAdmin):
-    list_display = ('procedure_name', 'tooth_badge', 'price_formatted', 'patient_name', 'performed_at_formatted')
-    list_filter = ('performed_at', 'tooth_number')
+    list_display = ('procedure_name', 'clinic', 'doctor', 'tooth_badge', 'price_formatted', 'patient_name', 'performed_at_formatted')
+    list_filter = ('clinic', 'performed_at', 'tooth_number')
     search_fields = ('procedure_name', 'appointment__patient__first_name', 'appointment__patient__last_name', 'appointment__patient__phone')
     autocomplete_fields = ('appointment',)
 
@@ -260,8 +324,8 @@ class TreatmentAdmin(ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(ModelAdmin):
-    list_display = ('patient', 'amount_paid_formatted', 'payment_method_badge', 'status', 'order_id', 'payment_date_formatted', 'appointment')
-    list_filter = ('payment_method', 'status', 'payment_date')
+    list_display = ('patient', 'clinic', 'amount_paid_formatted', 'payment_method_badge', 'status', 'order_id', 'payment_date_formatted', 'appointment')
+    list_filter = ('clinic', 'payment_method', 'status', 'payment_date')
     search_fields = ('patient__first_name', 'patient__last_name', 'patient__phone', 'order_id', 'external_id', 'transaction_id', 'note')
     autocomplete_fields = ('patient', 'appointment')
 
@@ -291,27 +355,29 @@ class PaymentAdmin(ModelAdmin):
 
 @admin.register(ClinicProfile)
 class ClinicProfileAdmin(ModelAdmin):
-    list_display = ('doctor_name', 'specialty', 'clinic_name', 'phone', 'telegram_username', 'updated_at')
+    list_display = ('doctor_name', 'clinic', 'specialty', 'clinic_name', 'phone', 'telegram_username', 'updated_at')
+    list_filter = ('clinic',)
     readonly_fields = ('updated_at',)
 
 
 @admin.register(DentalService)
 class DentalServiceAdmin(ModelAdmin):
-    list_display = ('name', 'key', 'duration_minutes', 'price', 'is_active', 'order')
-    list_filter = ('is_active',)
+    list_display = ('name', 'clinic', 'key', 'duration_minutes', 'price', 'is_active', 'order')
+    list_filter = ('clinic', 'is_active')
+    search_fields = ('name', 'key')
 
 
 @admin.register(PromoBanner)
 class PromoBannerAdmin(ModelAdmin):
-    list_display = ('title', 'badge', 'theme', 'action_type', 'is_active', 'order')
-    list_filter = ('is_active', 'theme', 'action_type')
-    search_fields = ('name', 'key')
+    list_display = ('title', 'clinic', 'badge', 'theme', 'action_type', 'is_active', 'order')
+    list_filter = ('clinic', 'is_active', 'theme', 'action_type')
+    search_fields = ('title', 'badge', 'description')
     ordering = ('order', 'id')
 
 
 @admin.register(ChatMessage)
 class ChatMessageAdmin(ModelAdmin):
-    list_display = ('patient', 'sender_role', 'text', 'is_read', 'created_at')
-    list_filter = ('sender_role', 'is_read')
+    list_display = ('patient', 'clinic', 'sender_role', 'text', 'is_read', 'created_at')
+    list_filter = ('clinic', 'sender_role', 'is_read')
     search_fields = ('patient__first_name', 'patient__last_name', 'text')
     ordering = ('-created_at',)

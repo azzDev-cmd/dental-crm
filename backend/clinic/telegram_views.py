@@ -12,6 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import Patient
+from .tenancy import get_request_clinic
 from .portal_views import (
     is_dentist_telegram_user,
     is_patient_profile_complete,
@@ -595,12 +596,13 @@ def telegram_webhook(request):
     incoming_last_name = str(telegram_user.get("last_name") or "").strip()
 
     command, token_payload = _parse_start_command(text)
+    clinic = get_request_clinic(request)
 
     if command != "/start":
-        if is_dentist_telegram_user(chat_id):
+        if is_dentist_telegram_user(chat_id, clinic=clinic):
             return JsonResponse({"ok": True, "role": "dentist"})
 
-        patient = Patient.objects.filter(telegram_chat_id=chat_id).first()
+        patient = Patient.objects.filter(clinic=clinic, telegram_chat_id=chat_id).first()
         if patient is None:
             try:
                 send_telegram_message(chat_id, _msg("uz", "start_hint"))
@@ -692,7 +694,7 @@ def telegram_webhook(request):
                     locked = Patient.objects.select_for_update().get(pk=patient.pk)
                     phone_owner = (
                         Patient.objects.select_for_update()
-                        .filter(phone__in=_phone_lookup_variants(normalized_phone))
+                        .filter(clinic=clinic, phone__in=_phone_lookup_variants(normalized_phone))
                         .exclude(pk=locked.pk)
                         .first()
                     )
@@ -852,7 +854,7 @@ def telegram_webhook(request):
         return JsonResponse({"ok": True, "linked": True})
 
     if not token_payload:
-        if is_dentist_telegram_user(chat_id):
+        if is_dentist_telegram_user(chat_id, clinic=clinic):
             reply = "Assalomu alaykum! Siz shifokor (Dentist CRM) sifatida tasdiqlandingiz. Boshqaruv panelini ochish uchun ilova tugmasini bosing."
             try:
                 send_telegram_message(
@@ -879,6 +881,7 @@ def telegram_webhook(request):
                 username=incoming_username,
                 first_name=incoming_first_name,
                 last_name=incoming_last_name,
+                clinic=clinic,
             )
             linked = patient is not None
             if patient is not None:
@@ -906,6 +909,7 @@ def telegram_webhook(request):
     try:
         with transaction.atomic():
             patient = Patient.objects.select_for_update().filter(
+                clinic=clinic,
                 telegram_link_token=token_payload,
                 telegram_link_expires_at__gt=now,
             ).first()
@@ -971,6 +975,7 @@ def telegram_link_webapp(request):
         return JsonResponse({"error": "Telegram Mini App ma'lumotlari tasdiqlanmadi."}, status=403)
 
     chat_id = auth_data["user_id"]
+    clinic = get_request_clinic(request)
     incoming_username = auth_data.get("username", "")
     incoming_display_name = f"{auth_data.get('first_name', '')} {auth_data.get('last_name', '')}".strip()[:128]
     token_payload = str(body.get("start_param") or body.get("token") or auth_data.get("start_param") or "").strip()
@@ -984,6 +989,7 @@ def telegram_link_webapp(request):
         with transaction.atomic():
             if token_payload:
                 patient = Patient.objects.select_for_update().filter(
+                    clinic=clinic,
                     telegram_link_token=token_payload,
                     telegram_link_expires_at__gt=now,
                 ).first()
@@ -1004,13 +1010,14 @@ def telegram_link_webapp(request):
                         linked = True
 
             if not linked and not conflict:
-                existing = Patient.objects.filter(telegram_chat_id=chat_id).first()
+                existing = Patient.objects.filter(clinic=clinic, telegram_chat_id=chat_id).first()
                 if existing is not None:
                     patient = existing
                     linked = True
                 elif incoming_username:
                     matches = list(
                         Patient.objects.select_for_update().filter(
+                            clinic=clinic,
                             telegram_username__iexact=incoming_username,
                             telegram_chat_id__isnull=True,
                         )[:2]

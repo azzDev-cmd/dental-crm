@@ -11,7 +11,8 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ChatMessage, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
+from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, DentalService, Patient, Payment, PromoBanner, Treatment
+from .tenancy import get_request_clinic
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -21,7 +22,9 @@ from .payment_gateways import (
 from .serializers import (
     AppointmentDetailSerializer,
     ChatMessageSerializer,
+    ClinicMemberSummarySerializer,
     ClinicProfileSerializer,
+    DOCTOR_ROLES,
     DentalServiceSerializer,
     PatientToothSerializer,
     PaymentSerializer,
@@ -32,16 +35,52 @@ from .serializers import (
 from .telegram import TelegramError, parse_verified_web_app_data
 
 
-def _get_active_portal_services():
-    DentalService.ensure_defaults()
-    services = DentalService.objects.filter(is_active=True).order_by('order', 'id')
+def _get_active_portal_services(clinic=None):
+    target = clinic or Clinic.get_default()
+    DentalService.ensure_defaults(clinic=target)
+    services = DentalService.objects.filter(clinic=target, is_active=True).order_by('order', 'id')
     return DentalServiceSerializer(services, many=True).data
 
 
-def _get_active_portal_banners():
-    PromoBanner.ensure_defaults()
-    banners = PromoBanner.objects.filter(is_active=True).order_by('order', 'id')
+def _get_active_portal_banners(clinic=None):
+    target = clinic or Clinic.get_default()
+    PromoBanner.ensure_defaults(clinic=target)
+    banners = PromoBanner.objects.filter(clinic=target, is_active=True).order_by('order', 'id')
     return PromoBannerSerializer(banners, many=True).data
+
+
+def _get_active_portal_doctors(clinic=None):
+    target = clinic or Clinic.get_default()
+    doctors = ClinicMember.objects.filter(
+        clinic=target,
+        is_active=True,
+        role__in=DOCTOR_ROLES,
+    ).order_by('id')
+    return ClinicMemberSummarySerializer(doctors, many=True).data
+
+
+def _resolve_portal_doctor(clinic, raw_doctor_id):
+    if raw_doctor_id in (None, '', 'any', 'all'):
+        return None, None
+    try:
+        doctor_pk = int(raw_doctor_id)
+    except (TypeError, ValueError):
+        return None, Response(
+            {'doctor_id': ["Shifokor ID noto'g'ri."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    doctor = ClinicMember.objects.filter(
+        pk=doctor_pk,
+        clinic=clinic,
+        is_active=True,
+        role__in=DOCTOR_ROLES,
+    ).first()
+    if doctor is None:
+        return None, Response(
+            {'doctor_id': ["Tanlangan shifokor ushbu klinikada topilmadi."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return doctor, None
 
 
 def _extract_init_data(request):
@@ -78,8 +117,17 @@ def _require_verified_telegram_user(request):
     return auth_data, None
 
 
-def is_dentist_telegram_user(user_id):
-    return user_id in settings.DENTIST_TELEGRAM_IDS
+def is_dentist_telegram_user(user_id, clinic=None):
+    target_clinic = clinic or Clinic.get_default()
+    if ClinicMember.objects.filter(
+        clinic=target_clinic,
+        telegram_user_id=user_id,
+        is_active=True,
+    ).exists():
+        return True
+    if target_clinic.slug == 'default':
+        return user_id in settings.DENTIST_TELEGRAM_IDS
+    return False
 
 
 def normalize_uz_phone(raw_phone):
@@ -111,12 +159,14 @@ def resolve_or_create_telegram_patient(
     first_name='',
     last_name='',
     token_payload='',
+    clinic=None,
 ):
     """
     Telegram foydalanuvchisi (chat_id) bo'yicha bemor profilini topadi,
-    token yoki username bilan bog'laydi yoki yangisini yaratadi.
+    token yoki username bilan bog'laydi yoki yangisini yaratadi (klinika bo'yicha izolyatsiyalangan).
     Returns (patient, created, conflict_message).
     """
+    target_clinic = clinic or Clinic.get_default()
     clean_username = str(username or '').strip().lstrip('@')
     clean_first = str(first_name or '').strip()[:100]
     clean_last = str(last_name or '').strip()[:100]
@@ -129,6 +179,7 @@ def resolve_or_create_telegram_patient(
             token_patient = (
                 Patient.objects.select_for_update()
                 .filter(
+                    clinic=target_clinic,
                     telegram_link_token=clean_token,
                     telegram_link_expires_at__gt=now,
                 )
@@ -150,7 +201,10 @@ def resolve_or_create_telegram_patient(
                 token_patient.save(update_fields=update_fields)
                 return token_patient, False, None
 
-        existing = Patient.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
+        existing = Patient.objects.select_for_update().filter(
+            clinic=target_clinic,
+            telegram_chat_id=chat_id,
+        ).first()
         if existing is not None:
             update_fields = []
             if clean_username and existing.telegram_username != clean_username:
@@ -166,6 +220,7 @@ def resolve_or_create_telegram_patient(
         if clean_username:
             matches = list(
                 Patient.objects.select_for_update().filter(
+                    clinic=target_clinic,
                     telegram_username__iexact=clean_username,
                     telegram_chat_id__isnull=True,
                 )[:2]
@@ -180,6 +235,7 @@ def resolve_or_create_telegram_patient(
 
         fallback_first = clean_first or clean_username or f"Mijoz {str(chat_id)[-4:]}"
         created_patient = Patient.objects.create(
+            clinic=target_clinic,
             first_name=fallback_first,
             last_name=clean_last,
             phone=None,
@@ -192,8 +248,9 @@ def resolve_or_create_telegram_patient(
 
 def _build_portal_payload(patient):
     patient_obj = (
-        Patient.objects.prefetch_related(
+        Patient.objects.select_related('clinic').prefetch_related(
             'appointments__patient',
+            'appointments__doctor',
             'appointments__treatments__payments',
             'appointments__payments',
             'payments__treatment__appointment',
@@ -259,10 +316,12 @@ def _build_portal_payload(patient):
             unpaid_services_count += 1
 
     balance_due = paid_deposits - service_charges
-    clinic = ClinicProfile.get_solo()
+    tenant_clinic = patient_obj.clinic
+    clinic_profile = ClinicProfile.get_for_clinic(tenant_clinic)
 
     unread_dentist_qs = (
         ChatMessage.objects.filter(
+            clinic=tenant_clinic,
             patient=patient_obj,
             sender_role=ChatMessage.SenderRole.DENTIST,
             is_read=False,
@@ -299,9 +358,10 @@ def _build_portal_payload(patient):
         'treatments': TreatmentSerializer(treatments, many=True).data,
         'payments': PaymentSerializer(payments, many=True).data,
         'teeth': PatientToothSerializer(patient_obj.teeth.all(), many=True).data,
-        'clinic': ClinicProfileSerializer(clinic).data,
-        'services': _get_active_portal_services(),
-        'banners': _get_active_portal_banners(),
+        'clinic': ClinicProfileSerializer(clinic_profile).data,
+        'doctors': _get_active_portal_doctors(tenant_clinic),
+        'services': _get_active_portal_services(tenant_clinic),
+        'banners': _get_active_portal_banners(tenant_clinic),
         'unread_chat_count': unread_chat_count,
         'unread_chat_messages': ChatMessageSerializer(unread_chat_messages, many=True).data,
     }
@@ -322,33 +382,34 @@ def _parse_hhmm_to_time(raw_value, fallback_hour, fallback_minute=0):
     return time(fallback_hour, fallback_minute)
 
 
-def _get_clinic_schedule():
-    clinic = ClinicProfile.get_solo()
+def _get_clinic_schedule(clinic=None, doctor=None):
+    target_clinic = clinic or Clinic.get_default()
+    schedule_source = doctor if doctor is not None else ClinicProfile.get_for_clinic(target_clinic)
     default_start_h = getattr(settings, 'PORTAL_WORK_START_HOUR', 9)
     default_end_h = getattr(settings, 'PORTAL_WORK_END_HOUR', 19)
     default_break_start_h = getattr(settings, 'PORTAL_BREAK_START_HOUR', 13)
     default_break_end_h = getattr(settings, 'PORTAL_BREAK_END_HOUR', 14)
 
-    work_start = _parse_hhmm_to_time(clinic.work_start_time, default_start_h) or time(default_start_h, 0)
-    work_end = _parse_hhmm_to_time(clinic.work_end_time, default_end_h) or time(default_end_h, 0)
+    work_start = _parse_hhmm_to_time(schedule_source.work_start_time, default_start_h) or time(default_start_h, 0)
+    work_end = _parse_hhmm_to_time(schedule_source.work_end_time, default_end_h) or time(default_end_h, 0)
     if work_start >= work_end:
         work_start = time(default_start_h, 0)
         work_end = time(default_end_h, 0)
 
-    has_break = bool((clinic.break_start_time or '').strip()) and bool((clinic.break_end_time or '').strip())
-    break_start = _parse_hhmm_to_time(clinic.break_start_time, default_break_start_h) if has_break else None
-    break_end = _parse_hhmm_to_time(clinic.break_end_time, default_break_end_h) if has_break else None
+    has_break = bool((schedule_source.break_start_time or '').strip()) and bool((schedule_source.break_end_time or '').strip())
+    break_start = _parse_hhmm_to_time(schedule_source.break_start_time, default_break_start_h) if has_break else None
+    break_end = _parse_hhmm_to_time(schedule_source.break_end_time, default_break_end_h) if has_break else None
     if break_start and break_end and break_start >= break_end:
         break_start = None
         break_end = None
 
-    raw_days = clinic.working_days
+    raw_days = schedule_source.working_days
     if isinstance(raw_days, list):
         working_days = [int(d) for d in raw_days if isinstance(d, (int, str)) and str(d).isdigit() and 0 <= int(d) <= 6]
     else:
         working_days = [0, 1, 2, 3, 4, 5]
 
-    step_minutes = clinic.slot_step_minutes if clinic.slot_step_minutes in (15, 30, 45, 60) else 30
+    step_minutes = schedule_source.slot_step_minutes if schedule_source.slot_step_minutes in (15, 30, 45, 60) else 30
 
     return {
         'work_start': work_start,
@@ -360,9 +421,10 @@ def _get_clinic_schedule():
     }
 
 
-def _compute_slots_for_date(target_date, duration_minutes=30):
+def _compute_slots_for_date(target_date, duration_minutes=30, clinic=None, doctor=None):
+    target_clinic = clinic or Clinic.get_default()
     tz = timezone.get_current_timezone()
-    schedule = _get_clinic_schedule()
+    schedule = _get_clinic_schedule(clinic=target_clinic, doctor=doctor)
     work_start_t = schedule['work_start']
     work_end_t = schedule['work_end']
     break_start_t = schedule['break_start']
@@ -370,12 +432,21 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
     working_days = schedule['working_days']
     step_minutes = schedule['step_minutes']
 
-    work_hours_str = f"{work_start_t.strftime('%H:%M')}-{work_end_t.strftime('%H:%M')}"
-    break_hours_str = (
-        f"{break_start_t.strftime('%H:%M')}-{break_end_t.strftime('%H:%M')}"
-        if break_start_t and break_end_t
-        else ''
-    )
+    work_start_str = work_start_t.strftime('%H:%M')
+    work_end_str = work_end_t.strftime('%H:%M')
+    break_start_str = break_start_t.strftime('%H:%M') if break_start_t else ''
+    break_end_str = break_end_t.strftime('%H:%M') if break_end_t else ''
+    work_hours_str = f"{work_start_str}-{work_end_str}"
+    break_hours_str = f"{break_start_str}-{break_end_str}" if break_start_t and break_end_t else ''
+
+    meta = {
+        'doctor_id': doctor.id if doctor is not None else None,
+        'doctor_name': doctor.full_name if doctor is not None else None,
+        'work_start': work_start_str,
+        'work_end': work_end_str,
+        'break_start': break_start_str,
+        'break_end': break_end_str,
+    }
 
     if target_date.weekday() not in working_days:
         return {
@@ -385,6 +456,7 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
             'break_hours': break_hours_str,
             'is_day_off': True,
             'slots': [],
+            **meta,
         }
 
     day_start = timezone.make_aware(datetime.combine(target_date, work_start_t), tz)
@@ -396,14 +468,17 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
     calendar_day_end = calendar_day_start + timedelta(days=1)
 
     busy_intervals = []
-    appointments = (
+    appointments_qs = (
         Appointment.objects.filter(
+            clinic=target_clinic,
             appointment_time__gte=calendar_day_start,
             appointment_time__lt=calendar_day_end,
         )
         .exclude(status=Appointment.Status.CANCELLED)
-        .only('id', 'appointment_time', 'duration_minutes')
     )
+    if doctor is not None:
+        appointments_qs = appointments_qs.filter(doctor=doctor)
+    appointments = appointments_qs.only('id', 'appointment_time', 'duration_minutes')
     for appt in appointments:
         appt_start = timezone.localtime(appt.appointment_time, tz)
         appt_duration = max(15, int(appt.duration_minutes or 30))
@@ -439,6 +514,7 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
         'break_hours': break_hours_str,
         'is_day_off': False,
         'slots': slots,
+        **meta,
     }
 
 
@@ -446,11 +522,16 @@ def _compute_slots_for_date(target_date, duration_minutes=30):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def portal_role_view(request):
-    """Foydalanuvchi rolini (dentist yoki patient) aniqlaydi."""
+    """Foydalanuvchi rolini (dentist/admin/registratura yoki patient) aniqlaydi."""
+    clinic = get_request_clinic(request)
+    clinic_info = {'id': clinic.id, 'slug': clinic.slug, 'name': clinic.name}
     init_data = _extract_init_data(request)
     if not init_data:
         return Response({
             'role': 'dentist',
+            'staff_role': ClinicMember.Role.CLINIC_ADMIN,
+            'member': None,
+            'clinic': clinic_info,
             'in_telegram': False,
             'dentist_ids_configured': bool(settings.DENTIST_TELEGRAM_IDS),
         })
@@ -469,9 +550,17 @@ def portal_role_view(request):
         )
 
     user_id = auth_data['user_id']
-    if is_dentist_telegram_user(user_id):
+    if is_dentist_telegram_user(user_id, clinic=clinic):
+        member = ClinicMember.objects.filter(
+            clinic=clinic,
+            telegram_user_id=user_id,
+            is_active=True,
+        ).first()
         return Response({
             'role': 'dentist',
+            'staff_role': member.role if member is not None else ClinicMember.Role.CLINIC_ADMIN,
+            'member': ClinicMemberSummarySerializer(member).data if member is not None else None,
+            'clinic': clinic_info,
             'in_telegram': True,
             'telegram_user_id': user_id,
         })
@@ -483,6 +572,7 @@ def portal_role_view(request):
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
+            clinic=clinic,
         )
     except IntegrityError:
         return Response(
@@ -495,6 +585,7 @@ def portal_role_view(request):
 
     return Response({
         'role': 'patient',
+        'clinic': clinic_info,
         'in_telegram': True,
         'telegram_user_id': user_id,
         'patient_id': patient.id,
@@ -508,6 +599,7 @@ def portal_role_view(request):
 @permission_classes([AllowAny])
 def portal_me_view(request):
     """Mijozning o'z bemor kartasi, qabullari, muolajalari va balansini qaytaradi / yangilaydi."""
+    clinic = get_request_clinic(request)
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
@@ -519,6 +611,7 @@ def portal_me_view(request):
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
+            clinic=clinic,
         )
     except IntegrityError:
         return Response(
@@ -556,7 +649,7 @@ def portal_me_view(request):
                         {'phone': ["Telefon raqamini +998 XX XXX XX XX formatida kiriting."]},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
-                if Patient.objects.filter(phone=normalized_phone).exclude(pk=patient.pk).exists():
+                if Patient.objects.filter(clinic=clinic, phone=normalized_phone).exclude(pk=patient.pk).exists():
                     return Response(
                         {'phone': ["Ushbu telefon raqami boshqa bemor kartasiga bog'langan."]},
                         status=status.HTTP_409_CONFLICT,
@@ -635,7 +728,16 @@ def portal_available_slots_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    return Response(_compute_slots_for_date(target_date, duration_minutes), status=status.HTTP_200_OK)
+    clinic = get_request_clinic(request)
+    raw_doctor_id = request.query_params.get('doctor_id') or request.query_params.get('doctor')
+    doctor, doctor_err = _resolve_portal_doctor(clinic, raw_doctor_id)
+    if doctor_err is not None:
+        return doctor_err
+
+    return Response(
+        _compute_slots_for_date(target_date, duration_minutes, clinic=clinic, doctor=doctor),
+        status=status.HTTP_200_OK,
+    )
 
 
 @api_view(['POST'])
@@ -643,6 +745,7 @@ def portal_available_slots_view(request):
 @permission_classes([AllowAny])
 def portal_book_view(request):
     """Mijoz tomonidan bo'sh vaqtga yangi qabul (PENDING) yaratadi."""
+    clinic = get_request_clinic(request)
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
@@ -656,6 +759,7 @@ def portal_book_view(request):
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
+            clinic=clinic,
         )
     except IntegrityError:
         return Response(
@@ -688,8 +792,8 @@ def portal_book_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    DentalService.ensure_defaults()
-    active_services = list(DentalService.objects.filter(is_active=True).order_by('order', 'id'))
+    DentalService.ensure_defaults(clinic=clinic)
+    active_services = list(DentalService.objects.filter(clinic=clinic, is_active=True).order_by('order', 'id'))
     services_by_key = {item.key.lower(): item for item in active_services if item.key}
     services_by_name = {item.name.strip().lower(): item for item in active_services}
 
@@ -730,8 +834,12 @@ def portal_book_view(request):
         if service_price < 0:
             service_price = Decimal('0.00')
 
+    doctor, doctor_err = _resolve_portal_doctor(clinic, data.get('doctor_id') or data.get('doctor'))
+    if doctor_err is not None:
+        return doctor_err
+
     slot_end = slot_start + timedelta(minutes=duration_minutes)
-    schedule = _get_clinic_schedule()
+    schedule = _get_clinic_schedule(clinic=clinic, doctor=doctor)
     work_start_t = schedule['work_start']
     work_end_t = schedule['work_end']
     break_start_t = schedule['break_start']
@@ -785,7 +893,7 @@ def portal_book_view(request):
                     {'error': "Telefon raqamini +998 XX XXX XX XX formatida kiriting."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if Patient.objects.filter(phone=normalized_phone).exclude(pk=patient_locked.pk).exists():
+            if Patient.objects.filter(clinic=clinic, phone=normalized_phone).exclude(pk=patient_locked.pk).exists():
                 return Response(
                     {'error': "Ushbu telefon raqami boshqa bemorga tegishli."},
                     status=status.HTTP_409_CONFLICT,
@@ -802,16 +910,21 @@ def portal_book_view(request):
                 profile_fields.append('telegram_onboarding_step')
             patient_locked.save(update_fields=[*profile_fields, 'updated_at'])
 
-        # Serialize concurrent slot bookings via the singleton clinic profile row lock
-        ClinicProfile.objects.select_for_update().get(pk=ClinicProfile.get_solo().pk)
+        # Serialize concurrent slot bookings per doctor (or clinic profile when unassigned)
+        if doctor is not None:
+            ClinicMember.objects.select_for_update().get(pk=doctor.pk)
+        else:
+            ClinicProfile.objects.select_for_update().get(pk=ClinicProfile.get_for_clinic(clinic).pk)
         day_start = timezone.make_aware(datetime.combine(slot_date, time.min), tz)
         day_end = day_start + timedelta(days=1)
-        same_day_appts = (
+        same_day_qs = (
             Appointment.objects.select_for_update()
-            .filter(appointment_time__gte=day_start, appointment_time__lt=day_end)
+            .filter(clinic=clinic, appointment_time__gte=day_start, appointment_time__lt=day_end)
             .exclude(status=Appointment.Status.CANCELLED)
         )
-        for existing in same_day_appts:
+        if doctor is not None:
+            same_day_qs = same_day_qs.filter(doctor=doctor)
+        for existing in same_day_qs:
             existing_start = timezone.localtime(existing.appointment_time, tz)
             existing_end = existing_start + timedelta(minutes=max(15, int(existing.duration_minutes or 30)))
             if slot_start < existing_end and existing_start < slot_end:
@@ -821,6 +934,8 @@ def portal_book_view(request):
                 )
 
         appointment = Appointment.objects.create(
+            clinic=clinic,
+            doctor=doctor,
             patient=patient_locked,
             appointment_time=slot_start,
             duration_minutes=duration_minutes,
@@ -829,6 +944,8 @@ def portal_book_view(request):
         )
         if procedure_name:
             Treatment.objects.create(
+                clinic=clinic,
+                doctor=doctor,
                 appointment=appointment,
                 procedure_name=procedure_name,
                 price=service_price,
@@ -843,7 +960,7 @@ def portal_book_view(request):
     return Response(
         {
             'appointment': appointment_data,
-            'available_slots': _compute_slots_for_date(slot_date, duration_minutes),
+            'available_slots': _compute_slots_for_date(slot_date, duration_minutes, clinic=clinic, doctor=doctor),
             'portal': portal_data,
         },
         status=status.HTTP_201_CREATED,
@@ -855,6 +972,7 @@ def portal_book_view(request):
 @permission_classes([AllowAny])
 def portal_topup_view(request):
     """Mijoz balansini to'ldirish (Click / Payme / Karta)."""
+    clinic = get_request_clinic(request)
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
@@ -918,6 +1036,7 @@ def portal_topup_view(request):
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
+            clinic=clinic,
         )
     except IntegrityError:
         return Response(
@@ -940,6 +1059,7 @@ def portal_topup_view(request):
     with transaction.atomic():
         patient_locked = Patient.objects.select_for_update().get(pk=patient.pk)
         payment = Payment.objects.create(
+            clinic=clinic,
             patient=patient_locked,
             appointment=None,
             treatment=None,
@@ -970,22 +1090,24 @@ def portal_topup_view(request):
 _PATIENT_ID_BY_CHAT_ID = {}
 
 
-def _resolve_patient_id_fast(auth_data):
-    """Zero-query cached telegram_chat_id -> patient_id lookup for ultra-fast real-time chat."""
+def _resolve_patient_id_fast(auth_data, clinic=None):
+    """Zero-query cached (clinic_id, telegram_chat_id) -> patient_id lookup for tenant-safe real-time chat."""
+    target_clinic = clinic or Clinic.get_default()
     chat_id = auth_data.get('user_id')
+    cache_key = (target_clinic.id, chat_id)
     if chat_id is not None:
-        cached_pid = _PATIENT_ID_BY_CHAT_ID.get(chat_id)
+        cached_pid = _PATIENT_ID_BY_CHAT_ID.get(cache_key)
         if cached_pid:
             return cached_pid, None
         existing_id = (
-            Patient.objects.filter(telegram_chat_id=chat_id)
+            Patient.objects.filter(clinic=target_clinic, telegram_chat_id=chat_id)
             .values_list('id', flat=True)
             .first()
         )
         if existing_id is not None:
             if len(_PATIENT_ID_BY_CHAT_ID) > 2000:
                 _PATIENT_ID_BY_CHAT_ID.clear()
-            _PATIENT_ID_BY_CHAT_ID[chat_id] = existing_id
+            _PATIENT_ID_BY_CHAT_ID[cache_key] = existing_id
             return existing_id, None
 
     try:
@@ -995,6 +1117,7 @@ def _resolve_patient_id_fast(auth_data):
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
             token_payload=auth_data.get('start_param', ''),
+            clinic=target_clinic,
         )
     except IntegrityError:
         return None, Response(
@@ -1004,7 +1127,7 @@ def _resolve_patient_id_fast(auth_data):
     if conflict_msg:
         return None, Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
     if chat_id is not None and patient is not None:
-        _PATIENT_ID_BY_CHAT_ID[chat_id] = patient.id
+        _PATIENT_ID_BY_CHAT_ID[cache_key] = patient.id
     return patient.id, None
 
 
@@ -1027,11 +1150,12 @@ def _serialize_chat_rows(rows):
 @permission_classes([AllowAny])
 def portal_chat_messages_view(request):
     """Bemor uchun shifokor bilan minimal-query tezkor real-time chat."""
+    clinic = get_request_clinic(request)
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
 
-    patient_id, patient_err = _resolve_patient_id_fast(auth_data)
+    patient_id, patient_err = _resolve_patient_id_fast(auth_data, clinic=clinic)
     if patient_err is not None:
         return patient_err
 
@@ -1048,7 +1172,7 @@ def portal_chat_messages_view(request):
 
         if after_id is not None:
             new_rows = list(
-                ChatMessage.objects.filter(patient_id=patient_id, id__gt=after_id)
+                ChatMessage.objects.filter(clinic=clinic, patient_id=patient_id, id__gt=after_id)
                 .order_by('id')
                 .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
             )
@@ -1057,6 +1181,7 @@ def portal_chat_messages_view(request):
                 for r in new_rows
             ):
                 ChatMessage.objects.filter(
+                    clinic=clinic,
                     patient_id=patient_id,
                     sender_role=ChatMessage.SenderRole.DENTIST,
                     is_read=False,
@@ -1066,6 +1191,7 @@ def portal_chat_messages_view(request):
             if check_read:
                 read_up_to_id = (
                     ChatMessage.objects.filter(
+                        clinic=clinic,
                         patient_id=patient_id,
                         sender_role=ChatMessage.SenderRole.PATIENT,
                         is_read=True,
@@ -1087,7 +1213,7 @@ def portal_chat_messages_view(request):
             })
 
         recent_rows = list(
-            ChatMessage.objects.filter(patient_id=patient_id)
+            ChatMessage.objects.filter(clinic=clinic, patient_id=patient_id)
             .order_by('-id')
             .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
         )
@@ -1099,6 +1225,7 @@ def portal_chat_messages_view(request):
         ]
         if mark_read and unread_dentist_rows:
             ChatMessage.objects.filter(
+                clinic=clinic,
                 patient_id=patient_id,
                 sender_role=ChatMessage.SenderRole.DENTIST,
                 is_read=False,
@@ -1119,6 +1246,7 @@ def portal_chat_messages_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     msg = ChatMessage.objects.create(
+        clinic=clinic,
         patient_id=patient_id,
         sender_role=ChatMessage.SenderRole.PATIENT,
         text=text[:2000],
@@ -1142,15 +1270,17 @@ def portal_chat_messages_view(request):
 @permission_classes([AllowAny])
 def portal_chat_mark_read_view(request):
     """Bemor tomonidan shifokor xabarlarini o'qilgan deb belgilash."""
+    clinic = get_request_clinic(request)
     auth_data, err_response = _require_verified_telegram_user(request)
     if err_response is not None:
         return err_response
 
-    patient_id, patient_err = _resolve_patient_id_fast(auth_data)
+    patient_id, patient_err = _resolve_patient_id_fast(auth_data, clinic=clinic)
     if patient_err is not None:
         return patient_err
 
     updated = ChatMessage.objects.filter(
+        clinic=clinic,
         patient_id=patient_id,
         sender_role=ChatMessage.SenderRole.DENTIST,
         is_read=False,

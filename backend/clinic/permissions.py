@@ -1,18 +1,26 @@
 from django.conf import settings
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
+from .models import ClinicMember
 from .telegram import TelegramError, parse_verified_web_app_data
+from .tenancy import get_request_clinic
 
 
 def _is_verified_dentist_request(request):
     """
-    Verifies whether the incoming request comes from an authorized Dentist:
+    Verifies whether the incoming request comes from an authorized staff member
+    of the resolved tenant clinic:
     - If `X-Telegram-Init-Data` is provided, strictly validates HMAC signature and
-      checks `user_id in DENTIST_TELEGRAM_IDS` (blocking any Telegram patient).
+      checks `ClinicMember` for `request.clinic` (with legacy `DENTIST_TELEGRAM_IDS`
+      fallback ONLY on the `'default'` clinic).
     - If `X-Telegram-Init-Data` is absent:
-        * Allowed in local DEBUG mode or authenticated Django staff sessions.
-        * Denied in production when Telegram bot + DENTIST_TELEGRAM_IDS are configured.
+        * Superusers are always allowed.
+        * Staff users are allowed if they belong to `request.clinic` (or on `'default'`
+          when no staff memberships are configured).
+        * Allowed in local DEBUG mode.
+        * Denied in production when Telegram bot + dentist IDs / clinic members are configured.
     """
+    clinic = get_request_clinic(request)
     init_data = (request.headers.get('X-Telegram-Init-Data') or '').strip()
     dentist_ids = getattr(settings, 'DENTIST_TELEGRAM_IDS', frozenset())
 
@@ -21,38 +29,145 @@ def _is_verified_dentist_request(request):
             auth_data = parse_verified_web_app_data(init_data)
         except TelegramError:
             return False
-        if dentist_ids:
-            return auth_data.get('user_id') in dentist_ids
-        return True
+        if not auth_data:
+            return False
+
+        user_id = auth_data.get('user_id')
+        member = ClinicMember.objects.filter(
+            clinic=clinic,
+            telegram_user_id=user_id,
+            is_active=True,
+        ).first()
+        if member is not None:
+            request.clinic_member = member
+            return True
+
+        if clinic.slug == 'default':
+            if dentist_ids:
+                return user_id in dentist_ids
+            has_any_members = ClinicMember.objects.filter(clinic=clinic, is_active=True).exists()
+            return not has_any_members
+        return False
 
     user = getattr(request, 'user', None)
-    if user and getattr(user, 'is_authenticated', False) and getattr(user, 'is_staff', False):
-        return True
+    if user and getattr(user, 'is_authenticated', False):
+        if getattr(user, 'is_superuser', False):
+            return True
+        if getattr(user, 'is_staff', False):
+            if ClinicMember.objects.filter(clinic=clinic, user=user, is_active=True).exists():
+                return True
+            if clinic.slug == 'default' and not ClinicMember.objects.filter(
+                clinic=clinic, user__isnull=False, is_active=True
+            ).exists():
+                return True
+            return False
 
     if getattr(settings, 'DEBUG', False):
         return True
 
-    # In production, enforce Telegram initData when dentist IDs & bot token are configured
-    if getattr(settings, 'TELEGRAM_BOT_TOKEN', '') and dentist_ids:
+    # In production, enforce Telegram initData when dentist IDs & bot token or clinic members are configured
+    has_members = ClinicMember.objects.filter(clinic=clinic, is_active=True).exists()
+    if getattr(settings, 'TELEGRAM_BOT_TOKEN', '') and (
+        has_members or (clinic.slug == 'default' and dentist_ids)
+    ):
         return False
     return True
 
 
-class IsDentistAPI(BasePermission):
-    """Restricts Dentist CRM endpoints to verified dentists (or local DEBUG)."""
+def get_request_member(request):
+    """
+    Returns active ClinicMember for `request.clinic`, caching it on `request.clinic_member`.
+    Resolves from verified `X-Telegram-Init-Data` or authenticated `request.user`.
+    """
+    cached = getattr(request, 'clinic_member', None)
+    if cached is not None:
+        return cached
+    if getattr(request, '_clinic_member_resolved', False):
+        return None
 
-    message = "Ushbu bo'limga faqat klinika shifokori kira oladi."
+    clinic = get_request_clinic(request)
+    member = None
+    init_data = (request.headers.get('X-Telegram-Init-Data') or '').strip()
+
+    if init_data:
+        try:
+            auth_data = parse_verified_web_app_data(init_data)
+        except TelegramError:
+            auth_data = None
+        if auth_data and auth_data.get('user_id') is not None:
+            member = ClinicMember.objects.filter(
+                clinic=clinic,
+                telegram_user_id=auth_data['user_id'],
+                is_active=True,
+            ).first()
+    else:
+        user = getattr(request, 'user', None)
+        if user and getattr(user, 'is_authenticated', False):
+            member = ClinicMember.objects.filter(
+                clinic=clinic,
+                user=user,
+                is_active=True,
+            ).first()
+
+    request.clinic_member = member
+    request._clinic_member_resolved = True
+    return member
+
+
+def is_clinic_admin_request(request):
+    """
+    Returns True when the verified request belongs to a Clinic Admin (or superuser,
+    or legacy single-doctor default clinic / local DEBUG without explicit members).
+    """
+    if not _is_verified_dentist_request(request):
+        return False
+
+    user = getattr(request, 'user', None)
+    if user and getattr(user, 'is_authenticated', False) and getattr(user, 'is_superuser', False):
+        return True
+
+    member = get_request_member(request)
+    if member is not None:
+        return member.role == ClinicMember.Role.CLINIC_ADMIN
+
+    return True
+
+
+class IsDentistAPI(BasePermission):
+    """Restricts Dentist CRM endpoints to verified clinic staff (or local DEBUG)."""
+
+    message = "Ushbu bo'limga faqat klinika xodimi kira oladi."
 
     def has_permission(self, request, view):
         return _is_verified_dentist_request(request)
 
 
 class IsDentistWriteOrReadOnly(BasePermission):
-    """Allows public read-only GET (e.g. services/banners) and dentist-only writes."""
+    """Allows public read-only GET (e.g. services/banners) and staff-only writes."""
 
-    message = "O'zgartirish huquqi faqat klinika shifokorida mavjud."
+    message = "O'zgartirish huquqi faqat klinika xodimida mavjud."
 
     def has_permission(self, request, view):
         if request.method in SAFE_METHODS:
             return True
         return _is_verified_dentist_request(request)
+
+
+class IsClinicAdminAPI(BasePermission):
+    """Restricts endpoint to verified clinic admins (or legacy default-clinic owner)."""
+
+    message = "Ushbu amal faqat klinika admini uchun ruxsat etilgan."
+
+    def has_permission(self, request, view):
+        return is_clinic_admin_request(request)
+
+
+class IsClinicAdminWriteOrStaffReadOnly(BasePermission):
+    """Allows staff read-only GET and clinic-admin-only writes."""
+
+    message = "Xodimlarni o'zgartirish huquqi faqat klinika adminida mavjud."
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return _is_verified_dentist_request(request)
+        return is_clinic_admin_request(request)

@@ -16,8 +16,15 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
-from .models import Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
-from .permissions import IsDentistAPI, IsDentistWriteOrReadOnly
+from .models import ClinicMember, Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
+from .permissions import (
+    IsClinicAdminAPI,
+    IsClinicAdminWriteOrStaffReadOnly,
+    IsDentistAPI,
+    IsDentistWriteOrReadOnly,
+    get_request_member,
+)
+from .tenancy import get_request_clinic
 from .payment_gateways import (
     build_gateway_checkout_info,
     generate_payment_order_id,
@@ -25,6 +32,9 @@ from .payment_gateways import (
     handle_payme_webhook_request,
 )
 from .serializers import (
+    ClinicMemberSerializer,
+    ClinicMemberSummarySerializer,
+    DOCTOR_ROLES,
     PatientListSerializer,
     PatientDetailSerializer,
     AppointmentListSerializer,
@@ -68,7 +78,8 @@ class PatientViewSet(viewsets.ModelViewSet):
         return PatientListSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        clinic = get_request_clinic(self.request)
+        queryset = super().get_queryset().filter(clinic=clinic)
         if self.action == 'list':
             return queryset.annotate(
                 unpaid_services_count=Count(
@@ -113,6 +124,9 @@ class PatientViewSet(viewsets.ModelViewSet):
                 'teeth',
             )
         return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(clinic=get_request_clinic(self.request))
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -168,6 +182,7 @@ class PatientViewSet(viewsets.ModelViewSet):
                 patient=patient,
                 tooth_number=validated['tooth_number'],
                 defaults={
+                    'clinic': patient.clinic,
                     'status': validated.get('status', PatientTooth.Status.HEALTHY),
                     'note': validated.get('note', ''),
                 },
@@ -197,8 +212,9 @@ class PatientViewSet(viewsets.ModelViewSet):
             webhook_url = 'https://' + webhook_url[len('http://'):]
         webhook_configured = ensure_telegram_webhook(webhook_url)
 
+        clinic = get_request_clinic(request)
         with transaction.atomic():
-            patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk)
+            patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk, clinic=clinic)
             expires_at = timezone.now() + timedelta(minutes=30)
             token = secrets.token_urlsafe(32)
             patient.telegram_link_token = token
@@ -222,13 +238,13 @@ class PatientViewSet(viewsets.ModelViewSet):
 class AppointmentViewSet(viewsets.ModelViewSet):
     """
     Qabullar (uchrashuvlar) boshqaruvi:
-    - Barcha qabullar
+    - Barcha qabullar (rol bo'yicha shifokor o'z qabullarini, admin/registratura barchasini ko'radi)
     - Bugungi qabullar (/api/appointments/today/)
     - Haftalik qabullar (/api/appointments/this_week/)
     - Klinika statistikasi (/api/appointments/stats/)
     - Holatni o'zgartirish (/api/appointments/{id}/status/)
     """
-    queryset = Appointment.objects.select_related('patient').order_by('appointment_time')
+    queryset = Appointment.objects.select_related('patient', 'doctor').order_by('appointment_time')
     permission_classes = [IsDentistAPI]
     filter_backends = [filters.SearchFilter]
     search_fields = ['patient__first_name', 'patient__last_name', 'patient__phone', 'complaint_or_note']
@@ -238,8 +254,43 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             return AppointmentDetailSerializer
         return AppointmentListSerializer
 
+    def _resolve_doctor_filter(self, request, clinic):
+        member = get_request_member(request)
+        if member is not None and member.role == ClinicMember.Role.DENTIST:
+            return ('dentist_self', member.id)
+        raw_doctor = (
+            request.query_params.get('doctor')
+            or request.query_params.get('doctor_id')
+            or ''
+        ).strip().lower()
+        if not raw_doctor or raw_doctor == 'all':
+            return ('all', None)
+        if raw_doctor == 'unassigned':
+            return ('unassigned', None)
+        try:
+            return ('explicit', int(raw_doctor))
+        except (TypeError, ValueError):
+            return ('invalid', None)
+
+    def _apply_doctor_filter(self, queryset, doctor_filter):
+        mode, value = doctor_filter
+        if mode == 'dentist_self':
+            return queryset.filter(Q(doctor_id=value) | Q(doctor__isnull=True))
+        if mode == 'explicit':
+            return queryset.filter(doctor_id=value)
+        if mode == 'unassigned':
+            return queryset.filter(doctor__isnull=True)
+        if mode == 'invalid':
+            return queryset.none()
+        return queryset
+
     def get_queryset(self):
-        queryset = super().get_queryset()
+        clinic = get_request_clinic(self.request)
+        queryset = super().get_queryset().filter(clinic=clinic)
+        queryset = self._apply_doctor_filter(
+            queryset,
+            self._resolve_doctor_filter(self.request, clinic),
+        )
         if self.action in ['retrieve', 'update', 'partial_update']:
             queryset = queryset.prefetch_related('treatments__payments', 'payments')
         else:
@@ -271,9 +322,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        clinic = get_request_clinic(request)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        appointment = serializer.save()
+        save_kwargs = {'clinic': clinic}
+        if 'doctor_id' not in request.data and 'doctor' not in request.data:
+            member = get_request_member(request)
+            if member is not None and member.role in DOCTOR_ROLES:
+                save_kwargs['doctor'] = member
+        appointment = serializer.save(**save_kwargs)
         if appointment.status in (Appointment.Status.COMPLETED, Appointment.Status.CANCELLED):
             appointment.sync_status_effects(
                 procedure_name=request.data.get('procedure_name') or request.data.get('service_name'),
@@ -314,20 +371,33 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 {'error': 'Telegram Mini App tasdiqlanmadi.'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
-        if not settings.TELEGRAM_ADMIN_IDS:
-            return Response(
-                {'error': 'Eslatma yuborish uchun Telegram admin ID sozlanmagan.'},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
-            )
-        if telegram_user_id not in settings.TELEGRAM_ADMIN_IDS:
-            return Response(
-                {'error': 'Eslatma yuborish huquqi yo‘q.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
+        clinic = get_request_clinic(request)
+        is_member = ClinicMember.objects.filter(
+            clinic=clinic,
+            telegram_user_id=telegram_user_id,
+            is_active=True,
+        ).exists()
+        if not is_member:
+            if clinic.slug != 'default':
+                return Response(
+                    {'error': 'Eslatma yuborish huquqi yo‘q.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+            if not settings.TELEGRAM_ADMIN_IDS:
+                return Response(
+                    {'error': 'Eslatma yuborish uchun Telegram admin ID sozlanmagan.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
+            if telegram_user_id not in settings.TELEGRAM_ADMIN_IDS:
+                return Response(
+                    {'error': 'Eslatma yuborish huquqi yo‘q.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
         appointment = get_object_or_404(
             Appointment.objects.select_for_update().select_related('patient'),
-            pk=pk
+            pk=pk,
+            clinic=clinic,
         )
         if appointment.status == Appointment.Status.CANCELLED:
             return Response(
@@ -372,9 +442,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def cancel(self, request, pk=None):
+        clinic = get_request_clinic(request)
         appointment = get_object_or_404(
             Appointment.objects.select_for_update(),
-            pk=pk
+            pk=pk,
+            clinic=clinic,
         )
         appointment.status = Appointment.Status.CANCELLED
         appointment.save(update_fields=['status', 'updated_at'])
@@ -390,7 +462,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def plan_service(self, request):
         """Create an appointment and one or more planned treatments as one atomic operation."""
-        appointment_serializer = AppointmentListSerializer(data=request.data)
+        clinic = get_request_clinic(request)
+        appointment_serializer = AppointmentListSerializer(
+            data=request.data,
+            context={'request': request},
+        )
         appointment_serializer.is_valid(raise_exception=True)
 
         raw_treatments = request.data.get('treatments')
@@ -407,24 +483,35 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 },
             }]
 
-        appointment = appointment_serializer.save()
+        save_kwargs = {'clinic': clinic}
+        if 'doctor_id' not in request.data and 'doctor' not in request.data:
+            member = get_request_member(request)
+            if member is not None and member.role in DOCTOR_ROLES:
+                save_kwargs['doctor'] = member
+        appointment = appointment_serializer.save(**save_kwargs)
         for item in items_to_create:
             treatment_payload = {
                 'appointment': appointment.pk,
                 'procedure_name': item.get('procedure_name'),
                 'price': item.get('price'),
             }
-            for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value'):
+            for opt_field in ('tooth_number', 'original_price', 'discount_type', 'discount_value', 'doctor'):
                 if opt_field in item and item.get(opt_field) not in (None, ''):
                     treatment_payload[opt_field] = item.get(opt_field)
-            treatment_serializer = TreatmentSerializer(data=treatment_payload)
+            treatment_serializer = TreatmentSerializer(
+                data=treatment_payload,
+                context={'request': request},
+            )
             treatment_serializer.is_valid(raise_exception=True)
-            treatment_serializer.save(status=Treatment.Status.PLANNED)
+            treatment_save_kwargs = {'clinic': clinic, 'status': Treatment.Status.PLANNED}
+            if not treatment_serializer.validated_data.get('doctor') and appointment.doctor_id:
+                treatment_save_kwargs['doctor'] = appointment.doctor
+            treatment_serializer.save(**treatment_save_kwargs)
 
-        appointment_prefetched = Appointment.objects.select_related('patient').prefetch_related(
+        appointment_prefetched = Appointment.objects.select_related('patient', 'doctor').prefetch_related(
             'treatments__payments',
             'payments',
-        ).get(pk=appointment.pk)
+        ).get(pk=appointment.pk, clinic=clinic)
         return Response(
             AppointmentDetailSerializer(appointment_prefetched).data,
             status=status.HTTP_201_CREATED
@@ -489,7 +576,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             'results': data,
         })
 
-    def _build_stats_payload(self, selected_date):
+    def _build_stats_payload(self, selected_date, clinic, doctor_filter=None):
         now = timezone.now()
         tz = timezone.get_current_timezone()
         local_now = timezone.localtime(now, tz)
@@ -497,19 +584,24 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         selected_day_start = _aware_day_start(selected_date, tz)
         selected_day_end = _aware_day_start(selected_date + timedelta(days=1), tz)
 
-        appt_counts = Appointment.objects.filter(
+        day_appt_qs = Appointment.objects.filter(
+            clinic=clinic,
             appointment_time__gte=selected_day_start,
             appointment_time__lt=selected_day_end,
-        ).exclude(
-            status=Appointment.Status.CANCELLED
-        ).aggregate(
+        ).exclude(status=Appointment.Status.CANCELLED)
+        all_appt_qs = Appointment.objects.filter(clinic=clinic).exclude(status=Appointment.Status.CANCELLED)
+        if doctor_filter is not None:
+            day_appt_qs = self._apply_doctor_filter(day_appt_qs, doctor_filter)
+            all_appt_qs = self._apply_doctor_filter(all_appt_qs, doctor_filter)
+
+        appt_counts = day_appt_qs.aggregate(
             total=Count('id'),
             pending=Count('id', filter=Q(status=Appointment.Status.PENDING)),
             completed=Count('id', filter=Q(status=Appointment.Status.COMPLETED)),
         )
 
         # Tanlangan kundagi tushum (faqat kassaga kirgan depozitlar; xizmat balansidan yechishlar ikki marta qo'shilmaydi)
-        revenue_agg = _active_revenue_payments().aggregate(
+        revenue_agg = _active_revenue_payments(clinic=clinic).aggregate(
             selected_income=Sum(
                 'amount_paid',
                 filter=Q(payment_date__gte=selected_day_start, payment_date__lt=selected_day_end),
@@ -520,10 +612,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             ),
         )
 
-        total_patients = Patient.objects.count()
-        total_appointments = Appointment.objects.exclude(
-            status=Appointment.Status.CANCELLED
-        ).count()
+        total_patients = Patient.objects.filter(clinic=clinic).count()
+        total_appointments = all_appt_qs.count()
 
         return {
             'today': {
@@ -544,8 +634,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def dashboard(self, request):
         """
         Yagona tezkor Dashboard endpointi (1 ta HTTP so'rovda):
-        tanlangan kun qabullari + statistika + muddati o'tgan qabullar.
+        tanlangan kun qabullari + statistika + muddati o'tgan qabullar + shifokorlar ro'yxati.
         """
+        clinic = get_request_clinic(request)
+        doctor_filter = self._resolve_doctor_filter(request, clinic)
         today = timezone.localdate()
         selected_date_param = request.query_params.get('date')
         selected_date = parse_date(selected_date_param) if selected_date_param else today
@@ -560,8 +652,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         day_start = _aware_day_start(selected_date, tz)
         day_end = _aware_day_start(selected_date + timedelta(days=1), tz)
 
-        base_qs = Appointment.objects.select_related('patient').prefetch_related(
-            'treatments__payments'
+        base_qs = self._apply_doctor_filter(
+            Appointment.objects.filter(clinic=clinic).select_related('patient', 'doctor').prefetch_related(
+                'treatments__payments'
+            ),
+            doctor_filter,
         )
         day_appointments = base_qs.filter(
             appointment_time__gte=day_start,
@@ -579,7 +674,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
         day_data = self.get_serializer(day_appointments, many=True).data
         overdue_data = self.get_serializer(overdue_appointments, many=True).data
-        stats_data = self._build_stats_payload(selected_date)
+        stats_data = self._build_stats_payload(selected_date, clinic, doctor_filter=doctor_filter)
+        active_doctors = ClinicMember.objects.filter(
+            clinic=clinic,
+            is_active=True,
+            role__in=DOCTOR_ROLES,
+        ).order_by('id')
 
         return Response({
             'date': selected_date,
@@ -593,11 +693,14 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 'count': len(overdue_data),
                 'results': overdue_data,
             },
+            'doctors': ClinicMemberSummarySerializer(active_doctors, many=True).data,
         })
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """Shifokor boshqaruv paneli (Dashboard) uchun tezkor statistika"""
+        clinic = get_request_clinic(request)
+        doctor_filter = self._resolve_doctor_filter(request, clinic)
         today = timezone.localdate()
         selected_date_param = request.query_params.get('date')
         selected_date = parse_date(selected_date_param) if selected_date_param else today
@@ -606,15 +709,17 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 {'date': ["Sana YYYY-MM-DD formatida bo'lishi kerak."]},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        return Response(self._build_stats_payload(selected_date))
+        return Response(self._build_stats_payload(selected_date, clinic, doctor_filter=doctor_filter))
 
     @action(detail=True, methods=['patch', 'post'], url_path='status')
     @transaction.atomic
     def change_status(self, request, pk=None):
         """Qabul holatini tezkor o'zgartirish (masalan, Telegram Mini App tugmasi orqali)"""
+        clinic = get_request_clinic(request)
         appointment = get_object_or_404(
             Appointment.objects.select_for_update(),
-            pk=pk
+            pk=pk,
+            clinic=clinic,
         )
         new_status = request.data.get('status')
         if not new_status or new_status not in Appointment.Status.values:
@@ -631,7 +736,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         refreshed = Appointment.objects.select_related('patient').prefetch_related(
             'treatments__payments',
             'payments',
-        ).get(pk=appointment.pk)
+        ).get(pk=appointment.pk, clinic=clinic)
         return Response(AppointmentDetailSerializer(refreshed).data)
 
 
@@ -645,11 +750,20 @@ class TreatmentViewSet(viewsets.ModelViewSet):
     serializer_class = TreatmentSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        clinic = get_request_clinic(self.request)
+        queryset = super().get_queryset().filter(clinic=clinic)
         appointment_id = self.request.query_params.get('appointment')
         if appointment_id:
             queryset = queryset.filter(appointment_id=appointment_id)
         return queryset
+
+    def perform_create(self, serializer):
+        clinic = get_request_clinic(self.request)
+        save_kwargs = {'clinic': clinic}
+        appointment = serializer.validated_data.get('appointment')
+        if not serializer.validated_data.get('doctor') and appointment is not None and appointment.doctor_id:
+            save_kwargs['doctor'] = appointment.doctor
+        serializer.save(**save_kwargs)
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -686,9 +800,11 @@ class TreatmentViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post', 'patch'], url_path='complete')
     @transaction.atomic
     def complete(self, request, pk=None):
+        clinic = get_request_clinic(request)
         treatment = get_object_or_404(
             Treatment.objects.select_for_update().select_related('appointment'),
-            pk=pk
+            pk=pk,
+            clinic=clinic,
         )
         if (
             treatment.status == Treatment.Status.CANCELLED
@@ -758,7 +874,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        clinic = get_request_clinic(self.request)
+        queryset = super().get_queryset().filter(clinic=clinic)
         patient_id = self.request.query_params.get('patient')
         appointment_id = self.request.query_params.get('appointment')
         if patient_id:
@@ -769,6 +886,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        clinic = get_request_clinic(request)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         patient = serializer.validated_data['patient']
@@ -786,7 +904,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
             gateway_info = {'mode': 'manual', 'configured': True, 'payment_url': None}
             payment_status = Payment.Status.PAID
 
-        payment = serializer.save(order_id=order_id, status=payment_status)
+        payment = serializer.save(clinic=clinic, order_id=order_id, status=payment_status)
         response_data = _payment_response_data(payment)
         response_data.update({
             'order_id': payment.order_id,
@@ -808,11 +926,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], url_path='pay-treatment')
     @transaction.atomic
     def pay_treatment(self, request):
+        clinic = get_request_clinic(request)
         treatment = get_object_or_404(
             Treatment.objects.select_for_update().select_related(
                 'appointment', 'appointment__patient'
             ),
-            pk=request.data.get('treatment_id')
+            pk=request.data.get('treatment_id'),
+            clinic=clinic,
         )
         if (
             treatment.status == Treatment.Status.CANCELLED
@@ -841,6 +961,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
             )
 
         payment = Payment.objects.create(
+            clinic=clinic,
             patient=treatment.appointment.patient,
             appointment=treatment.appointment,
             treatment=treatment,
@@ -851,14 +972,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
         return Response(_payment_response_data(payment), status=status.HTTP_201_CREATED)
 
 
-def _active_revenue_payments():
+def _active_revenue_payments(clinic=None):
     """Kassaga kirgan faol to'lovlar (bekor qilingan qabul va balansdan yechishlarsiz)."""
-    return Payment.objects.filter(
+    qs = Payment.objects.filter(
         treatment__isnull=True,
         status=Payment.Status.PAID,
     ).exclude(
         appointment__status=Appointment.Status.CANCELLED
     )
+    if clinic is not None:
+        qs = qs.filter(clinic=clinic)
+    return qs
 
 
 def _aware_day_start(day_value, tz):
@@ -893,7 +1017,7 @@ def revenue_stats_view(request):
 
     tz = timezone.get_current_timezone()
     local_today = timezone.localdate()
-    payments_qs = _active_revenue_payments()
+    payments_qs = _active_revenue_payments(clinic=get_request_clinic(request))
 
     if period == 'weekly':
         week_start = local_today - timedelta(days=local_today.weekday())
@@ -1047,13 +1171,14 @@ def revenue_stats_view(request):
 @api_view(['GET', 'PUT', 'PATCH'])
 @permission_classes([IsDentistWriteOrReadOnly])
 def clinic_profile_view(request):
-    """Barcha qurilmalar uchun umumiy shifokor va klinika profili endpointi."""
+    """Har bir klinika uchun yagona shifokor va klinika profili endpointi."""
+    clinic = get_request_clinic(request)
     if request.method == 'GET':
-        profile = ClinicProfile.get_solo()
+        profile = ClinicProfile.get_for_clinic(clinic)
         return Response(ClinicProfileSerializer(profile).data)
 
     with transaction.atomic():
-        profile = ClinicProfile.get_solo()
+        profile = ClinicProfile.get_for_clinic(clinic)
         profile = ClinicProfile.objects.select_for_update().get(pk=profile.pk)
         serializer = ClinicProfileSerializer(
             profile,
@@ -1075,12 +1200,16 @@ class DentalServiceViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        DentalService.ensure_defaults()
-        queryset = DentalService.objects.all().order_by('order', 'id')
+        clinic = get_request_clinic(self.request)
+        DentalService.ensure_defaults(clinic=clinic)
+        queryset = DentalService.objects.filter(clinic=clinic).order_by('order', 'id')
         active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
         if active_only in ('1', 'true', 'yes'):
             queryset = queryset.filter(is_active=True)
         return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(clinic=get_request_clinic(self.request))
 
 
 class PromoBannerViewSet(viewsets.ModelViewSet):
@@ -1093,12 +1222,131 @@ class PromoBannerViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        PromoBanner.ensure_defaults()
-        queryset = PromoBanner.objects.all().order_by('order', 'id')
+        clinic = get_request_clinic(self.request)
+        PromoBanner.ensure_defaults(clinic=clinic)
+        queryset = PromoBanner.objects.filter(clinic=clinic).order_by('order', 'id')
         active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
         if active_only in ('1', 'true', 'yes'):
             queryset = queryset.filter(is_active=True)
         return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(clinic=get_request_clinic(self.request))
+
+
+class ClinicMemberViewSet(viewsets.ModelViewSet):
+    """
+    Klinika xodimlari va shifokorlar boshqaruvi:
+    - GET: barcha klinika xodimlari ko'ra oladi
+    - POST / PATCH / DELETE: faqat CLINIC_ADMIN
+    - GET /api/members/commissions/?month=YYYY-MM: oylik shifokor ulushlari hisobi
+    """
+    serializer_class = ClinicMemberSerializer
+    permission_classes = [IsClinicAdminWriteOrStaffReadOnly]
+    pagination_class = None
+
+    def get_queryset(self):
+        clinic = get_request_clinic(self.request)
+        queryset = ClinicMember.objects.filter(clinic=clinic).order_by('id')
+        role_param = str(self.request.query_params.get('role') or '').strip().upper()
+        if role_param in ClinicMember.Role.values:
+            queryset = queryset.filter(role=role_param)
+        active_only = str(self.request.query_params.get('active_only') or '').strip().lower()
+        if active_only in ('1', 'true', 'yes'):
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(clinic=get_request_clinic(self.request))
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='commissions',
+        permission_classes=[IsClinicAdminAPI],
+    )
+    def commissions(self, request):
+        clinic = get_request_clinic(request)
+        tz = timezone.get_current_timezone()
+        local_today = timezone.localdate()
+        month_param = (request.query_params.get('month') or '').strip()
+        if month_param:
+            try:
+                parsed_month = datetime.strptime(month_param, '%Y-%m')
+                year_val, month_val = parsed_month.year, parsed_month.month
+            except ValueError:
+                return Response(
+                    {'month': ["month YYYY-MM formatida bo'lishi kerak."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            year_val, month_val = local_today.year, local_today.month
+
+        month_start_date = datetime(year_val, month_val, 1).date()
+        next_month_date = (month_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
+        start_dt = _aware_day_start(month_start_date, tz)
+        end_dt = _aware_day_start(next_month_date, tz)
+
+        doctors = list(
+            ClinicMember.objects.filter(clinic=clinic, role__in=DOCTOR_ROLES).order_by('id')
+        )
+        agg_rows = (
+            Treatment.objects.filter(
+                clinic=clinic,
+                status=Treatment.Status.COMPLETED,
+                performed_at__gte=start_dt,
+                performed_at__lt=end_dt,
+            )
+            .exclude(appointment__status=Appointment.Status.CANCELLED)
+            .values('doctor_id')
+            .annotate(
+                completed_count=Count('id'),
+                total_revenue=Sum('price'),
+            )
+        )
+        agg_by_doctor = {row['doctor_id']: row for row in agg_rows}
+
+        items = []
+        grand_revenue = Decimal('0.00')
+        grand_commission = Decimal('0.00')
+        for doc in doctors:
+            stats = agg_by_doctor.get(doc.id) or {}
+            doc_revenue = Decimal(stats.get('total_revenue') or 0)
+            pct = Decimal(doc.commission_percent or 0)
+            commission_amt = (doc_revenue * pct / Decimal('100')).quantize(Decimal('0.01'))
+            grand_revenue += doc_revenue
+            grand_commission += commission_amt
+            items.append({
+                'doctor_id': doc.id,
+                'full_name': doc.full_name,
+                'role': doc.role,
+                'specialty': doc.specialty,
+                'commission_percent': float(pct),
+                'completed_count': int(stats.get('completed_count') or 0),
+                'total_revenue': float(doc_revenue),
+                'commission_amount': float(commission_amt),
+            })
+
+        return Response({
+            'month': f"{year_val:04d}-{month_val:02d}",
+            'total_revenue': float(grand_revenue),
+            'total_commission': float(grand_commission),
+            'items': items,
+        })
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def portal_doctors_view(request):
+    """Patient Portal uchun klinikadagi faol shifokorlar ro'yxati."""
+    clinic = get_request_clinic(request)
+    doctors = ClinicMember.objects.filter(
+        clinic=clinic,
+        is_active=True,
+        role__in=DOCTOR_ROLES,
+    ).order_by('id')
+    return Response(ClinicMemberSummarySerializer(doctors, many=True).data)
 
 
 @api_view(['GET'])
@@ -1106,8 +1354,9 @@ class PromoBannerViewSet(viewsets.ModelViewSet):
 @permission_classes([AllowAny])
 def portal_services_view(request):
     """Patient Portal uchun faol xizmatlar va narxlar ro'yxati."""
-    DentalService.ensure_defaults()
-    services = DentalService.objects.filter(is_active=True).order_by('order', 'id')
+    clinic = get_request_clinic(request)
+    DentalService.ensure_defaults(clinic=clinic)
+    services = DentalService.objects.filter(clinic=clinic, is_active=True).order_by('order', 'id')
     return Response(DentalServiceSerializer(services, many=True).data)
 
 
@@ -1147,8 +1396,9 @@ def _serialize_dentist_chat_rows(rows):
 @permission_classes([IsDentistAPI])
 def dentist_chat_threads_view(request):
     """Shifokor uchun SQL-agregatsiyalangan tezkor chat suhbatlari ro'yxati."""
+    clinic = get_request_clinic(request)
     agg_rows = list(
-        ChatMessage.objects.values('patient_id')
+        ChatMessage.objects.filter(clinic=clinic).values('patient_id')
         .annotate(
             last_id=Max('id'),
             unread_count=Count(
@@ -1165,7 +1415,7 @@ def dentist_chat_threads_view(request):
     unread_by_patient = {row['patient_id']: row['unread_count'] for row in agg_rows}
     last_msgs = {
         m.id: m
-        for m in ChatMessage.objects.filter(id__in=last_ids).select_related('patient')
+        for m in ChatMessage.objects.filter(clinic=clinic, id__in=last_ids).select_related('patient')
     }
 
     threads = []
@@ -1191,6 +1441,7 @@ def dentist_chat_threads_view(request):
     if total_unread > 0:
         unread_qs = (
             ChatMessage.objects.filter(
+                clinic=clinic,
                 sender_role=ChatMessage.SenderRole.PATIENT,
                 is_read=False,
             )
@@ -1210,6 +1461,7 @@ def dentist_chat_threads_view(request):
 @permission_classes([IsDentistAPI])
 def dentist_chat_messages_view(request):
     """Shifokor uchun minimal-query tezkor real-time chat xabarlari."""
+    clinic = get_request_clinic(request)
     if request.method == 'GET':
         patient_id_raw = request.query_params.get('patient_id')
         try:
@@ -1218,6 +1470,11 @@ def dentist_chat_messages_view(request):
             return Response(
                 {'error': 'patient_id parametri talab qilinadi.'},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not Patient.objects.filter(pk=patient_id, clinic=clinic).exists():
+            return Response(
+                {'error': 'Bemor topilmadi.'},
+                status=status.HTTP_404_NOT_FOUND,
             )
         mark_read = str(request.query_params.get('mark_read', '1')).strip().lower() not in ('0', 'false', 'no')
         check_read = str(request.query_params.get('check_read', '0')).strip().lower() in ('1', 'true', 'yes')
@@ -1231,7 +1488,7 @@ def dentist_chat_messages_view(request):
 
         if after_id is not None:
             new_rows = list(
-                ChatMessage.objects.filter(patient_id=patient_id, id__gt=after_id)
+                ChatMessage.objects.filter(clinic=clinic, patient_id=patient_id, id__gt=after_id)
                 .order_by('id')
                 .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
             )
@@ -1240,6 +1497,7 @@ def dentist_chat_messages_view(request):
                 for r in new_rows
             ):
                 ChatMessage.objects.filter(
+                    clinic=clinic,
                     patient_id=patient_id,
                     sender_role=ChatMessage.SenderRole.PATIENT,
                     is_read=False,
@@ -1249,6 +1507,7 @@ def dentist_chat_messages_view(request):
             if check_read:
                 read_up_to_id = (
                     ChatMessage.objects.filter(
+                        clinic=clinic,
                         patient_id=patient_id,
                         sender_role=ChatMessage.SenderRole.DENTIST,
                         is_read=True,
@@ -1266,7 +1525,7 @@ def dentist_chat_messages_view(request):
             })
 
         recent_rows = list(
-            ChatMessage.objects.filter(patient_id=patient_id)
+            ChatMessage.objects.filter(clinic=clinic, patient_id=patient_id)
             .order_by('-id')
             .values('id', 'patient_id', 'sender_role', 'text', 'is_read', 'created_at')[:100]
         )
@@ -1276,6 +1535,7 @@ def dentist_chat_messages_view(request):
             for r in recent_rows
         ):
             ChatMessage.objects.filter(
+                clinic=clinic,
                 patient_id=patient_id,
                 sender_role=ChatMessage.SenderRole.PATIENT,
                 is_read=False,
@@ -1300,8 +1560,15 @@ def dentist_chat_messages_view(request):
             {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    if not Patient.objects.filter(pk=patient_id, clinic=clinic).exists():
+        return Response(
+            {'error': 'Bemor topilmadi.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
     msg = ChatMessage.objects.create(
+        clinic=clinic,
         patient_id=patient_id,
+        sender_member=getattr(request, 'clinic_member', None),
         sender_role=ChatMessage.SenderRole.DENTIST,
         text=text[:2000],
         is_read=False,
@@ -1323,14 +1590,23 @@ def dentist_chat_messages_view(request):
 @permission_classes([IsDentistAPI])
 def dentist_chat_mark_read_view(request):
     """Shifokor tomonidan bemorning o'qilmagan xabarlarini o'qilgan deb belgilash."""
+    clinic = get_request_clinic(request)
     patient_id = request.data.get('patient_id')
-    if not patient_id:
+    try:
+        patient_id_int = int(patient_id)
+    except (TypeError, ValueError):
         return Response(
             {'error': 'patient_id talab qilinadi.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    if not Patient.objects.filter(pk=patient_id_int, clinic=clinic).exists():
+        return Response(
+            {'error': 'Bemor topilmadi.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
     updated = ChatMessage.objects.filter(
-        patient_id=patient_id,
+        clinic=clinic,
+        patient_id=patient_id_int,
         sender_role=ChatMessage.SenderRole.PATIENT,
         is_read=False,
     ).update(is_read=True)

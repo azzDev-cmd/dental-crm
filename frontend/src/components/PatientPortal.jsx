@@ -164,6 +164,7 @@ export default function PatientPortal({
 
   // Booking state
   const [selectedServiceKey, setSelectedServiceKey] = useState('checkup');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [selectedDate, setSelectedDate] = useState(() => getLocalDateString());
   const [slotsData, setSlotsData] = useState({ slots: [] });
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -246,6 +247,16 @@ export default function PatientPortal({
     }
   }, [initData, telegramUserId, onSyncLanguageFromServer, syncProfileDrafts, t]);
 
+  const doctors = useMemo(
+    () => (Array.isArray(portalData?.doctors) ? portalData.doctors : []),
+    [portalData?.doctors]
+  );
+  useEffect(() => {
+    if (doctors.length === 1 && !selectedDoctorId) {
+      setSelectedDoctorId(String(doctors[0].id));
+    }
+  }, [doctors, selectedDoctorId]);
+
   const services = useMemo(() => portalData?.services || [], [portalData?.services]);
   const selectedService = useMemo(
     () => services.find((item) => item.key === selectedServiceKey) || services[0] || null,
@@ -253,10 +264,20 @@ export default function PatientPortal({
   );
   const slotDuration = selectedService?.duration_minutes || 30;
 
-  const fetchAvailableSlots = useCallback(async (dateValue = selectedDate, durationValue = slotDuration) => {
+  const fetchAvailableSlots = useCallback(async (
+    dateValue = selectedDate,
+    durationValue = slotDuration,
+    doctorValue = selectedDoctorId
+  ) => {
     setSlotsLoading(true);
     try {
-      const res = await dentalApi.getPortalAvailableSlots(dateValue, durationValue, initData);
+      const res = await dentalApi.getPortalAvailableSlots(
+        dateValue,
+        durationValue,
+        initData,
+        {},
+        doctorValue || null
+      );
       const nextSlotsData = res?.data || { slots: [] };
       setSlotsData(nextSlotsData);
       setSelectedSlotTime((prev) => {
@@ -271,7 +292,7 @@ export default function PatientPortal({
     } finally {
       setSlotsLoading(false);
     }
-  }, [initData, selectedDate, slotDuration]);
+  }, [initData, selectedDate, slotDuration, selectedDoctorId]);
 
   useEffect(() => {
     const hasCached = Boolean(getCachedPortalMe(telegramUserId));
@@ -283,15 +304,15 @@ export default function PatientPortal({
   }, [fetchPortalMe, telegramUserId]);
 
   useEffect(() => {
-    void fetchAvailableSlots(selectedDate, slotDuration);
-  }, [fetchAvailableSlots, selectedDate, slotDuration]);
+    void fetchAvailableSlots(selectedDate, slotDuration, selectedDoctorId);
+  }, [fetchAvailableSlots, selectedDate, slotDuration, selectedDoctorId]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
       const tasks = [fetchPortalMe({ background: true })];
       if (activeTab === 'book') {
-        tasks.push(fetchAvailableSlots(selectedDate, slotDuration));
+        tasks.push(fetchAvailableSlots(selectedDate, slotDuration, selectedDoctorId));
       }
       await Promise.allSettled(tasks);
     } finally {
@@ -324,6 +345,7 @@ export default function PatientPortal({
           procedure_name: selectedService?.name || t('serviceCheckup'),
           duration_minutes: slotDuration,
           complaint_or_note: bookingNote.trim(),
+          ...(selectedDoctorId ? { doctor_id: Number(selectedDoctorId) } : {}),
           ...(isProfileIncomplete && bookingFirstName.trim()
             ? { first_name: bookingFirstName.trim() }
             : {}),
@@ -715,6 +737,60 @@ export default function PatientPortal({
                           <span className="shrink-0 text-sm font-bold text-sky-700 dark:text-sky-300">
                             {formatMoney(service.price)}
                           </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Doctor selector (Multi-Doctor Clinics) */}
+              {doctors.length > 1 && (
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t('chooseDoctor')}
+                  </p>
+                  <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDoctorId('');
+                        setBookingSuccess('');
+                      }}
+                      className={`flex shrink-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${
+                        !selectedDoctorId
+                          ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
+                          : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
+                      }`}
+                    >
+                      <Stethoscope className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t('anyDoctor')}</span>
+                    </button>
+                    {doctors.map((doc) => {
+                      const active = String(selectedDoctorId) === String(doc.id);
+                      return (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDoctorId(String(doc.id));
+                            setBookingSuccess('');
+                          }}
+                          className={`flex shrink-0 items-center gap-2 rounded-2xl border px-3 py-2 text-left transition ${
+                            active
+                              ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 shadow-sm dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-white'
+                              : 'border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
+                          }`}
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-500 to-cyan-600 text-[10px] font-bold text-white">
+                            {getInitials(doc.full_name)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold">{doc.full_name}</p>
+                            <p className="truncate text-[10px] opacity-75">
+                              {doc.work_start_time || '09:00'}–{doc.work_end_time || '19:00'}
+                            </p>
+                          </div>
                         </button>
                       );
                     })}
@@ -1191,6 +1267,12 @@ export default function PatientPortal({
                                 <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                                 <span>{formatDateTime(appt.appointment_time)}</span>
                               </p>
+                              {appt.doctor?.full_name && (
+                                <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                                  <Stethoscope className="h-3 w-3 shrink-0" />
+                                  <span>{appt.doctor.full_name}</span>
+                                </p>
+                              )}
                               {appt.complaint_or_note && (
                                 <p className="mt-1 text-xs leading-normal text-slate-600 dark:text-slate-300">
                                   {appt.complaint_or_note}
@@ -1236,9 +1318,16 @@ export default function PatientPortal({
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs leading-snug font-semibold text-slate-800 dark:text-slate-100">
-                              {formatDateTime(appt.appointment_time)}
-                            </p>
+                            <div className="min-w-0">
+                              <p className="text-xs leading-snug font-semibold text-slate-800 dark:text-slate-100">
+                                {formatDateTime(appt.appointment_time)}
+                              </p>
+                              {appt.doctor?.full_name && (
+                                <p className="mt-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
+                                  {appt.doctor.full_name}
+                                </p>
+                              )}
+                            </div>
                             <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
                               {badge.label}
                             </span>

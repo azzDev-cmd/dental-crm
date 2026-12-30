@@ -230,15 +230,37 @@ const api = axios.create({
   },
 });
 
+export const ACTIVE_CLINIC_SLUG_STORAGE_KEY = 'active_clinic_slug';
+
+export const getActiveClinicSlug = () => {
+  if (typeof window === 'undefined') return '';
+  try {
+    const querySlug = new URLSearchParams(window.location.search).get('clinic')?.trim().toLowerCase();
+    if (querySlug) {
+      window.localStorage.setItem(ACTIVE_CLINIC_SLUG_STORAGE_KEY, querySlug);
+      return querySlug;
+    }
+    return (window.localStorage.getItem(ACTIVE_CLINIC_SLUG_STORAGE_KEY) || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
 api.interceptors.request.use((config) => {
   const nextHeaders = config.headers || {};
   if (!nextHeaders['X-Telegram-Init-Data'] && typeof window !== 'undefined') {
     const tgInitData = window.Telegram?.WebApp?.initData || '';
     if (tgInitData) {
       nextHeaders['X-Telegram-Init-Data'] = tgInitData;
-      config.headers = nextHeaders;
     }
   }
+  if (!nextHeaders['X-Clinic-Slug']) {
+    const clinicSlug = getActiveClinicSlug();
+    if (clinicSlug) {
+      nextHeaders['X-Clinic-Slug'] = clinicSlug;
+    }
+  }
+  config.headers = nextHeaders;
   return config;
 });
 
@@ -381,11 +403,15 @@ const normalizeMoneyAmountString = (value) => {
 
 export const dentalApi = {
   // Statistika
-  getStats: async (date, config = {}) => {
+  getStats: async (date, config = {}, doctorId = null) => {
     try {
+      const params = {
+        ...(date ? { date } : {}),
+        ...(doctorId && doctorId !== 'all' ? { doctor: doctorId } : {}),
+      };
       const response = await withRetry(
         (attemptSignal) =>
-          api.get('/appointments/stats/', noCacheParams(date ? { date } : {}, config, attemptSignal)),
+          api.get('/appointments/stats/', noCacheParams(params, config, attemptSignal)),
         {
           retries: config.retries ?? 1,
           delayMs: config.retryDelayMs,
@@ -393,7 +419,7 @@ export const dentalApi = {
           signal: config.signal,
         }
       );
-      if (response?.data && typeof response.data === 'object') {
+      if (response?.data && typeof response.data === 'object' && (!doctorId || doctorId === 'all')) {
         saveCachedDashboard(date, { stats: response.data });
       }
       return response;
@@ -495,14 +521,18 @@ export const dentalApi = {
         signal: config.signal,
       }
     ),
-  getDashboard: async (date, config = {}) => {
+  getDashboard: async (date, config = {}, doctorId = null) => {
     if (dashboardEndpointSupported) {
       try {
+        const params = {
+          ...(date ? { date } : {}),
+          ...(doctorId && doctorId !== 'all' ? { doctor: doctorId } : {}),
+        };
         const response = await withRetry(
           (attemptSignal) =>
             api.get(
               '/appointments/dashboard/',
-              noCacheParams(date ? { date } : {}, config, attemptSignal)
+              noCacheParams(params, config, attemptSignal)
             ),
           {
             retries: config.retries ?? 1,
@@ -512,7 +542,7 @@ export const dentalApi = {
           }
         );
         const payload = response?.data;
-        if (date && payload) {
+        if (date && payload && (!doctorId || doctorId === 'all')) {
           saveCachedDashboard(date, {
             todayData: payload.appointments || null,
             stats: payload.stats || null,
@@ -985,14 +1015,39 @@ export const dentalApi = {
         ),
       config
     ),
-  getPortalAvailableSlots: (date, duration = 30, initData = '', config = {}) =>
+  getPortalAvailableSlots: (date, duration = 30, initData = '', config = {}, doctorId = null) =>
     api.get('/portal/available-slots/', {
-      ...noCacheParams({ date, duration }, config),
+      ...noCacheParams(
+        {
+          date,
+          duration,
+          ...(doctorId ? { doctor_id: doctorId } : {}),
+        },
+        config
+      ),
       headers: {
         ...(config.headers || {}),
         'X-Telegram-Init-Data': initData || '',
       },
     }),
+  getPortalDoctors: (initData = '', config = {}) =>
+    api.get('/portal/doctors/', {
+      ...noCacheParams({}, config),
+      headers: {
+        ...(config.headers || {}),
+        'X-Telegram-Init-Data': initData || '',
+      },
+    }),
+  getMembers: (params = {}, config = {}) =>
+    api.get('/members/', noCacheParams(params, config)),
+  createMember: (data, config = {}) =>
+    runMutationRequest((reqConfig) => api.post('/members/', data, reqConfig), config),
+  updateMember: (id, data, config = {}) =>
+    runMutationRequest((reqConfig) => api.patch(`/members/${id}/`, data, reqConfig), config),
+  deleteMember: (id, config = {}) =>
+    runMutationRequest((reqConfig) => api.delete(`/members/${id}/`, reqConfig), config),
+  getMemberCommissions: (month = '', config = {}) =>
+    api.get('/members/commissions/', noCacheParams(month ? { month } : {}, config)),
   bookPortalAppointment: (data, initData, config = {}) =>
     runMutationRequest(
       (reqConfig) =>

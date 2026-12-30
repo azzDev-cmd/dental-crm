@@ -1,6 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
+    ClinicMemberViewSet,
     PatientViewSet,
     AppointmentViewSet,
     TreatmentViewSet,
@@ -15,6 +16,7 @@ from .views import (
     dentist_chat_threads_view,
     health_check,
     payme_webhook_view,
+    portal_doctors_view,
     portal_services_view,
     revenue_stats_view,
 )
@@ -36,6 +38,7 @@ router.register(r'treatments', TreatmentViewSet, basename='treatment')
 router.register(r'payments', PaymentViewSet, basename='payment')
 router.register(r'services', DentalServiceViewSet, basename='service')
 router.register(r'banners', PromoBannerViewSet, basename='banner')
+router.register(r'members', ClinicMemberViewSet, basename='member')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
@@ -44,6 +47,7 @@ urlpatterns = [
     path('profile/', clinic_profile_view, name='clinic-profile'),
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
     path('portal/services/', portal_services_view, name='portal-services'),
+    path('portal/doctors/', portal_doctors_view, name='portal-doctors'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
     path('telegram/link-webapp/', telegram_link_webapp, name='telegram-link-webapp'),
     path('portal/role/', portal_role_view, name='portal-role'),

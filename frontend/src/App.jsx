@@ -38,6 +38,7 @@ import SaveActionButton from './components/SaveActionButton';
 import WorkingHoursCard from './components/WorkingHoursCard';
 import ProfileAccordionSection from './components/ProfileAccordionSection';
 import PromoBannersManager from './components/PromoBannersManager';
+import ClinicMembersManager from './components/ClinicMembersManager';
 import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -953,6 +954,10 @@ export default function App() {
   const [telegramLinkData, setTelegramLinkData] = useState(null);
   const [telegramLinkError, setTelegramLinkError] = useState('');
   const [promoBanners, setPromoBanners] = useState([]);
+  const [staffRole, setStaffRole] = useState('CLINIC_ADMIN');
+  const [currentMember, setCurrentMember] = useState(null);
+  const [clinicMembers, setClinicMembers] = useState([]);
+  const [selectedDoctorFilter, setSelectedDoctorFilter] = useState('all');
   const [promoBannersLoaded, setPromoBannersLoaded] = useState(false);
   const [closingModals, setClosingModals] = useState({
     patientDetails: false,
@@ -999,6 +1004,7 @@ export default function App() {
   // Yangi qabul formasi holati
   const [newAppt, setNewAppt] = useState({
     patient_id: '',
+    doctor_id: '',
     appointment_time: getLocalDateTimeValue(),
     complaint_or_note: '',
     procedure_name: '',
@@ -1074,7 +1080,7 @@ export default function App() {
 
   const fetchDashboardData = useCallback(async (
     date = selectedDate,
-    { background = false, retries, timeout } = {}
+    { background = false, retries, timeout, doctorFilter = selectedDoctorFilter } = {}
   ) => {
     const requestId = ++dashboardRequestId.current;
     if (!background) {
@@ -1091,7 +1097,7 @@ export default function App() {
       let unifiedResponse = null;
       let unifiedError = null;
       try {
-        unifiedResponse = await dentalApi.getDashboard(date, requestConfig);
+        unifiedResponse = await dentalApi.getDashboard(date, requestConfig, doctorFilter);
       } catch (err) {
         unifiedError = err;
       }
@@ -1110,17 +1116,22 @@ export default function App() {
             setStats(payload.stats);
             setRevenueRefreshTick((prev) => prev + 1);
           }
+          if (Array.isArray(payload.doctors)) {
+            setClinicMembers((prev) => (prev.length > 0 ? prev : payload.doctors));
+          }
           const nextOverdue = Array.isArray(payload.overdue?.results)
             ? payload.overdue.results
             : undefined;
           if (nextOverdue) {
             setOverdueAppointments(nextOverdue);
           }
-          saveCachedDashboard(date, {
-            todayData: nextTodayData,
-            stats: payload.stats || null,
-            overdueAppointments: nextOverdue,
-          });
+          if (!doctorFilter || doctorFilter === 'all') {
+            saveCachedDashboard(date, {
+              todayData: nextTodayData,
+              stats: payload.stats || null,
+              overdueAppointments: nextOverdue,
+            });
+          }
           setDashboardLoadError('');
           setDashboardLoadErrorDetail('');
         }
@@ -1233,7 +1244,7 @@ export default function App() {
         setLoading(false);
       }
     }
-  }, [selectedDate, t]);
+  }, [selectedDate, selectedDoctorFilter, t]);
 
   const fetchPatients = useCallback(async (
     query = '',
@@ -1397,6 +1408,13 @@ export default function App() {
       });
       syncLanguageFromBackend(res?.data?.preferred_language || res?.data?.language);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
+      if (nextRole === 'dentist') {
+        setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
+        setCurrentMember(res?.data?.member || null);
+        if (res?.data?.member?.id) {
+          setNewAppt((prev) => (prev.doctor_id ? prev : { ...prev, doctor_id: String(res.data.member.id) }));
+        }
+      }
       saveCachedPortalRole(tgUserId, nextRole);
       setPortalRole(nextRole);
       return nextRole;
@@ -1475,6 +1493,12 @@ export default function App() {
         retries: hasServicesCache ? 0 : 1,
         ...(hasServicesCache ? { timeout: 12000 } : {}),
       }),
+      dentalApi.getMembers()
+        .then((res) => {
+          const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
+          setClinicMembers(list);
+        })
+        .catch(() => {}),
     ]);
   }, [portalRole, fetchDashboardData, fetchPatients, fetchClinicProfile, fetchCatalogServices]);
 
@@ -1484,12 +1508,14 @@ export default function App() {
       isFirstDateEffectRef.current = false;
       return;
     }
-    const cachedDashboard = getCachedDashboard(selectedDate);
-    if (cachedDashboard?.todayData) {
-      setTodayData(cachedDashboard.todayData);
+    if (selectedDoctorFilter === 'all') {
+      const cachedDashboard = getCachedDashboard(selectedDate);
+      if (cachedDashboard?.todayData) {
+        setTodayData(cachedDashboard.todayData);
+      }
     }
-    fetchDashboardData(selectedDate);
-  }, [portalRole, selectedDate, fetchDashboardData]);
+    fetchDashboardData(selectedDate, { doctorFilter: selectedDoctorFilter });
+  }, [portalRole, selectedDate, selectedDoctorFilter, fetchDashboardData]);
 
   useEffect(() => {
     let midnightTimeout;
@@ -2081,6 +2107,7 @@ export default function App() {
 
     const payload = {
       patient_id: newAppt.patient_id,
+      ...(newAppt.doctor_id ? { doctor_id: Number(newAppt.doctor_id) } : {}),
       appointment_time: newAppt.appointment_time,
       complaint_or_note: newAppt.complaint_or_note,
       procedure_name: treatmentsToCreate[0].procedure_name,
@@ -2108,6 +2135,7 @@ export default function App() {
         const createdAppointment = response?.data || verified?.appointment || null;
         setNewAppt({
           patient_id: '',
+          doctor_id: currentMember?.id ? String(currentMember.id) : '',
           appointment_time: getLocalDateTimeValue(),
           complaint_or_note: '',
           procedure_name: '',
@@ -3569,9 +3597,17 @@ export default function App() {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base leading-snug font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
-            <div className="mt-0.5 flex items-center text-sm leading-snug text-slate-600 dark:text-slate-300">
-              <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-nowrap">{formatUzbekPhoneDisplay(item.patient?.phone)}</span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center">
+                <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{formatUzbekPhoneDisplay(item.patient?.phone)}</span>
+              </span>
+              {item.doctor?.full_name && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-400/15 dark:text-teal-300">
+                  <Stethoscope className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[120px]">{item.doctor.full_name}</span>
+                </span>
+              )}
             </div>
           </div>
           <span className="shrink-0 whitespace-nowrap rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-sm font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
@@ -4281,6 +4317,44 @@ export default function App() {
         {/* EKRAN 1: BUGUNGI QABULLAR */}
         {activeTab === 'today' && (
           <div className="space-y-3">
+            {(() => {
+              const activeDoctors = clinicMembers.filter(
+                (m) => m.is_active !== false && m.role !== 'RECEPTIONIST'
+              );
+              if (staffRole === 'DENTIST' || activeDoctors.length < 2) return null;
+              return (
+                <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDoctorFilter('all')}
+                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                      selectedDoctorFilter === 'all'
+                        ? 'border-teal-500/80 bg-teal-600 text-white shadow-xs'
+                        : 'border-slate-200/80 bg-white/70 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
+                    }`}
+                  >
+                    {t('allDoctors')}
+                  </button>
+                  {activeDoctors.map((doc) => {
+                    const isActive = String(selectedDoctorFilter) === String(doc.id);
+                    return (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => setSelectedDoctorFilter(String(doc.id))}
+                        className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                          isActive
+                            ? 'border-teal-500/80 bg-teal-600 text-white shadow-xs'
+                            : 'border-slate-200/80 bg-white/70 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
+                        }`}
+                      >
+                        {doc.full_name}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
             <h2 className="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
               {selectedDate === getLocalDateString()
                 ? t('todayAppointments')
@@ -4493,6 +4567,37 @@ export default function App() {
                       </div>
                     )}
                   </div>
+
+                  {/* Optional Doctor Selector (Multi-Doctor Clinics) */}
+                  {clinicMembers.filter((m) => m.is_active !== false && m.role !== 'RECEPTIONIST').length > 0 && (
+                    <div className="box-border w-full min-w-0 max-w-full">
+                      <label
+                        htmlFor="appointment-doctor"
+                        className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        <Stethoscope className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        <span>{t('doctorLabel')}</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="appointment-doctor"
+                          value={newAppt.doctor_id}
+                          onChange={(e) => setNewAppt({ ...newAppt, doctor_id: e.target.value })}
+                          className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/85 bg-white/80 py-2 pl-3.5 pr-9 text-[15px] text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500/25 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+                        >
+                          <option value="">{t('anyDoctor')}</option>
+                          {clinicMembers
+                            .filter((m) => m.is_active !== false && m.role !== 'RECEPTIONIST')
+                            .map((doc) => (
+                              <option key={doc.id} value={doc.id}>
+                                {doc.full_name} ({doc.specialty})
+                              </option>
+                            ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
+                      </div>
+                    </div>
+                  )}
 
                   {/* Step 2: Date & Time + Quick Presets */}
                   <div className="box-border w-full min-w-0 max-w-full">
@@ -4878,6 +4983,26 @@ export default function App() {
               />
             </ProfileAccordionSection>
 
+            {/* Shifokorlar va xodimlar boshqaruvi (faqat CLINIC_ADMIN uchun) */}
+            {staffRole === 'CLINIC_ADMIN' && (
+              <ProfileAccordionSection
+                title={t('staffAndDoctors')}
+                subtitle={t('staffAndDoctorsSubtitle')}
+                icon={<Users className="h-4.5 w-4.5" />}
+                iconTone="emerald"
+                badge={clinicMembers.length > 0 ? String(clinicMembers.length) : null}
+                isOpen={openProfileSection === 'members'}
+                onToggle={() => toggleProfileSection('members')}
+              >
+                <ClinicMembersManager
+                  t={t}
+                  members={clinicMembers}
+                  onMembersChanged={setClinicMembers}
+                  formatMoney={formatMoney}
+                />
+              </ProfileAccordionSection>
+            )}
+
             {/* Xizmatlar va Patient Portal narxlari katalogi */}
             <ProfileAccordionSection
               title={t('servicesAndPrices')}
@@ -5165,21 +5290,23 @@ export default function App() {
               />
             </ProfileAccordionSection>
 
-            <ProfileAccordionSection
-              title={t('bannersManagerTitle')}
-              icon={<Megaphone className="h-4.5 w-4.5" />}
-              iconTone="sky"
-              badge={promoBanners.length > 0 ? String(promoBanners.length) : null}
-              isOpen={openProfileSection === 'banners'}
-              onToggle={() => toggleProfileSection('banners')}
-            >
-              <PromoBannersManager
-                t={t}
-                banners={promoBanners}
-                services={catalogServices}
-                onBannersChanged={setPromoBanners}
-              />
-            </ProfileAccordionSection>
+            {staffRole === 'CLINIC_ADMIN' && (
+              <ProfileAccordionSection
+                title={t('bannersManagerTitle')}
+                icon={<Megaphone className="h-4.5 w-4.5" />}
+                iconTone="sky"
+                badge={promoBanners.length > 0 ? String(promoBanners.length) : null}
+                isOpen={openProfileSection === 'banners'}
+                onToggle={() => toggleProfileSection('banners')}
+              >
+                <PromoBannersManager
+                  t={t}
+                  banners={promoBanners}
+                  services={catalogServices}
+                  onBannersChanged={setPromoBanners}
+                />
+              </ProfileAccordionSection>
+            )}
 
             <ProfileAccordionSection
               title={t('aboutApp')}

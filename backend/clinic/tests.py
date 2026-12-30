@@ -14,7 +14,19 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Appointment, Patient, Payment, Treatment
+from .models import (
+    Appointment,
+    ChatMessage,
+    Clinic,
+    ClinicMember,
+    ClinicProfile,
+    ClinicSubscription,
+    DentalService,
+    Patient,
+    Payment,
+    PromoBanner,
+    Treatment,
+)
 from .telegram import TelegramError
 
 
@@ -2082,3 +2094,548 @@ class DentalServiceAndDiscountTests(APITestCase):
         self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Decimal(pay_res.data['amount_paid']), Decimal('200000.00'))
         self.assertEqual(pay_res.data['patient_balance_due'], '100000.00')
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='123456:unit-test-token',
+    DENTIST_TELEGRAM_IDS=frozenset({42}),
+    TELEGRAM_ADMIN_IDS=frozenset({42}),
+)
+class MultiTenantIsolationTests(APITestCase):
+    def setUp(self):
+        from .portal_views import _PATIENT_ID_BY_CHAT_ID
+        _PATIENT_ID_BY_CHAT_ID.clear()
+
+        self.clinic_a = Clinic.objects.create(slug='clinic-a', name='Smile A', is_active=True)
+        self.clinic_b = Clinic.objects.create(slug='clinic-b', name='Smile B', is_active=True)
+        self.inactive_clinic = Clinic.objects.create(slug='closed-clinic', name='Closed', is_active=False)
+
+        ClinicSubscription.objects.create(clinic=self.clinic_a, plan='CLINIC', status='ACTIVE', max_doctors=5)
+        ClinicSubscription.objects.create(clinic=self.clinic_b, plan='SOLO', status='ACTIVE', max_doctors=1)
+
+        self.member_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            telegram_user_id=5001,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dr. A',
+            is_active=True,
+        )
+        self.member_b = ClinicMember.objects.create(
+            clinic=self.clinic_b,
+            telegram_user_id=5002,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dr. B',
+            is_active=True,
+        )
+
+    def make_init_data(self, user_id=777999, first_name='Ali', last_name='Valiyev', username='ali_uz'):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({
+                'id': user_id,
+                'first_name': first_name,
+                'last_name': last_name,
+                'username': username,
+            }),
+        }
+        data_check_string = '\n'.join(f'{key}={value}' for key, value in sorted(data.items()))
+        secret_key = hmac.new(b'WebAppData', b'123456:unit-test-token', hashlib.sha256).digest()
+        data['hash'] = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        return urlencode(data)
+
+    def _dentist_headers(self, slug=None, user_id=42):
+        headers = {'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(user_id=user_id)}
+        if slug is not None:
+            headers['HTTP_X_CLINIC_SLUG'] = slug
+        return headers
+
+    def test_unknown_and_inactive_clinic_slug_returns_404_while_health_is_exempt(self):
+        res_unknown = self.client.get(reverse('patient-list'), HTTP_X_CLINIC_SLUG='does-not-exist')
+        self.assertEqual(res_unknown.status_code, status.HTTP_404_NOT_FOUND)
+
+        res_inactive = self.client.get(reverse('patient-list'), HTTP_X_CLINIC_SLUG='closed-clinic')
+        self.assertEqual(res_inactive.status_code, status.HTTP_404_NOT_FOUND)
+
+        health_res = self.client.get(reverse('health-check'), HTTP_X_CLINIC_SLUG='does-not-exist')
+        self.assertEqual(health_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(health_res.data['status'], 'ok')
+
+    def test_default_clinic_fallback_without_header(self):
+        default_headers = self._dentist_headers(slug=None, user_id=42)
+        res = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Default', 'last_name': 'Patient', 'phone': '+998901001100'},
+            format='json',
+            **default_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        patient = Patient.objects.get(pk=res.data['id'])
+        self.assertEqual(patient.clinic.slug, 'default')
+
+        # Duplicate phone in the same default clinic must fail cleanly with 400
+        dup_res = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Dup', 'last_name': 'Patient', 'phone': '+998901001100'},
+            format='json',
+            **default_headers,
+        )
+        self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('phone', dup_res.data)
+
+    def test_same_phone_and_telegram_allowed_across_different_clinics(self):
+        headers_a = self._dentist_headers(slug='clinic-a', user_id=5001)
+        headers_b = self._dentist_headers(slug='clinic-b', user_id=5002)
+
+        res_a = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Aziz', 'last_name': 'A', 'phone': '+998905556677'},
+            format='json',
+            **headers_a,
+        )
+        res_b = self.client.post(
+            reverse('patient-list'),
+            {'first_name': 'Aziz', 'last_name': 'B', 'phone': '+998905556677'},
+            format='json',
+            **headers_b,
+        )
+        self.assertEqual(res_a.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res_b.status_code, status.HTTP_201_CREATED)
+
+        # Same telegram_chat_id can exist in both clinics independently
+        pa = Patient.objects.get(pk=res_a.data['id'])
+        pb = Patient.objects.get(pk=res_b.data['id'])
+        pa.telegram_chat_id = 888001
+        pa.save(update_fields=['telegram_chat_id'])
+        pb.telegram_chat_id = 888001
+        pb.save(update_fields=['telegram_chat_id'])
+
+        # List isolation
+        list_a = self.client.get(reverse('patient-list'), **headers_a)
+        list_b = self.client.get(reverse('patient-list'), **headers_b)
+        self.assertEqual([item['id'] for item in list_a.data['results']], [pa.id])
+        self.assertEqual([item['id'] for item in list_b.data['results']], [pb.id])
+
+        # Detail IDOR protection
+        idor_res = self.client.get(
+            reverse('patient-detail', kwargs={'pk': pa.id}),
+            **headers_b,
+        )
+        self.assertEqual(idor_res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_cross_clinic_appointment_and_stats_and_profile_and_catalog_isolation(self):
+        headers_a = self._dentist_headers(slug='clinic-a', user_id=5001)
+        headers_b = self._dentist_headers(slug='clinic-b', user_id=5002)
+
+        pa = Patient.objects.create(clinic=self.clinic_a, first_name='Ali', phone='+998901110001')
+        pb = Patient.objects.create(clinic=self.clinic_b, first_name='Vali', phone='+998901110002')
+
+        # Creating appointment in clinic-b using clinic-a patient must fail
+        cross_appt = self.client.post(
+            reverse('appointment-list'),
+            {
+                'patient_id': pa.id,
+                'appointment_time': (timezone.now() + timedelta(days=1)).isoformat(),
+            },
+            format='json',
+            **headers_b,
+        )
+        self.assertEqual(cross_appt.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('patient_id', cross_appt.data)
+
+        # Payments & revenue stats isolation
+        Payment.objects.create(clinic=self.clinic_a, patient=pa, amount_paid=Decimal('250000.00'))
+        Payment.objects.create(clinic=self.clinic_b, patient=pb, amount_paid=Decimal('750000.00'))
+
+        stats_a = self.client.get(reverse('appointment-stats'), **headers_a)
+        stats_b = self.client.get(reverse('appointment-stats'), **headers_b)
+        self.assertEqual(Decimal(str(stats_a.data['monthly_revenue'])), Decimal('250000.00'))
+        self.assertEqual(Decimal(str(stats_b.data['monthly_revenue'])), Decimal('750000.00'))
+        self.assertEqual(stats_a.data['all_time']['total_patients'], 1)
+        self.assertEqual(stats_b.data['all_time']['total_patients'], 1)
+
+        rev_a = self.client.get(reverse('revenue-stats'), {'period': 'monthly'}, **headers_a)
+        rev_b = self.client.get(reverse('revenue-stats'), {'period': 'monthly'}, **headers_b)
+        self.assertEqual(rev_a.data['total_revenue'], 250000.0)
+        self.assertEqual(rev_b.data['total_revenue'], 750000.0)
+
+        # Clinic profile isolation
+        self.client.patch(
+            reverse('clinic-profile'),
+            {'clinic_name': 'Smile A Updated', 'doctor_name': 'Dr. A'},
+            format='json',
+            **headers_a,
+        )
+        profile_b = self.client.get(reverse('clinic-profile'), **headers_b)
+        self.assertEqual(profile_b.data['clinic_name'], 'Smile B')
+
+        # DentalService identical key allowed across clinics
+        svc_a = self.client.post(
+            reverse('service-list'),
+            {'key': 'whitening', 'name': 'Oqartirish A', 'duration_minutes': 45, 'price': '500000'},
+            format='json',
+            **headers_a,
+        )
+        svc_b = self.client.post(
+            reverse('service-list'),
+            {'key': 'whitening', 'name': 'Oqartirish B', 'duration_minutes': 60, 'price': '800000'},
+            format='json',
+            **headers_b,
+        )
+        self.assertEqual(svc_a.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(svc_b.status_code, status.HTTP_201_CREATED)
+
+        # Chat cross-clinic protection
+        ChatMessage.objects.create(
+            clinic=self.clinic_a,
+            patient=pa,
+            sender_role=ChatMessage.SenderRole.PATIENT,
+            text='Salom A',
+        )
+        threads_b = self.client.get(reverse('dentist-chat-threads'), **headers_b)
+        self.assertEqual(threads_b.data['total_unread'], 0)
+        self.assertEqual(threads_b.data['threads'], [])
+
+        cross_chat_get = self.client.get(
+            reverse('dentist-chat-messages'),
+            {'patient_id': pa.id},
+            **headers_b,
+        )
+        self.assertEqual(cross_chat_get.status_code, status.HTTP_404_NOT_FOUND)
+
+        cross_chat_post = self.client.post(
+            reverse('dentist-chat-messages'),
+            {'patient_id': pa.id, 'text': 'Leak'},
+            format='json',
+            **headers_b,
+        )
+        self.assertEqual(cross_chat_post.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_portal_and_chat_cache_isolation_for_same_telegram_user(self):
+        init_data = self.make_init_data(user_id=990011)
+
+        me_a = self.client.get(
+            reverse('portal-me'),
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+            HTTP_X_CLINIC_SLUG='clinic-a',
+        )
+        me_b = self.client.get(
+            reverse('portal-me'),
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+            HTTP_X_CLINIC_SLUG='clinic-b',
+        )
+        self.assertEqual(me_a.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_b.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(me_a.data['patient']['id'], me_b.data['patient']['id'])
+
+        # Send message in clinic-a chat
+        post_a = self.client.post(
+            reverse('portal-chat-messages'),
+            {'text': 'Only for clinic A'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+            HTTP_X_CLINIC_SLUG='clinic-a',
+        )
+        self.assertEqual(post_a.status_code, status.HTTP_201_CREATED)
+
+        # Verify clinic-b chat is completely empty for the SAME Telegram user
+        get_b = self.client.get(
+            reverse('portal-chat-messages'),
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+            HTTP_X_CLINIC_SLUG='clinic-b',
+        )
+        self.assertEqual(get_b.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_b.data['messages'], [])
+
+        # Book slot in clinic-a; slot must remain available in clinic-b
+        target_date = (timezone.localdate() + timedelta(days=3)).isoformat()
+        book_a = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '11:00', 'service_key': 'checkup'},
+            format='json',
+            HTTP_X_TELEGRAM_INIT_DATA=init_data,
+            HTTP_X_CLINIC_SLUG='clinic-a',
+        )
+        self.assertEqual(book_a.status_code, status.HTTP_201_CREATED)
+
+        slots_b = self.client.get(
+            reverse('portal-available-slots'),
+            {'date': target_date, 'duration': '30'},
+            HTTP_X_CLINIC_SLUG='clinic-b',
+        )
+        slot_11_b = next(s for s in slots_b.data['slots'] if s['time'] == '11:00')
+        self.assertTrue(slot_11_b['available'])
+
+    @override_settings(DEBUG=False)
+    def test_clinic_member_permission_isolation_in_production_mode(self):
+        dentist_a_init = self.make_init_data(user_id=5001)
+        res_a = self.client.get(
+            reverse('patient-list'),
+            HTTP_X_TELEGRAM_INIT_DATA=dentist_a_init,
+            HTTP_X_CLINIC_SLUG='clinic-a',
+        )
+        self.assertEqual(res_a.status_code, status.HTTP_200_OK)
+
+        res_b = self.client.get(
+            reverse('patient-list'),
+            HTTP_X_TELEGRAM_INIT_DATA=dentist_a_init,
+            HTTP_X_CLINIC_SLUG='clinic-b',
+        )
+        self.assertEqual(res_b.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Portal role also reflects clinic membership accurately
+        role_a = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=dentist_a_init,
+            HTTP_X_CLINIC_SLUG='clinic-a',
+        )
+        role_b = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=dentist_a_init,
+            HTTP_X_CLINIC_SLUG='clinic-b',
+        )
+        self.assertEqual(role_a.data['role'], 'dentist')
+        self.assertEqual(role_b.data['role'], 'patient')
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='123456:unit-test-token',
+    DENTIST_TELEGRAM_IDS=frozenset({42}),
+    TELEGRAM_ADMIN_IDS=frozenset({42}),
+)
+class MultiDoctorAndRoleTests(APITestCase):
+    def setUp(self):
+        from .portal_views import _PATIENT_ID_BY_CHAT_ID
+        _PATIENT_ID_BY_CHAT_ID.clear()
+
+        self.clinic = Clinic.objects.create(slug='smile-hub', name='Smile Hub', is_active=True)
+        self.other_clinic = Clinic.objects.create(slug='other-hub', name='Other Hub', is_active=True)
+        self.sub = ClinicSubscription.objects.create(
+            clinic=self.clinic,
+            plan=ClinicSubscription.Plan.CLINIC,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=3,
+        )
+
+        self.admin_member = ClinicMember.objects.create(
+            clinic=self.clinic,
+            telegram_user_id=6001,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Dr. Admin',
+            specialty='Implantolog',
+            commission_percent=Decimal('25.00'),
+            work_start_time='09:00',
+            work_end_time='13:00',
+            break_start_time='',
+            break_end_time='',
+            working_days=[0, 1, 2, 3, 4, 5, 6],
+        )
+        self.dentist_member = ClinicMember.objects.create(
+            clinic=self.clinic,
+            telegram_user_id=6002,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dr. Sherzod',
+            specialty='Terapevt',
+            commission_percent=Decimal('30.00'),
+            work_start_time='09:00',
+            work_end_time='18:00',
+            break_start_time='',
+            break_end_time='',
+            working_days=[0, 1, 2, 3, 4, 5, 6],
+        )
+        self.receptionist_member = ClinicMember.objects.create(
+            clinic=self.clinic,
+            telegram_user_id=6003,
+            role=ClinicMember.Role.RECEPTIONIST,
+            full_name='Malika Reception',
+            specialty='Registratura',
+        )
+        self.other_doctor = ClinicMember.objects.create(
+            clinic=self.other_clinic,
+            telegram_user_id=7001,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dr. Other',
+        )
+
+    def make_init_data(self, user_id, first_name='User', last_name='', username=''):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({
+                'id': user_id,
+                'first_name': first_name,
+                'last_name': last_name,
+                'username': username,
+            }),
+        }
+        data_check_string = '\n'.join(f'{k}={v}' for k, v in sorted(data.items()))
+        secret_key = hmac.new(b'WebAppData', b'123456:unit-test-token', hashlib.sha256).digest()
+        data['hash'] = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        return urlencode(data)
+
+    def _headers(self, user_id, slug='smile-hub'):
+        return {
+            'HTTP_X_CLINIC_SLUG': slug,
+            'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(user_id),
+        }
+
+    def test_staff_crud_permissions_and_max_doctors_quota(self):
+        admin_h = self._headers(6001)
+        dentist_h = self._headers(6002)
+        recep_h = self._headers(6003)
+
+        # Dentist & Receptionist can read, cannot write
+        self.assertEqual(self.client.get(reverse('member-list'), **dentist_h).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(reverse('member-list'), **recep_h).status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.post(reverse('member-list'), {'full_name': 'Blocked', 'role': 'DENTIST'}, format='json', **dentist_h).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(reverse('member-list'), {'full_name': 'Blocked', 'role': 'DENTIST'}, format='json', **recep_h).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Admin adds 3rd active doctor (fills max_doctors=3)
+        res_ok = self.client.post(
+            reverse('member-list'),
+            {'full_name': 'Dr. Laylo', 'role': 'DENTIST', 'specialty': 'Ortodont', 'commission_percent': '20'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(res_ok.status_code, status.HTTP_201_CREATED)
+
+        # 4th active doctor rejected by subscription quota
+        res_limit = self.client.post(
+            reverse('member-list'),
+            {'full_name': 'Dr. Extra', 'role': 'DENTIST'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(res_limit.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('role', res_limit.data)
+
+        # Adding a receptionist does NOT consume doctor quota
+        res_recep = self.client.post(
+            reverse('member-list'),
+            {'full_name': 'Second Recep', 'role': 'RECEPTIONIST'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(res_recep.status_code, status.HTTP_201_CREATED)
+
+        # Delete works for admin
+        self.assertEqual(
+            self.client.delete(reverse('member-detail', kwargs={'pk': res_recep.data['id']}), **admin_h).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+    def test_portal_role_exposes_staff_role_and_member(self):
+        r_admin = self.client.get(reverse('portal-role'), **self._headers(6001))
+        r_dentist = self.client.get(reverse('portal-role'), **self._headers(6002))
+        r_recep = self.client.get(reverse('portal-role'), **self._headers(6003))
+        self.assertEqual(r_admin.data['staff_role'], 'CLINIC_ADMIN')
+        self.assertEqual(r_admin.data['member']['id'], self.admin_member.id)
+        self.assertEqual(r_dentist.data['staff_role'], 'DENTIST')
+        self.assertEqual(r_recep.data['staff_role'], 'RECEPTIONIST')
+
+    def test_doctor_specific_slots_and_concurrent_bookings(self):
+        target_date = (timezone.localdate() + timedelta(days=2)).isoformat()
+
+        slots_admin = self.client.get(
+            reverse('portal-available-slots'),
+            {'date': target_date, 'duration': '30', 'doctor_id': self.admin_member.id},
+            HTTP_X_CLINIC_SLUG='smile-hub',
+        )
+        slots_dentist = self.client.get(
+            reverse('portal-available-slots'),
+            {'date': target_date, 'duration': '30', 'doctor_id': self.dentist_member.id},
+            HTTP_X_CLINIC_SLUG='smile-hub',
+        )
+        self.assertEqual(slots_admin.data['work_hours'], '09:00-13:00')
+        self.assertEqual(slots_dentist.data['work_hours'], '09:00-18:00')
+
+        p1_h = self._headers(88001)
+        p2_h = self._headers(88002)
+
+        # Two patients CAN book different doctors at the exact same timestamp (10:00)
+        b1 = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '10:00', 'service_key': 'checkup', 'doctor_id': self.admin_member.id},
+            format='json',
+            **p1_h,
+        )
+        b2 = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '10:00', 'service_key': 'checkup', 'doctor_id': self.dentist_member.id},
+            format='json',
+            **p2_h,
+        )
+        self.assertEqual(b1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(b2.status_code, status.HTTP_201_CREATED)
+
+        # Double-booking the SAME doctor at 10:00 must return 409
+        b_dup = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '10:00', 'service_key': 'checkup', 'doctor_id': self.admin_member.id},
+            format='json',
+            **p2_h,
+        )
+        self.assertEqual(b_dup.status_code, status.HTTP_409_CONFLICT)
+
+        # Cross-clinic doctor_id rejected
+        b_cross = self.client.post(
+            reverse('portal-book'),
+            {'date': target_date, 'time': '11:00', 'service_key': 'checkup', 'doctor_id': self.other_doctor.id},
+            format='json',
+            **p1_h,
+        )
+        self.assertEqual(b_cross.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_role_scoped_appointments_and_monthly_commissions(self):
+        patient = Patient.objects.create(clinic=self.clinic, first_name='Kamol', phone='+998901231234')
+        appt_time = timezone.now() + timedelta(hours=2)
+
+        appt_admin = Appointment.objects.create(clinic=self.clinic, patient=patient, doctor=self.admin_member, appointment_time=appt_time)
+        appt_dentist = Appointment.objects.create(clinic=self.clinic, patient=patient, doctor=self.dentist_member, appointment_time=appt_time + timedelta(hours=1))
+        appt_unassigned = Appointment.objects.create(clinic=self.clinic, patient=patient, doctor=None, appointment_time=appt_time + timedelta(hours=2))
+
+        # Dentist sees own + unassigned (NOT admin's)
+        d_list = self.client.get(reverse('appointment-list'), **self._headers(6002))
+        d_ids = {item['id'] for item in d_list.data['results']}
+        self.assertEqual(d_ids, {appt_dentist.id, appt_unassigned.id})
+
+        # Receptionist sees all and can filter by ?doctor=
+        r_all = self.client.get(reverse('appointment-list'), **self._headers(6003))
+        self.assertEqual({item['id'] for item in r_all.data['results']}, {appt_admin.id, appt_dentist.id, appt_unassigned.id})
+
+        r_filtered = self.client.get(reverse('appointment-list'), {'doctor': self.admin_member.id}, **self._headers(6003))
+        self.assertEqual([item['id'] for item in r_filtered.data['results']], [appt_admin.id])
+
+        # Cross-clinic doctor rejected on appointment creation
+        bad_appt = self.client.post(
+            reverse('appointment-list'),
+            {'patient_id': patient.id, 'doctor_id': self.other_doctor.id, 'appointment_time': (timezone.now() + timedelta(days=1)).isoformat()},
+            format='json',
+            **self._headers(6001),
+        )
+        self.assertEqual(bad_appt.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Commissions calculation
+        now = timezone.now()
+        Treatment.objects.create(
+            clinic=self.clinic, doctor=self.admin_member, appointment=appt_admin,
+            procedure_name='Implant', price=Decimal('1000000.00'), status=Treatment.Status.COMPLETED, performed_at=now,
+        )
+        Treatment.objects.create(
+            clinic=self.clinic, doctor=self.dentist_member, appointment=appt_dentist,
+            procedure_name='Plomba', price=Decimal('500000.00'), status=Treatment.Status.COMPLETED, performed_at=now,
+        )
+        comm_res = self.client.get(reverse('member-commissions'), **self._headers(6001))
+        self.assertEqual(comm_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(comm_res.data['total_revenue'], 1500000.0)
+        self.assertEqual(comm_res.data['total_commission'], 400000.0)  # 250k + 150k
+
+        # Non-admin denied commissions endpoint
+        self.assertEqual(
+            self.client.get(reverse('member-commissions'), **self._headers(6002)).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )

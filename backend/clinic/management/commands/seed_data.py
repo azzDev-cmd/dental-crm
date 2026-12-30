@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from django.contrib.auth.models import User
-from clinic.models import Patient, Appointment, Treatment, Payment
+from clinic.models import Clinic, Patient, Appointment, Treatment, Payment
 from datetime import timedelta
 from decimal import Decimal
 
@@ -17,8 +17,11 @@ class Command(BaseCommand):
             User.objects.create_superuser('admin', 'admin@dentalcrm.uz', 'admin123')
             self.stdout.write(self.style.SUCCESS("✓ Admin foydalanuvchi yaratildi: login='admin', parol='admin123'"))
 
+        default_clinic = Clinic.get_default()
+
         # 2. Bemorlar
         p1, _ = Patient.objects.get_or_create(
+            clinic=default_clinic,
             phone="+998901234567",
             defaults={
                 'first_name': 'Jasur',
@@ -29,6 +32,7 @@ class Command(BaseCommand):
         )
 
         p2, _ = Patient.objects.get_or_create(
+            clinic=default_clinic,
             phone="+998912345678",
             defaults={
                 'first_name': 'Malika',
@@ -39,6 +43,7 @@ class Command(BaseCommand):
         )
 
         p3, _ = Patient.objects.get_or_create(
+            clinic=default_clinic,
             phone="+998933334455",
             defaults={
                 'first_name': 'Bobur',
@@ -49,6 +54,7 @@ class Command(BaseCommand):
         )
 
         p4, _ = Patient.objects.get_or_create(
+            clinic=default_clinic,
             phone="+998977778899",
             defaults={
                 'first_name': 'Zuhra',

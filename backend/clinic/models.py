@@ -1,7 +1,242 @@
 from decimal import Decimal
+from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from django.core.validators import MinValueValidator, MaxValueValidator
+
+
+def default_working_days():
+    return [0, 1, 2, 3, 4, 5]
+
+
+class Clinic(models.Model):
+    """
+    Multi-tenant SaaS asosiy modeli: har bir stomatologiya klinikasi alohida tenant.
+    """
+    slug = models.SlugField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+        verbose_name="Klinika slug",
+    )
+    name = models.CharField(
+        max_length=150,
+        default='Dental CRM',
+        verbose_name="Klinika nomi",
+    )
+    phone = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        verbose_name="Telefon raqami",
+    )
+    address = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name="Manzil",
+    )
+    timezone_name = models.CharField(
+        max_length=64,
+        default='Asia/Tashkent',
+        verbose_name="Vaqt mintaqasi",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Faol",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Klinika"
+        verbose_name_plural = "Klinikalar"
+        ordering = ['id']
+
+    @classmethod
+    def get_default(cls):
+        clinic, _ = cls.objects.get_or_create(
+            slug='default',
+            defaults={'name': 'Dental CRM'},
+        )
+        return clinic
+
+    def __str__(self):
+        return f"{self.name} ({self.slug})"
+
+
+class ClinicMember(models.Model):
+    """
+    Klinika xodimlari: admin, registratura va shifokorlar (ko'p shifokorli arxitektura).
+    """
+    class Role(models.TextChoices):
+        CLINIC_ADMIN = 'CLINIC_ADMIN', 'Klinika admini'
+        RECEPTIONIST = 'RECEPTIONIST', 'Registratura'
+        DENTIST = 'DENTIST', 'Shifokor'
+
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='members',
+        verbose_name="Klinika",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='clinic_memberships',
+        verbose_name="Django foydalanuvchi",
+    )
+    telegram_user_id = models.BigIntegerField(
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Telegram user ID",
+    )
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        default=Role.DENTIST,
+        db_index=True,
+        verbose_name="Rol",
+    )
+    full_name = models.CharField(
+        max_length=120,
+        verbose_name="To‘liq ism",
+    )
+    specialty = models.CharField(
+        max_length=120,
+        blank=True,
+        default='Stomatolog-terapevt',
+        verbose_name="Mutaxassislik",
+    )
+    phone = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        verbose_name="Telefon raqami",
+    )
+    avatar_data = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Profil rasmi",
+    )
+    commission_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Ulush foizi (%)",
+    )
+    work_start_time = models.CharField(max_length=5, default='09:00')
+    work_end_time = models.CharField(max_length=5, default='19:00')
+    break_start_time = models.CharField(max_length=5, default='13:00', blank=True)
+    break_end_time = models.CharField(max_length=5, default='14:00', blank=True)
+    working_days = models.JSONField(default=default_working_days)
+    slot_step_minutes = models.PositiveSmallIntegerField(default=30)
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Faol",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Klinika xodimi"
+        verbose_name_plural = "Klinika xodimlari"
+        ordering = ['id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['clinic', 'telegram_user_id'],
+                condition=Q(telegram_user_id__isnull=False),
+                name='unique_clinic_member_telegram_user',
+            ),
+            models.UniqueConstraint(
+                fields=['clinic', 'user'],
+                condition=Q(user__isnull=False),
+                name='unique_clinic_member_user',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.full_name} [{self.get_role_display()}] — {self.clinic.slug}"
+
+
+class ClinicSubscription(models.Model):
+    """
+    Klinikaning oylik obuna holati va limiti (SaaS billing).
+    """
+    class Plan(models.TextChoices):
+        TRIAL = 'TRIAL', 'Sinov (Trial)'
+        SOLO = 'SOLO', 'Solo'
+        CLINIC = 'CLINIC', 'Clinic'
+        PRO = 'PRO', 'Pro'
+
+    class Status(models.TextChoices):
+        ACTIVE = 'ACTIVE', 'Faol'
+        PAST_DUE = 'PAST_DUE', "To'lov kutilmoqda"
+        SUSPENDED = 'SUSPENDED', "To'xtatilgan"
+
+    clinic = models.OneToOneField(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='subscription',
+        verbose_name="Klinika",
+    )
+    plan = models.CharField(
+        max_length=20,
+        choices=Plan.choices,
+        default=Plan.TRIAL,
+        verbose_name="Tarif",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        db_index=True,
+        verbose_name="Obuna holati",
+    )
+    max_doctors = models.PositiveSmallIntegerField(
+        default=1,
+        verbose_name="Maksimal shifokorlar soni",
+    )
+    current_period_start = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Davr boshlanishi",
+    )
+    current_period_end = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Davr tugashi",
+    )
+    auto_renew = models.BooleanField(
+        default=False,
+        verbose_name="Avto-uzaytirish",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Klinika obunasi"
+        verbose_name_plural = "Klinika obunalari"
+
+    @property
+    def is_active_now(self):
+        return self.status == self.Status.ACTIVE and (
+            self.current_period_end is None or self.current_period_end >= timezone.now()
+        )
+
+    def __str__(self):
+        return f"{self.clinic.slug} — {self.get_plan_display()} [{self.get_status_display()}]"
 
 
 class Patient(models.Model):
@@ -20,11 +255,16 @@ class Patient(models.Model):
         RU = 'ru', 'Русский'
         EN = 'en', 'English'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='patients',
+        verbose_name="Klinika",
+    )
     first_name = models.CharField(max_length=100, verbose_name="Ism")
     last_name = models.CharField(max_length=100, blank=True, verbose_name="Familiya")
     phone = models.CharField(
         max_length=20,
-        unique=True,
         null=True,
         blank=True,
         db_index=True,
@@ -36,7 +276,7 @@ class Patient(models.Model):
     telegram_chat_id = models.BigIntegerField(
         blank=True,
         null=True,
-        unique=True,
+        db_index=True,
         editable=False,
         verbose_name="Telegram chat ID"
     )
@@ -82,6 +322,23 @@ class Patient(models.Model):
         verbose_name = "Bemor"
         verbose_name_plural = "Bemorlar"
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['clinic', 'phone'],
+                condition=Q(phone__isnull=False) & ~Q(phone=''),
+                name='unique_patient_phone_per_clinic',
+            ),
+            models.UniqueConstraint(
+                fields=['clinic', 'telegram_chat_id'],
+                condition=Q(telegram_chat_id__isnull=False),
+                name='unique_patient_telegram_chat_per_clinic',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
 
     @property
     def full_name(self):
@@ -136,6 +393,20 @@ class Appointment(models.Model):
         COMPLETED = 'COMPLETED', 'Yakunlangan'
         CANCELLED = 'CANCELLED', 'Bekor qilingan'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='appointments',
+        verbose_name="Klinika",
+    )
+    doctor = models.ForeignKey(
+        'ClinicMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='appointments',
+        verbose_name="Shifokor",
+    )
     patient = models.ForeignKey(
         Patient,
         on_delete=models.CASCADE,
@@ -182,6 +453,17 @@ class Appointment(models.Model):
         verbose_name = "Qabul"
         verbose_name_plural = "Qabullar"
         ordering = ['appointment_time']
+        indexes = [
+            models.Index(fields=['clinic', 'appointment_time'], name='clinic_appo_clinic__8e61c7_idx'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            if self.patient_id:
+                self.clinic_id = self.patient.clinic_id
+            else:
+                self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
 
     @property
     def appointment_total(self):
@@ -213,6 +495,8 @@ class Appointment(models.Model):
                     parsed_price = Decimal('0.00')
                 if not Treatment.objects.filter(appointment=self).exists():
                     Treatment.objects.create(
+                        clinic=self.clinic,
+                        doctor=self.doctor,
                         appointment=self,
                         procedure_name=final_name,
                         price=parsed_price,
@@ -244,6 +528,20 @@ class Treatment(models.Model):
         PERCENT = 'PERCENT', 'Foiz (%)'
         AMOUNT = 'AMOUNT', "Summa (so'm)"
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='treatments',
+        verbose_name="Klinika",
+    )
+    doctor = models.ForeignKey(
+        'ClinicMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='treatments',
+        verbose_name="Shifokor",
+    )
     appointment = models.ForeignKey(
         Appointment,
         on_delete=models.CASCADE,
@@ -307,6 +605,14 @@ class Treatment(models.Model):
         verbose_name_plural = "Muolajalar"
         ordering = ['-performed_at']
 
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            if self.appointment_id:
+                self.clinic_id = self.appointment.clinic_id
+            else:
+                self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
+
     def sync_appointment_completion(self):
         """Barcha faol muolajalar tugagan bo'lsa, tegishli qabulni COMPLETED holatiga o'tkazadi."""
         if self.status != self.Status.COMPLETED:
@@ -363,6 +669,12 @@ class Payment(models.Model):
         FAILED = 'FAILED', 'Xatolik'
         CANCELLED = 'CANCELLED', 'Bekor qilingan'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='payments',
+        verbose_name="Klinika",
+    )
     patient = models.ForeignKey(
         Patient,
         on_delete=models.CASCADE,
@@ -454,19 +766,34 @@ class Payment(models.Model):
         verbose_name = "To‘lov"
         verbose_name_plural = "To‘lovlar"
         ordering = ['-payment_date']
+        indexes = [
+            models.Index(fields=['clinic', 'payment_date'], name='clinic_paym_clinic__86e76b_idx'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            if self.patient_id:
+                self.clinic_id = self.patient.clinic_id
+            elif self.appointment_id:
+                self.clinic_id = self.appointment.clinic_id
+            else:
+                self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.patient.full_name} - {self.amount_paid:,.0f} so'm ({self.get_payment_method_display()})"
 
 
-def default_working_days():
-    return [0, 1, 2, 3, 4, 5]
-
-
 class ClinicProfile(models.Model):
     """
-    Shifokor va klinika profili: barcha qurilmalar uchun umumiy yagona profil sozlamalari.
+    Shifokor va klinika profili: har bir klinika uchun yagona profil sozlamalari.
     """
+    clinic = models.OneToOneField(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='profile',
+        verbose_name="Klinika",
+    )
     doctor_name = models.CharField(
         max_length=120,
         default='Dr. Azizbek',
@@ -532,10 +859,26 @@ class ClinicProfile(models.Model):
         verbose_name = "Klinika profili"
         verbose_name_plural = "Klinika profili"
 
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
+
     @classmethod
-    def get_solo(cls):
-        profile, _ = cls.objects.get_or_create(pk=1)
+    def get_for_clinic(cls, clinic=None):
+        target = clinic or Clinic.get_default()
+        profile, _ = cls.objects.get_or_create(
+            clinic=target,
+            defaults={
+                'clinic_name': target.name or 'Dental CRM',
+                'phone': target.phone or '',
+            },
+        )
         return profile
+
+    @classmethod
+    def get_solo(cls, clinic=None):
+        return cls.get_for_clinic(clinic)
 
     def __str__(self):
         return f"{self.doctor_name} — {self.clinic_name}"
@@ -561,6 +904,12 @@ class PatientTooth(models.Model):
         IMPLANT = 'implant', 'Implant'
         CROWN = 'crown', 'Koronka'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='patient_teeth',
+        verbose_name="Klinika",
+    )
     patient = models.ForeignKey(
         Patient,
         on_delete=models.CASCADE,
@@ -595,6 +944,14 @@ class PatientTooth(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            if self.patient_id:
+                self.clinic_id = self.patient.clinic_id
+            else:
+                self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.patient.full_name} — #{self.tooth_number}: {self.get_status_display()}"
 
@@ -612,9 +969,15 @@ class DentalService(models.Model):
     """
     Klinika xizmatlari katalogi: Dentist CRM va Patient Portal uchun yagona dinamik narxlar ro'yxati.
     """
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='services',
+        verbose_name="Klinika",
+    )
     key = models.SlugField(
         max_length=64,
-        unique=True,
+        db_index=True,
         blank=True,
         verbose_name="Kalit",
     )
@@ -651,24 +1014,34 @@ class DentalService(models.Model):
         verbose_name = "Xizmat (Narxlar katalogi)"
         verbose_name_plural = "Xizmatlar (Narxlar katalogi)"
         ordering = ['order', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['clinic', 'key'],
+                name='unique_dental_service_key_per_clinic',
+            ),
+        ]
 
     def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            self.clinic = Clinic.get_default()
         if not self.key:
             import uuid
             from django.utils.text import slugify
             base_slug = slugify(self.name or '')[:48] or 'service'
             candidate = base_slug
-            if DentalService.objects.filter(key=candidate).exclude(pk=self.pk).exists():
+            if DentalService.objects.filter(clinic_id=self.clinic_id, key=candidate).exclude(pk=self.pk).exists():
                 candidate = f"{base_slug[:40]}-{uuid.uuid4().hex[:6]}"
             self.key = candidate
         super().save(*args, **kwargs)
 
     @classmethod
-    def ensure_defaults(cls):
-        if cls.objects.exists():
+    def ensure_defaults(cls, clinic=None):
+        target = clinic or Clinic.get_default()
+        if cls.objects.filter(clinic=target).exists():
             return
         for item in DEFAULT_DENTAL_SERVICES:
             cls.objects.get_or_create(
+                clinic=target,
                 key=item['key'],
                 defaults={
                     'name': item['name'],
@@ -740,6 +1113,12 @@ class PromoBanner(models.Model):
         SERVICE = 'service', 'Xizmat tanlash'
         BALANCE = 'balance', 'Balansim bo‘limi'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='promo_banners',
+        verbose_name="Klinika",
+    )
     badge = models.CharField(max_length=32, default='AKSIYA', verbose_name="Yorliq (Badge)")
     title = models.CharField(max_length=120, verbose_name="Sarlavha")
     description = models.CharField(max_length=240, blank=True, default='', verbose_name="Tavsif")
@@ -767,12 +1146,18 @@ class PromoBanner(models.Model):
         verbose_name_plural = "Aksiya bannerlari"
         ordering = ['order', 'id']
 
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
+
     @classmethod
-    def ensure_defaults(cls):
-        if cls.objects.exists():
+    def ensure_defaults(cls, clinic=None):
+        target = clinic or Clinic.get_default()
+        if cls.objects.filter(clinic=target).exists():
             return
         for item in DEFAULT_PROMO_BANNERS:
-            cls.objects.create(**item, is_active=True)
+            cls.objects.create(clinic=target, **item, is_active=True)
 
     def __str__(self):
         return f"[{self.badge}] {self.title}"
@@ -785,11 +1170,25 @@ class ChatMessage(models.Model):
         PATIENT = 'patient', 'Bemor'
         DENTIST = 'dentist', 'Shifokor'
 
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='chat_messages',
+        verbose_name="Klinika",
+    )
     patient = models.ForeignKey(
         Patient,
         on_delete=models.CASCADE,
         related_name='chat_messages',
         verbose_name="Bemor",
+    )
+    sender_member = models.ForeignKey(
+        'ClinicMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sent_chat_messages',
+        verbose_name="Yuboruvchi xodim",
     )
     sender_role = models.CharField(
         max_length=16,
@@ -806,9 +1205,18 @@ class ChatMessage(models.Model):
         verbose_name_plural = "Chat xabarlari"
         ordering = ['created_at', 'id']
         indexes = [
-            models.Index(fields=['patient', 'created_at']),
-            models.Index(fields=['patient', 'sender_role', 'is_read']),
+            models.Index(fields=['clinic', 'patient', 'created_at'], name='clinic_chat_clinic__42b95f_idx'),
+            models.Index(fields=['patient', 'created_at'], name='clinic_chat_patient_f67502_idx'),
+            models.Index(fields=['patient', 'sender_role', 'is_read'], name='clinic_chat_patient_a90d62_idx'),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.clinic_id is None:
+            if self.patient_id:
+                self.clinic_id = self.patient.clinic_id
+            else:
+                self.clinic = Clinic.get_default()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         preview = (self.text or '')[:36]
