@@ -18,32 +18,51 @@ def generate_payment_order_id(patient_id):
     return f"DENT-{patient_id}-{token}"
 
 
-def is_payme_configured():
-    has_merchant = bool(getattr(settings, 'PAYME_MERCHANT_ID', '').strip())
-    has_key = bool(
-        getattr(settings, 'PAYME_SECRET_KEY', '').strip()
-        or getattr(settings, 'PAYME_TEST_KEY', '').strip()
-    )
+def _get_payme_creds(clinic=None):
+    if clinic is not None:
+        return clinic.get_payme_credentials()
+    return {
+        'merchant_id': (getattr(settings, 'PAYME_MERCHANT_ID', '') or '').strip(),
+        'secret_key': (getattr(settings, 'PAYME_SECRET_KEY', '') or '').strip(),
+        'test_key': (getattr(settings, 'PAYME_TEST_KEY', '') or '').strip(),
+    }
+
+
+def _get_click_creds(clinic=None):
+    if clinic is not None:
+        return clinic.get_click_credentials()
+    return {
+        'service_id': (getattr(settings, 'CLICK_SERVICE_ID', '') or '').strip(),
+        'merchant_id': (getattr(settings, 'CLICK_MERCHANT_ID', '') or '').strip(),
+        'merchant_user_id': (getattr(settings, 'CLICK_MERCHANT_USER_ID', '') or '').strip(),
+        'secret_key': (getattr(settings, 'CLICK_SECRET_KEY', '') or '').strip(),
+    }
+
+
+def is_payme_configured(clinic=None):
+    creds = _get_payme_creds(clinic)
+    has_merchant = bool(creds['merchant_id'])
+    has_key = bool(creds['secret_key'] or creds['test_key'])
     return has_merchant and has_key
 
 
-def is_click_configured():
-    has_service = bool(getattr(settings, 'CLICK_SERVICE_ID', '').strip())
-    has_secret = bool(getattr(settings, 'CLICK_SECRET_KEY', '').strip())
-    return has_service and has_secret
+def is_click_configured(clinic=None):
+    creds = _get_click_creds(clinic)
+    return bool(creds['service_id'] and creds['secret_key'])
 
 
-def is_gateway_configured(payment_method):
+def is_gateway_configured(payment_method, clinic=None):
     method = str(payment_method or '').strip().upper()
     if method == Payment.PaymentMethod.PAYME:
-        return is_payme_configured()
+        return is_payme_configured(clinic=clinic)
     if method == Payment.PaymentMethod.CLICK:
-        return is_click_configured()
+        return is_click_configured(clinic=clinic)
     return False
 
 
-def build_payme_checkout_url(order_id, amount_uzs):
-    merchant_id = getattr(settings, 'PAYME_MERCHANT_ID', '').strip()
+def build_payme_checkout_url(order_id, amount_uzs, clinic=None):
+    creds = _get_payme_creds(clinic)
+    merchant_id = creds['merchant_id']
     if not merchant_id or not order_id:
         return None
     amount_tiyin = int((Decimal(amount_uzs) * Decimal('100')).quantize(Decimal('1')))
@@ -60,8 +79,9 @@ def build_payme_checkout_url(order_id, amount_uzs):
     return f"{base_url}/{encoded}"
 
 
-def build_click_checkout_url(order_id, amount_uzs):
-    service_id = getattr(settings, 'CLICK_SERVICE_ID', '').strip()
+def build_click_checkout_url(order_id, amount_uzs, clinic=None):
+    creds = _get_click_creds(clinic)
+    service_id = creds['service_id']
     if not service_id or not order_id:
         return None
     amount_formatted = f"{Decimal(amount_uzs).quantize(Decimal('0.01'))}"
@@ -70,12 +90,10 @@ def build_click_checkout_url(order_id, amount_uzs):
         'amount': amount_formatted,
         'transaction_param': order_id,
     }
-    merchant_id = getattr(settings, 'CLICK_MERCHANT_ID', '').strip()
-    if merchant_id:
-        query['merchant_id'] = merchant_id
-    merchant_user_id = getattr(settings, 'CLICK_MERCHANT_USER_ID', '').strip()
-    if merchant_user_id:
-        query['merchant_user_id'] = merchant_user_id
+    if creds['merchant_id']:
+        query['merchant_id'] = creds['merchant_id']
+    if creds['merchant_user_id']:
+        query['merchant_user_id'] = creds['merchant_user_id']
     return_url = getattr(settings, 'CLICK_RETURN_URL', '').strip()
     if return_url:
         query['return_url'] = return_url
@@ -84,18 +102,18 @@ def build_click_checkout_url(order_id, amount_uzs):
     return f"{base_url}{separator}{urlencode(query)}"
 
 
-def build_gateway_checkout_info(payment_method, order_id, amount_uzs):
+def build_gateway_checkout_info(payment_method, order_id, amount_uzs, clinic=None):
     """
     Resolves gateway mode (`live` vs `demo`), `configured` boolean, and checkout `payment_url`
-    for a balance top-up order.
+    for a balance top-up order (scoped per clinic when provided).
     """
     method = str(payment_method or '').strip().upper()
     if method == Payment.PaymentMethod.PAYME:
-        if is_payme_configured():
+        if is_payme_configured(clinic=clinic):
             return {
                 'mode': 'live',
                 'configured': True,
-                'payment_url': build_payme_checkout_url(order_id, amount_uzs),
+                'payment_url': build_payme_checkout_url(order_id, amount_uzs, clinic=clinic),
             }
         return {
             'mode': 'demo',
@@ -104,11 +122,11 @@ def build_gateway_checkout_info(payment_method, order_id, amount_uzs):
         }
 
     if method == Payment.PaymentMethod.CLICK:
-        if is_click_configured():
+        if is_click_configured(clinic=clinic):
             return {
                 'mode': 'live',
                 'configured': True,
-                'payment_url': build_click_checkout_url(order_id, amount_uzs),
+                'payment_url': build_click_checkout_url(order_id, amount_uzs, clinic=clinic),
             }
         return {
             'mode': 'demo',
@@ -154,7 +172,7 @@ def _payme_result(rpc_id, result):
     }
 
 
-def _verify_payme_basic_auth(request):
+def _verify_payme_basic_auth(request, clinic=None):
     auth_header = request.META.get('HTTP_AUTHORIZATION', '') or ''
     if not auth_header.startswith('Basic '):
         return False
@@ -169,14 +187,8 @@ def _verify_payme_basic_auth(request):
     if username != 'Paycom':
         return False
 
-    valid_keys = [
-        key
-        for key in (
-            getattr(settings, 'PAYME_SECRET_KEY', '').strip(),
-            getattr(settings, 'PAYME_TEST_KEY', '').strip(),
-        )
-        if key
-    ]
+    creds = _get_payme_creds(clinic)
+    valid_keys = [key for key in (creds['secret_key'], creds['test_key']) if key]
     if not valid_keys:
         return False
     return any(hmac.compare_digest(password, key) for key in valid_keys)
@@ -211,12 +223,13 @@ def confirm_payment_as_paid(payment, *, external_id=None, transaction_id=None):
     return payment, True
 
 
-def handle_payme_webhook_request(request):
-    """Handles Payme Merchant JSON-RPC webhook calls safely and idempotently."""
+def handle_payme_webhook_request(request, clinic=None):
+    """Handles Payme Merchant JSON-RPC webhook calls safely, idempotently, and per clinic."""
     body = request.data if isinstance(request.data, dict) else {}
     rpc_id = body.get('id')
+    clinic_filter = {'clinic': clinic} if clinic is not None else {}
 
-    if not _verify_payme_basic_auth(request):
+    if not _verify_payme_basic_auth(request, clinic=clinic):
         return _payme_error(
             rpc_id,
             -32504,
@@ -234,7 +247,7 @@ def handle_payme_webhook_request(request):
         if not order_id:
             return _payme_error(rpc_id, -31050, "Buyurtma topilmadi", data='order_id')
 
-        payment = Payment.objects.filter(order_id=order_id, treatment__isnull=True).first()
+        payment = Payment.objects.filter(order_id=order_id, treatment__isnull=True, **clinic_filter).first()
         if payment is None:
             return _payme_error(rpc_id, -31050, "Buyurtma topilmadi", data='order_id')
         if payment.status != Payment.Status.PENDING:
@@ -260,7 +273,7 @@ def handle_payme_webhook_request(request):
         with transaction.atomic():
             payment = (
                 Payment.objects.select_for_update()
-                .filter(order_id=order_id, treatment__isnull=True)
+                .filter(order_id=order_id, treatment__isnull=True, **clinic_filter)
                 .first()
             )
             if payment is None:
@@ -310,6 +323,7 @@ def handle_payme_webhook_request(request):
                     external_id=ext_id,
                     payment_method=Payment.PaymentMethod.PAYME,
                     treatment__isnull=True,
+                    **clinic_filter,
                 )
                 .first()
             )
@@ -320,6 +334,7 @@ def handle_payme_webhook_request(request):
                         transaction_id=ext_id,
                         payment_method=Payment.PaymentMethod.PAYME,
                         treatment__isnull=True,
+                        **clinic_filter,
                     )
                     .first()
                 )
@@ -359,6 +374,7 @@ def handle_payme_webhook_request(request):
                     external_id=ext_id,
                     payment_method=Payment.PaymentMethod.PAYME,
                     treatment__isnull=True,
+                    **clinic_filter,
                 )
                 .first()
             )
@@ -398,6 +414,7 @@ def handle_payme_webhook_request(request):
             external_id=ext_id,
             payment_method=Payment.PaymentMethod.PAYME,
             treatment__isnull=True,
+            **clinic_filter,
         ).first()
         if payment is None:
             return _payme_error(rpc_id, -31003, "Tranzaksiya topilmadi")
@@ -446,8 +463,8 @@ def _compute_click_signature(
     return hashlib.md5(raw.encode('utf-8')).hexdigest()
 
 
-def handle_click_webhook_request(request):
-    """Handles Click SHOP-API Prepare (action=0) and Complete (action=1) webhooks."""
+def handle_click_webhook_request(request, clinic=None):
+    """Handles Click SHOP-API Prepare (action=0) and Complete (action=1) webhooks per clinic."""
     data = request.data if hasattr(request, 'data') else request.POST
     click_trans_id = str(data.get('click_trans_id') or '').strip()
     service_id = str(data.get('service_id') or '').strip()
@@ -460,8 +477,10 @@ def handle_click_webhook_request(request):
     sign_string = str(data.get('sign_string') or '').strip().lower()
     error_raw = data.get('error', 0)
 
-    configured_service_id = getattr(settings, 'CLICK_SERVICE_ID', '').strip()
-    secret_key = getattr(settings, 'CLICK_SECRET_KEY', '').strip()
+    creds = _get_click_creds(clinic)
+    configured_service_id = creds['service_id']
+    secret_key = creds['secret_key']
+    clinic_filter = {'clinic': clinic} if clinic is not None else {}
 
     if not configured_service_id or not secret_key:
         return {'error': -1, 'error_note': 'CLICK GATEWAY NOT CONFIGURED'}
@@ -501,6 +520,7 @@ def handle_click_webhook_request(request):
                 order_id=merchant_trans_id,
                 payment_method=Payment.PaymentMethod.CLICK,
                 treatment__isnull=True,
+                **clinic_filter,
             )
             .first()
         )

@@ -1048,6 +1048,12 @@ export const dentalApi = {
     runMutationRequest((reqConfig) => api.delete(`/members/${id}/`, reqConfig), config),
   getMemberCommissions: (month = '', config = {}) =>
     api.get('/members/commissions/', noCacheParams(month ? { month } : {}, config)),
+  getIntegrations: (config = {}) =>
+    api.get('/integrations/', noCacheParams({}, config)),
+  updateIntegrations: (data, config = {}) =>
+    runMutationRequest((reqConfig) => api.patch('/integrations/', data, reqConfig), config),
+  registerClinicWebhook: (config = {}) =>
+    runMutationRequest((reqConfig) => api.post('/integrations/register-webhook/', {}, reqConfig), config),
   bookPortalAppointment: (data, initData, config = {}) =>
     runMutationRequest(
       (reqConfig) =>

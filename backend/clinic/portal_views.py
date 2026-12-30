@@ -95,7 +95,8 @@ def _extract_init_data(request):
 
 
 def _require_verified_telegram_user(request):
-    """Verify X-Telegram-Init-Data and return (auth_data, None) or (None, Response)."""
+    """Verify X-Telegram-Init-Data against the resolved clinic's bot token."""
+    clinic = get_request_clinic(request)
     init_data = _extract_init_data(request)
     if not init_data:
         return None, Response(
@@ -103,7 +104,7 @@ def _require_verified_telegram_user(request):
             status=status.HTTP_401_UNAUTHORIZED,
         )
     try:
-        auth_data = parse_verified_web_app_data(init_data)
+        auth_data = parse_verified_web_app_data(init_data, clinic=clinic)
     except TelegramError:
         return None, Response(
             {'error': "Telegram bot sozlamalari to‘liq emas."},
@@ -537,7 +538,7 @@ def portal_role_view(request):
         })
 
     try:
-        auth_data = parse_verified_web_app_data(init_data)
+        auth_data = parse_verified_web_app_data(init_data, clinic=clinic)
     except TelegramError:
         return Response(
             {'error': "Telegram bot sozlamalari to‘liq emas."},
@@ -1047,8 +1048,8 @@ def portal_topup_view(request):
         return Response({'error': conflict_msg}, status=status.HTTP_409_CONFLICT)
 
     order_id = generate_payment_order_id(patient.id)
-    gateway_info = build_gateway_checkout_info(payment_method, order_id, amount)
-    any_live_gateway = is_payme_configured() or is_click_configured()
+    gateway_info = build_gateway_checkout_info(payment_method, order_id, amount, clinic=clinic)
+    any_live_gateway = is_payme_configured(clinic=clinic) or is_click_configured(clinic=clinic)
     if not gateway_info['configured'] and any_live_gateway and not getattr(settings, 'DEBUG', False):
         return Response(
             {'error': "Ushbu to'lov usuli hozircha faol emas. Payme yoki Click orqali to'lang."},

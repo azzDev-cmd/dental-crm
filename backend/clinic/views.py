@@ -16,7 +16,8 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.timezone import localtime
 
-from .models import ClinicMember, Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
+from .crypto import decrypt_secret, mask_secret
+from .models import Clinic, ClinicMember, Patient, Appointment, Treatment, Payment, ClinicProfile, PatientTooth, DentalService, PromoBanner, ChatMessage
 from .permissions import (
     IsClinicAdminAPI,
     IsClinicAdminWriteOrStaffReadOnly,
@@ -30,6 +31,8 @@ from .payment_gateways import (
     generate_payment_order_id,
     handle_click_webhook_request,
     handle_payme_webhook_request,
+    is_click_configured,
+    is_payme_configured,
 )
 from .serializers import (
     ClinicMemberSerializer,
@@ -49,6 +52,7 @@ from .serializers import (
 )
 from .telegram import (
     TelegramError,
+    bot_token_kwargs,
     ensure_telegram_webhook,
     get_bot_username,
     get_telegram_chat,
@@ -134,10 +138,14 @@ class PatientViewSet(viewsets.ModelViewSet):
             instance.telegram_chat_id
             and not instance.telegram_username
             and not instance.telegram_display_name
-            and (settings.TELEGRAM_BOT_TOKEN or "").strip()
+            and instance.clinic.get_telegram_bot_token()
         ):
             try:
-                chat_info = get_telegram_chat(instance.telegram_chat_id, timeout=2.5)
+                chat_info = get_telegram_chat(
+                    instance.telegram_chat_id,
+                    timeout=2.5,
+                    **bot_token_kwargs(instance.clinic),
+                )
                 if chat_info:
                     update_fields = []
                     if chat_info.get("display_name"):
@@ -200,19 +208,24 @@ class PatientViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='telegram-link')
     def telegram_link(self, request, pk=None):
         """Bemor uchun 30 daqiqalik Telegram bot deep-link havolasini yaratadi."""
-        bot_username = get_bot_username()
+        clinic = get_request_clinic(request)
+        bot_username = get_bot_username(clinic=clinic)
         if not bot_username:
             return Response(
                 {'error': "TELEGRAM_BOT_USERNAME backend sozlamalarida ko'rsatilmagan."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        webhook_url = request.build_absolute_uri(reverse('telegram-webhook'))
+        webhook_route = (
+            reverse('telegram-webhook-clinic', kwargs={'clinic_slug': clinic.slug})
+            if clinic.has_custom_telegram_bot
+            else reverse('telegram-webhook')
+        )
+        webhook_url = request.build_absolute_uri(webhook_route)
         if webhook_url.startswith('http://') and 'onrender.com' in webhook_url:
             webhook_url = 'https://' + webhook_url[len('http://'):]
-        webhook_configured = ensure_telegram_webhook(webhook_url)
+        webhook_configured = ensure_telegram_webhook(webhook_url, clinic=clinic)
 
-        clinic = get_request_clinic(request)
         with transaction.atomic():
             patient = get_object_or_404(Patient.objects.select_for_update(), pk=pk, clinic=clinic)
             expires_at = timezone.now() + timedelta(minutes=30)
@@ -357,9 +370,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='send-reminder')
     @transaction.atomic
     def send_reminder(self, request, pk=None):
+        clinic = get_request_clinic(request)
         try:
             telegram_user_id = validate_web_app_init_data(
-                request.headers.get('X-Telegram-Init-Data', '')
+                request.headers.get('X-Telegram-Init-Data', ''),
+                clinic=clinic,
             )
         except TelegramError:
             return Response(
@@ -371,7 +386,6 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 {'error': 'Telegram Mini App tasdiqlanmadi.'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
-        clinic = get_request_clinic(request)
         is_member = ClinicMember.objects.filter(
             clinic=clinic,
             telegram_user_id=telegram_user_id,
@@ -427,7 +441,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             f"{appointment_time.strftime('%H:%M')} da stomatolog qabuliga kutamiz."
         )
         try:
-            send_telegram_message(appointment.patient.telegram_chat_id, message, timeout=5)
+            send_telegram_message(
+                appointment.patient.telegram_chat_id,
+                message,
+                timeout=5,
+                **bot_token_kwargs(clinic),
+            )
         except TelegramError as error:
             return Response(
                 {'error': f"Telegram orqali eslatma yuborilmadi: {error}"},
@@ -895,7 +914,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         order_id = serializer.validated_data.get('order_id') or generate_payment_order_id(patient.id)
 
         if payment_method in (Payment.PaymentMethod.PAYME, Payment.PaymentMethod.CLICK):
-            gateway_info = build_gateway_checkout_info(payment_method, order_id, amount)
+            gateway_info = build_gateway_checkout_info(payment_method, order_id, amount, clinic=clinic)
             payment_status = Payment.Status.PENDING if gateway_info['configured'] else Payment.Status.PAID
         elif payment_method in (Payment.PaymentMethod.ONLINE, Payment.PaymentMethod.TRANSFER):
             gateway_info = {'mode': 'demo', 'configured': False, 'payment_url': None}
@@ -1360,21 +1379,166 @@ def portal_services_view(request):
     return Response(DentalServiceSerializer(services, many=True).data)
 
 
+def _absolute_https_url(request, route_name, kwargs=None):
+    url = request.build_absolute_uri(reverse(route_name, kwargs=kwargs or {}))
+    if url.startswith('http://') and 'onrender.com' in url:
+        return 'https://' + url[len('http://'):]
+    return url
+
+
+def _serialize_clinic_integrations(request, clinic):
+    shared_bot = get_bot_username(clinic=None)
+    custom_token = clinic.get_custom_telegram_bot_token()
+    payme_creds = clinic.get_payme_credentials()
+    click_creds = clinic.get_click_credentials()
+    return {
+        'clinic_slug': clinic.slug,
+        'clinic_name': clinic.name,
+        'shared_bot_username': shared_bot,
+        'shared_bot_link': (
+            f'https://t.me/{shared_bot}?start=clinic_{clinic.slug}'
+            if shared_bot
+            else ''
+        ),
+        'telegram_bot_username': clinic.telegram_bot_username,
+        'has_telegram_bot_token': bool(custom_token),
+        'telegram_bot_token_masked': mask_secret(custom_token),
+        'has_telegram_webhook_secret': bool((clinic.telegram_webhook_secret or '').strip()),
+        'telegram_webhook_url': _absolute_https_url(
+            request,
+            'telegram-webhook-clinic',
+            {'clinic_slug': clinic.slug},
+        ),
+        'payme_merchant_id': clinic.payme_merchant_id,
+        'has_payme_secret_key': bool(decrypt_secret(clinic.payme_secret_key).strip()),
+        'has_payme_test_key': bool(decrypt_secret(clinic.payme_test_key).strip()),
+        'payme_configured': is_payme_configured(clinic=clinic),
+        'payme_webhook_url': _absolute_https_url(
+            request,
+            'payme-webhook-clinic',
+            {'clinic_slug': clinic.slug},
+        ),
+        'click_service_id': clinic.click_service_id,
+        'click_merchant_id': clinic.click_merchant_id,
+        'click_merchant_user_id': clinic.click_merchant_user_id,
+        'has_click_secret_key': bool(decrypt_secret(clinic.click_secret_key).strip()),
+        'click_configured': is_click_configured(clinic=clinic),
+        'click_webhook_url': _absolute_https_url(
+            request,
+            'click-webhook-clinic',
+            {'clinic_slug': clinic.slug},
+        ),
+        'using_global_payme': not (
+            clinic.payme_merchant_id or clinic.payme_secret_key or clinic.payme_test_key
+        ) and bool(payme_creds['merchant_id']),
+        'using_global_click': not (
+            clinic.click_service_id or clinic.click_secret_key
+        ) and bool(click_creds['service_id']),
+    }
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsClinicAdminAPI])
+def clinic_integrations_view(request):
+    """Klinika admini uchun white-label Telegram bot va Click/Payme sozlamalari (sirlar hech qachon ochiq qaytmaydi)."""
+    clinic = get_request_clinic(request)
+    if request.method == 'GET':
+        return Response(_serialize_clinic_integrations(request, clinic))
+
+    data = request.data if isinstance(request.data, dict) else {}
+    update_fields = []
+
+    for text_field, max_len in (
+        ('telegram_bot_username', 64),
+        ('telegram_webhook_secret', 128),
+        ('payme_merchant_id', 128),
+        ('click_service_id', 64),
+        ('click_merchant_id', 64),
+        ('click_merchant_user_id', 64),
+    ):
+        if text_field in data:
+            setattr(clinic, text_field, str(data.get(text_field) or '').strip()[:max_len])
+            update_fields.append(text_field)
+
+    for secret_field in (
+        'telegram_bot_token',
+        'payme_secret_key',
+        'payme_test_key',
+        'click_secret_key',
+    ):
+        clear_flag = f'clear_{secret_field}'
+        if data.get(clear_flag):
+            setattr(clinic, secret_field, '')
+            update_fields.append(secret_field)
+        elif secret_field in data:
+            raw_secret = str(data.get(secret_field) or '').strip()
+            if raw_secret:
+                setattr(clinic, secret_field, raw_secret)
+                update_fields.append(secret_field)
+
+    if update_fields:
+        clinic.save(update_fields=list(dict.fromkeys([*update_fields, 'updated_at'])))
+
+    return Response(_serialize_clinic_integrations(request, clinic))
+
+
+@api_view(['POST'])
+@permission_classes([IsClinicAdminAPI])
+def register_clinic_webhook_view(request):
+    """Klinikaning white-label Telegram boti uchun webhookni avtomatik ro'yxatdan o'tkazadi."""
+    clinic = get_request_clinic(request)
+    if not clinic.has_custom_telegram_bot:
+        return Response(
+            {'error': "Avval klinikaning Telegram bot tokenini saqlang."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    webhook_url = _absolute_https_url(
+        request,
+        'telegram-webhook-clinic',
+        {'clinic_slug': clinic.slug},
+    )
+    ok = ensure_telegram_webhook(webhook_url, clinic=clinic)
+    bot_username = get_bot_username(clinic=clinic)
+    if bot_username and bot_username != clinic.telegram_bot_username:
+        clinic.telegram_bot_username = bot_username
+        clinic.save(update_fields=['telegram_bot_username', 'updated_at'])
+
+    return Response({
+        'ok': ok,
+        'webhook_url': webhook_url,
+        'bot_username': bot_username or clinic.telegram_bot_username,
+        'integrations': _serialize_clinic_integrations(request, clinic),
+    })
+
+
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-def payme_webhook_view(request):
-    """Payme Merchant JSON-RPC webhook endpoint."""
-    payload = handle_payme_webhook_request(request)
+def payme_webhook_view(request, clinic_slug=None):
+    """Payme Merchant JSON-RPC webhook endpoint (global or per clinic)."""
+    if clinic_slug:
+        clinic = Clinic.objects.filter(slug=clinic_slug.strip().lower(), is_active=True).first()
+        if clinic is None:
+            return Response({'error': 'Klinika topilmadi yoki faol emas.'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        clinic = get_request_clinic(request)
+    payload = handle_payme_webhook_request(request, clinic=clinic)
     return Response(payload, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-def click_webhook_view(request):
-    """Click SHOP-API Prepare / Complete webhook endpoint."""
-    payload = handle_click_webhook_request(request)
+def click_webhook_view(request, clinic_slug=None):
+    """Click SHOP-API Prepare / Complete webhook endpoint (global or per clinic)."""
+    if clinic_slug:
+        clinic = Clinic.objects.filter(slug=clinic_slug.strip().lower(), is_active=True).first()
+        if clinic is None:
+            return Response({'error': 'Klinika topilmadi yoki faol emas.'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        clinic = get_request_clinic(request)
+    payload = handle_click_webhook_request(request, clinic=clinic)
     return Response(payload, status=status.HTTP_200_OK)
 
 

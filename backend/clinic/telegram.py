@@ -19,19 +19,37 @@ class TelegramError(Exception):
     """Raised when Telegram rejects or cannot process a Bot API request."""
 
 
-def get_webhook_secret():
+def resolve_bot_token(clinic=None, bot_token=None):
+    """Resolve effective Telegram bot token (explicit > clinic custom > global settings)."""
+    if bot_token is not None:
+        return str(bot_token or '').strip()
+    if clinic is not None:
+        return clinic.get_telegram_bot_token()
+    return (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+
+
+def bot_token_kwargs(clinic=None):
+    """Return {'bot_token': ...} ONLY when clinic has a custom white-label bot (keeps default call signatures intact)."""
+    if clinic is not None and clinic.has_custom_telegram_bot:
+        return {'bot_token': clinic.get_custom_telegram_bot_token()}
+    return {}
+
+
+def get_webhook_secret(clinic=None, bot_token=None):
     """Return configured webhook secret or derive a stable secret from the bot token."""
+    if clinic is not None and bot_token is None:
+        return clinic.get_telegram_webhook_secret()
     explicit_secret = (getattr(settings, 'TELEGRAM_WEBHOOK_SECRET', '') or '').strip()
-    if explicit_secret:
+    if explicit_secret and bot_token is None:
         return explicit_secret
-    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+    token = resolve_bot_token(clinic=clinic, bot_token=bot_token)
     if not token:
         return ''
     return hashlib.sha256(f"dental-crm-webhook:{token}".encode()).hexdigest()[:32]
 
 
-def telegram_api_request(method, data, timeout=5):
-    token = settings.TELEGRAM_BOT_TOKEN
+def telegram_api_request(method, data, timeout=5, bot_token=None):
+    token = resolve_bot_token(bot_token=bot_token)
     if not token:
         raise TelegramError("Telegram bot is not configured.")
 
@@ -65,10 +83,9 @@ def telegram_api_request(method, data, timeout=5):
     return result.get("result")
 
 
-def get_bot_username():
-    """Return normalized Telegram bot username from settings or Bot API getMe."""
-    configured = (
-        (getattr(settings, 'TELEGRAM_BOT_USERNAME', '') or '')
+def _normalize_bot_username(raw_value):
+    return (
+        (raw_value or '')
         .strip()
         .removeprefix('https://t.me/')
         .removeprefix('http://t.me/')
@@ -77,17 +94,36 @@ def get_bot_username():
         .split('?')[0]
         .strip()
     )
-    if configured:
-        return configured
 
-    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+
+def get_bot_username(clinic=None, bot_token=None):
+    """Return normalized Telegram bot username from clinic/settings or Bot API getMe."""
+    explicit_override = False
+    if clinic is not None and clinic.has_custom_telegram_bot:
+        clinic_username = _normalize_bot_username(clinic.telegram_bot_username)
+        if clinic_username:
+            return clinic_username
+        token = clinic.get_custom_telegram_bot_token()
+        explicit_override = True
+    elif bot_token is not None:
+        token = str(bot_token or '').strip()
+        explicit_override = True
+    else:
+        configured = _normalize_bot_username(getattr(settings, 'TELEGRAM_BOT_USERNAME', ''))
+        if configured:
+            return configured
+        token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+
     if not token:
         return ''
     if token in _BOT_USERNAME_CACHE:
         return _BOT_USERNAME_CACHE[token]
 
     try:
-        me = telegram_api_request("getMe", {}, timeout=3)
+        req_kwargs = {"timeout": 3}
+        if explicit_override:
+            req_kwargs["bot_token"] = token
+        me = telegram_api_request("getMe", {}, **req_kwargs)
     except TelegramError:
         return ''
     username = str((me or {}).get("username") or "").strip().lstrip("@")
@@ -96,11 +132,17 @@ def get_bot_username():
     return username
 
 
-def ensure_telegram_webhook(default_webhook_url=''):
+def ensure_telegram_webhook(default_webhook_url='', clinic=None, bot_token=None):
     """Ensure the Telegram bot webhook is registered once per server process."""
-    token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
-    target_url = (getattr(settings, 'TELEGRAM_WEBHOOK_URL', '') or '').strip() or default_webhook_url
-    secret = get_webhook_secret()
+    if clinic is not None and clinic.has_custom_telegram_bot:
+        token = clinic.get_custom_telegram_bot_token()
+        target_url = (default_webhook_url or '').strip()
+        secret = clinic.get_telegram_webhook_secret()
+    else:
+        token = resolve_bot_token(clinic=clinic, bot_token=bot_token)
+        target_url = (getattr(settings, 'TELEGRAM_WEBHOOK_URL', '') or '').strip() or default_webhook_url
+        secret = get_webhook_secret(clinic=clinic, bot_token=bot_token)
+
     if not token or not target_url or not secret or not target_url.startswith('https://'):
         return False
 
@@ -117,6 +159,7 @@ def ensure_telegram_webhook(default_webhook_url=''):
                 "allowed_updates": json.dumps(["message", "callback_query"]),
             },
             timeout=3,
+            bot_token=token,
         )
         _REGISTERED_WEBHOOKS.add(cache_key)
         return True
@@ -125,33 +168,42 @@ def ensure_telegram_webhook(default_webhook_url=''):
         return False
 
 
-def send_telegram_message(chat_id, text, reply_markup=None, timeout=5):
+def send_telegram_message(chat_id, text, reply_markup=None, timeout=5, bot_token=None):
     payload = {"chat_id": chat_id, "text": text}
     if reply_markup is not None:
         payload["reply_markup"] = json.dumps(reply_markup)
+    req_kwargs = {"timeout": timeout}
+    if bot_token is not None:
+        req_kwargs["bot_token"] = bot_token
     try:
-        return telegram_api_request("sendMessage", payload, timeout=timeout)
+        return telegram_api_request("sendMessage", payload, **req_kwargs)
     except TelegramError:
         if reply_markup is None:
             raise
         logger.warning("Telegram sendMessage failed with reply_markup; retrying plain text.", exc_info=True)
-        return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, timeout=timeout)
+        return telegram_api_request("sendMessage", {"chat_id": chat_id, "text": text}, **req_kwargs)
 
 
-def answer_callback_query(callback_query_id, text="", timeout=5):
+def answer_callback_query(callback_query_id, text="", timeout=5, bot_token=None):
     if not callback_query_id:
         return None
     payload = {"callback_query_id": callback_query_id}
     if text:
         payload["text"] = text
-    return telegram_api_request("answerCallbackQuery", payload, timeout=timeout)
+    req_kwargs = {"timeout": timeout}
+    if bot_token is not None:
+        req_kwargs["bot_token"] = bot_token
+    return telegram_api_request("answerCallbackQuery", payload, **req_kwargs)
 
 
-def get_telegram_chat(chat_id, timeout=2.5):
+def get_telegram_chat(chat_id, timeout=2.5, bot_token=None):
     """Fetch basic Telegram profile info (username, display_name) for a linked chat_id."""
     if not chat_id:
         return None
-    result = telegram_api_request("getChat", {"chat_id": chat_id}, timeout=timeout)
+    req_kwargs = {"timeout": timeout}
+    if bot_token is not None:
+        req_kwargs["bot_token"] = bot_token
+    result = telegram_api_request("getChat", {"chat_id": chat_id}, **req_kwargs)
     if not isinstance(result, dict):
         return None
     first = str(result.get("first_name") or "").strip()
@@ -164,9 +216,9 @@ def get_telegram_chat(chat_id, timeout=2.5):
     }
 
 
-def parse_verified_web_app_data(init_data):
-    """Validate Telegram Mini App initData and return parsed user details if valid."""
-    token = (settings.TELEGRAM_BOT_TOKEN or "").strip()
+def parse_verified_web_app_data(init_data, clinic=None, bot_token=None):
+    """Validate Telegram Mini App initData against the clinic's bot token (or global shared bot)."""
+    token = resolve_bot_token(clinic=clinic, bot_token=bot_token)
     if not token:
         raise TelegramError("Telegram bot is not configured.")
     if not init_data:
@@ -216,6 +268,6 @@ def parse_verified_web_app_data(init_data):
     }
 
 
-def validate_web_app_init_data(init_data):
-    parsed = parse_verified_web_app_data(init_data)
+def validate_web_app_init_data(init_data, clinic=None, bot_token=None):
+    parsed = parse_verified_web_app_data(init_data, clinic=clinic, bot_token=bot_token)
     return parsed["user_id"] if parsed else None

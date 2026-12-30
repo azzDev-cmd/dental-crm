@@ -8,6 +8,7 @@ from .views import (
     PaymentViewSet,
     DentalServiceViewSet,
     PromoBannerViewSet,
+    clinic_integrations_view,
     clinic_profile_view,
     click_webhook_view,
     carrier_call_redirect_view,
@@ -18,6 +19,7 @@ from .views import (
     payme_webhook_view,
     portal_doctors_view,
     portal_services_view,
+    register_clinic_webhook_view,
     revenue_stats_view,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
@@ -46,9 +48,12 @@ urlpatterns = [
     path('stats/revenue/', revenue_stats_view, name='revenue-stats'),
     path('profile/', clinic_profile_view, name='clinic-profile'),
     path('clinic-profile/', clinic_profile_view, name='clinic-profile-alias'),
+    path('integrations/', clinic_integrations_view, name='clinic-integrations'),
+    path('integrations/register-webhook/', register_clinic_webhook_view, name='clinic-register-webhook'),
     path('portal/services/', portal_services_view, name='portal-services'),
     path('portal/doctors/', portal_doctors_view, name='portal-doctors'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),
+    path('telegram/webhook/<slug:clinic_slug>/', telegram_webhook, name='telegram-webhook-clinic'),
     path('telegram/link-webapp/', telegram_link_webapp, name='telegram-link-webapp'),
     path('portal/role/', portal_role_view, name='portal-role'),
     path('portal/me/', portal_me_view, name='portal-me'),
@@ -61,6 +66,8 @@ urlpatterns = [
     path('chat/messages/', dentist_chat_messages_view, name='dentist-chat-messages'),
     path('chat/mark-read/', dentist_chat_mark_read_view, name='dentist-chat-mark-read'),
     path('payments/payme/webhook/', payme_webhook_view, name='payme-webhook'),
+    path('payments/payme/<slug:clinic_slug>/webhook/', payme_webhook_view, name='payme-webhook-clinic'),
     path('payments/click/webhook/', click_webhook_view, name='click-webhook'),
+    path('payments/click/<slug:clinic_slug>/webhook/', click_webhook_view, name='click-webhook-clinic'),
     path('', include(router.urls)),
 ]

@@ -2639,3 +2639,256 @@ class MultiDoctorAndRoleTests(APITestCase):
             self.client.get(reverse('member-commissions'), **self._headers(6002)).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN='999999:shared-bot-token',
+    TELEGRAM_BOT_USERNAME='SharedDentalBot',
+    TELEGRAM_WEBHOOK_SECRET='shared-secret-token',
+    TELEGRAM_WEBAPP_URL='https://dental-crm-delta.vercel.app',
+)
+class MultiBotAndGatewayTests(APITestCase):
+    def setUp(self):
+        from .portal_views import _PATIENT_ID_BY_CHAT_ID
+        _PATIENT_ID_BY_CHAT_ID.clear()
+
+        self.clinic_a = Clinic.objects.create(
+            slug='clinic-alpha',
+            name='Alpha Dent',
+            is_active=True,
+            telegram_bot_username='@AlphaDentBot',
+            telegram_bot_token='111111:alpha-custom-token',
+            telegram_webhook_secret='alpha-webhook-secret',
+            payme_merchant_id='alpha-payme-mid',
+            payme_secret_key='alpha-payme-secret',
+            click_service_id='1001',
+            click_secret_key='alpha-click-secret',
+        )
+        self.clinic_b = Clinic.objects.create(
+            slug='clinic-beta',
+            name='Beta Dent',
+            is_active=True,
+            telegram_bot_username='BetaDentBot',
+            telegram_bot_token='222222:beta-custom-token',
+            telegram_webhook_secret='beta-webhook-secret',
+            payme_merchant_id='beta-payme-mid',
+            payme_secret_key='beta-payme-secret',
+            click_service_id='2002',
+            click_secret_key='beta-click-secret',
+        )
+        self.admin_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            telegram_user_id=9101,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Admin Alpha',
+        )
+        self.dentist_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            telegram_user_id=9102,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dentist Alpha',
+        )
+
+    def make_init_data(self, user_id, bot_token):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({'id': user_id, 'first_name': 'Test', 'last_name': 'User'}),
+        }
+        data_check_string = '\n'.join(f'{k}={v}' for k, v in sorted(data.items()))
+        secret_key = hmac.new(b'WebAppData', bot_token.encode(), hashlib.sha256).digest()
+        data['hash'] = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        return urlencode(data)
+
+    def test_secrets_are_encrypted_at_rest_and_never_exposed_in_integrations_api(self):
+        self.clinic_a.refresh_from_db()
+        self.assertTrue(self.clinic_a.telegram_bot_token.startswith('enc:v1:'))
+        self.assertTrue(self.clinic_a.payme_secret_key.startswith('enc:v1:'))
+        self.assertTrue(self.clinic_a.click_secret_key.startswith('enc:v1:'))
+        self.assertEqual(self.clinic_a.telegram_bot_username, 'AlphaDentBot')
+        self.assertEqual(self.clinic_a.get_custom_telegram_bot_token(), '111111:alpha-custom-token')
+
+        admin_h = {
+            'HTTP_X_CLINIC_SLUG': 'clinic-alpha',
+            'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(9101, '111111:alpha-custom-token'),
+        }
+        get_res = self.client.get(reverse('clinic-integrations'), **admin_h)
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(get_res.data['has_telegram_bot_token'])
+        self.assertTrue(get_res.data['payme_configured'])
+        self.assertTrue(get_res.data['click_configured'])
+        self.assertIn('start=clinic_clinic-alpha', get_res.data['shared_bot_link'])
+        raw_json = json.dumps(get_res.data)
+        self.assertNotIn('alpha-custom-token', raw_json)
+        self.assertNotIn('alpha-payme-secret', raw_json)
+        self.assertNotIn('alpha-click-secret', raw_json)
+
+        # Dentist denied integrations endpoint
+        dentist_h = {
+            'HTTP_X_CLINIC_SLUG': 'clinic-alpha',
+            'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(9102, '111111:alpha-custom-token'),
+        }
+        self.assertEqual(self.client.get(reverse('clinic-integrations'), **dentist_h).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Blank secret in PATCH keeps existing secret intact
+        patch_res = self.client.patch(
+            reverse('clinic-integrations'),
+            {'telegram_bot_token': '', 'payme_merchant_id': 'alpha-payme-mid-2'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.clinic_a.refresh_from_db()
+        self.assertEqual(self.clinic_a.payme_merchant_id, 'alpha-payme-mid-2')
+        self.assertEqual(self.clinic_a.get_custom_telegram_bot_token(), '111111:alpha-custom-token')
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_shared_bot_clinic_slug_start_routes_patient_to_clinic(self, mock_send):
+        payload = {
+            'message': {
+                'chat': {'id': 55501, 'type': 'private'},
+                'from': {'id': 55501, 'first_name': 'Sardor', 'username': 'sardor_tg'},
+                'text': '/start clinic_clinic-alpha',
+            }
+        }
+        res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='shared-secret-token',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json()['clinic'], 'clinic-alpha')
+        self.assertTrue(Patient.objects.filter(clinic=self.clinic_a, telegram_chat_id=55501).exists())
+        mock_send.assert_called_once()
+        # Shared bot does NOT override bot_token
+        self.assertNotIn('bot_token', mock_send.call_args.kwargs)
+
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_white_label_webhook_secret_and_bot_token_isolation(self, mock_send):
+        url = reverse('telegram-webhook-clinic', kwargs={'clinic_slug': 'clinic-alpha'})
+        payload = {
+            'message': {
+                'chat': {'id': 55502, 'type': 'private'},
+                'from': {'id': 55502, 'first_name': 'Madina'},
+                'text': '/start',
+            }
+        }
+        # Wrong secret rejected
+        bad_res = self.client.post(
+            url,
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='beta-webhook-secret',
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Correct secret uses clinic A's custom bot token
+        ok_res = self.client.post(
+            url,
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='alpha-webhook-secret',
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(Patient.objects.filter(clinic=self.clinic_a, telegram_chat_id=55502).exists())
+        mock_send.assert_called_once()
+        self.assertEqual(mock_send.call_args.kwargs.get('bot_token'), '111111:alpha-custom-token')
+
+        # initData signed with Clinic A bot is rejected on Clinic B
+        alpha_init = self.make_init_data(55502, '111111:alpha-custom-token')
+        self.assertEqual(
+            self.client.get(reverse('portal-me'), HTTP_X_CLINIC_SLUG='clinic-alpha', HTTP_X_TELEGRAM_INIT_DATA=alpha_init).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.get(reverse('portal-me'), HTTP_X_CLINIC_SLUG='clinic-beta', HTTP_X_TELEGRAM_INIT_DATA=alpha_init).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_per_clinic_payme_and_click_webhook_isolation(self):
+        import base64
+        pa = Patient.objects.create(clinic=self.clinic_a, first_name='A', phone='+998901000011')
+        pb = Patient.objects.create(clinic=self.clinic_b, first_name='B', phone='+998901000022')
+        pay_a = Payment.objects.create(
+            clinic=self.clinic_a,
+            patient=pa,
+            amount_paid=Decimal('100000.00'),
+            payment_method=Payment.PaymentMethod.PAYME,
+            status=Payment.Status.PENDING,
+            order_id='ALPHA-ORD-1',
+        )
+        pay_b = Payment.objects.create(
+            clinic=self.clinic_b,
+            patient=pb,
+            amount_paid=Decimal('200000.00'),
+            payment_method=Payment.PaymentMethod.CLICK,
+            status=Payment.Status.PENDING,
+            order_id='BETA-ORD-1',
+        )
+
+        # Payme Alpha webhook rejects Beta secret, accepts Alpha secret, cannot see Beta order
+        alpha_auth = 'Basic ' + base64.b64encode(b'Paycom:alpha-payme-secret').decode()
+        beta_auth = 'Basic ' + base64.b64encode(b'Paycom:beta-payme-secret').decode()
+        payme_url_a = reverse('payme-webhook-clinic', kwargs={'clinic_slug': 'clinic-alpha'})
+
+        wrong_auth = self.client.post(
+            payme_url_a,
+            {'id': 1, 'method': 'CheckPerformTransaction', 'params': {'amount': 10000000, 'account': {'order_id': 'ALPHA-ORD-1'}}},
+            format='json',
+            HTTP_AUTHORIZATION=beta_auth,
+        )
+        self.assertEqual(wrong_auth.data['error']['code'], -32504)
+
+        ok_check = self.client.post(
+            payme_url_a,
+            {'id': 2, 'method': 'CheckPerformTransaction', 'params': {'amount': 10000000, 'account': {'order_id': 'ALPHA-ORD-1'}}},
+            format='json',
+            HTTP_AUTHORIZATION=alpha_auth,
+        )
+        self.assertTrue(ok_check.data['result']['allow'])
+
+        cross_check = self.client.post(
+            payme_url_a,
+            {'id': 3, 'method': 'CheckPerformTransaction', 'params': {'amount': 20000000, 'account': {'order_id': 'BETA-ORD-1'}}},
+            format='json',
+            HTTP_AUTHORIZATION=alpha_auth,
+        )
+        self.assertEqual(cross_check.data['error']['code'], -31050)
+
+        # Click Beta webhook verifies Beta service_id & MD5 signature and prepares Beta payment
+        click_url_b = reverse('click-webhook-clinic', kwargs={'clinic_slug': 'clinic-beta'})
+        sign_time = '2026-12-30 12:00:00'
+        sign_prepare = hashlib.md5(f'90012002beta-click-secretBETA-ORD-1200000.000{sign_time}'.encode()).hexdigest()
+        prep_res = self.client.post(
+            click_url_b,
+            {
+                'click_trans_id': '9001',
+                'service_id': '2002',
+                'merchant_trans_id': 'BETA-ORD-1',
+                'amount': '200000.00',
+                'action': '0',
+                'sign_time': sign_time,
+                'sign_string': sign_prepare,
+            },
+            format='json',
+        )
+        self.assertEqual(prep_res.data['error'], 0)
+        self.assertEqual(prep_res.data['merchant_prepare_id'], pay_b.id)
+
+        # Alpha service_id rejected on Beta webhook
+        bad_click = self.client.post(
+            click_url_b,
+            {
+                'click_trans_id': '9002',
+                'service_id': '1001',
+                'merchant_trans_id': 'ALPHA-ORD-1',
+                'amount': '100000.00',
+                'action': '0',
+                'sign_time': sign_time,
+                'sign_string': hashlib.md5(f'90021001alpha-click-secretALPHA-ORD-1100000.000{sign_time}'.encode()).hexdigest(),
+            },
+            format='json',
+        )
+        self.assertEqual(bad_click.data['error'], -1)
+        pay_a.refresh_from_db()
+        self.assertEqual(pay_a.status, Payment.Status.PENDING)

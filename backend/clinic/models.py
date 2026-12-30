@@ -1,9 +1,11 @@
+import hashlib
 from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 from django.core.validators import MinValueValidator, MaxValueValidator
+from .crypto import decrypt_secret, encrypt_secret
 
 
 def default_working_days():
@@ -47,6 +49,65 @@ class Clinic(models.Model):
         db_index=True,
         verbose_name="Faol",
     )
+    # White-label Telegram bot integration (optional per clinic)
+    telegram_bot_username = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name="Telegram bot username",
+    )
+    telegram_bot_token = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Telegram bot token",
+    )
+    telegram_webhook_secret = models.CharField(
+        max_length=128,
+        blank=True,
+        default='',
+        verbose_name="Telegram webhook secret",
+    )
+    # Per-clinic Payme Merchant credentials
+    payme_merchant_id = models.CharField(
+        max_length=128,
+        blank=True,
+        default='',
+        verbose_name="Payme Merchant ID",
+    )
+    payme_secret_key = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Payme Secret Key",
+    )
+    payme_test_key = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Payme Test Key",
+    )
+    # Per-clinic Click Merchant credentials
+    click_service_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name="Click Service ID",
+    )
+    click_merchant_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name="Click Merchant ID",
+    )
+    click_merchant_user_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name="Click Merchant User ID",
+    )
+    click_secret_key = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Click Secret Key",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -54,6 +115,97 @@ class Clinic(models.Model):
         verbose_name = "Klinika"
         verbose_name_plural = "Klinikalar"
         ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.telegram_bot_username:
+            self.telegram_bot_username = (
+                str(self.telegram_bot_username)
+                .strip()
+                .removeprefix('https://t.me/')
+                .removeprefix('http://t.me/')
+                .removeprefix('t.me/')
+                .lstrip('@')
+                .split('?')[0]
+                .strip()[:64]
+            )
+        for secret_field in (
+            'telegram_bot_token',
+            'payme_secret_key',
+            'payme_test_key',
+            'click_secret_key',
+        ):
+            raw_val = (getattr(self, secret_field, '') or '').strip()
+            setattr(self, secret_field, encrypt_secret(raw_val) if raw_val else '')
+        super().save(*args, **kwargs)
+
+    def get_custom_telegram_bot_token(self):
+        return decrypt_secret(self.telegram_bot_token).strip()
+
+    @property
+    def has_custom_telegram_bot(self):
+        return bool(self.get_custom_telegram_bot_token())
+
+    def get_telegram_bot_token(self):
+        custom_token = self.get_custom_telegram_bot_token()
+        if custom_token:
+            return custom_token
+        return (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+
+    def get_telegram_webhook_secret(self):
+        explicit_secret = (self.telegram_webhook_secret or '').strip()
+        if explicit_secret:
+            return explicit_secret
+        custom_token = self.get_custom_telegram_bot_token()
+        if custom_token:
+            return hashlib.sha256(f'dental-crm-webhook:{custom_token}'.encode()).hexdigest()[:32]
+        global_secret = (getattr(settings, 'TELEGRAM_WEBHOOK_SECRET', '') or '').strip()
+        if global_secret:
+            return global_secret
+        global_token = (getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or '').strip()
+        if not global_token:
+            return ''
+        return hashlib.sha256(f'dental-crm-webhook:{global_token}'.encode()).hexdigest()[:32]
+
+    def get_payme_credentials(self):
+        has_own = bool(
+            (self.payme_merchant_id or '').strip()
+            or (self.payme_secret_key or '').strip()
+            or (self.payme_test_key or '').strip()
+        )
+        if has_own:
+            return {
+                'merchant_id': (self.payme_merchant_id or '').strip(),
+                'secret_key': decrypt_secret(self.payme_secret_key).strip(),
+                'test_key': decrypt_secret(self.payme_test_key).strip(),
+            }
+        if self.slug == 'default':
+            return {
+                'merchant_id': (getattr(settings, 'PAYME_MERCHANT_ID', '') or '').strip(),
+                'secret_key': (getattr(settings, 'PAYME_SECRET_KEY', '') or '').strip(),
+                'test_key': (getattr(settings, 'PAYME_TEST_KEY', '') or '').strip(),
+            }
+        return {'merchant_id': '', 'secret_key': '', 'test_key': ''}
+
+    def get_click_credentials(self):
+        has_own = bool(
+            (self.click_service_id or '').strip()
+            or (self.click_secret_key or '').strip()
+        )
+        if has_own:
+            return {
+                'service_id': (self.click_service_id or '').strip(),
+                'merchant_id': (self.click_merchant_id or '').strip(),
+                'merchant_user_id': (self.click_merchant_user_id or '').strip(),
+                'secret_key': decrypt_secret(self.click_secret_key).strip(),
+            }
+        if self.slug == 'default':
+            return {
+                'service_id': (getattr(settings, 'CLICK_SERVICE_ID', '') or '').strip(),
+                'merchant_id': (getattr(settings, 'CLICK_MERCHANT_ID', '') or '').strip(),
+                'merchant_user_id': (getattr(settings, 'CLICK_MERCHANT_USER_ID', '') or '').strip(),
+                'secret_key': (getattr(settings, 'CLICK_SECRET_KEY', '') or '').strip(),
+            }
+        return {'service_id': '', 'merchant_id': '', 'merchant_user_id': '', 'secret_key': ''}
 
     @classmethod
     def get_default(cls):

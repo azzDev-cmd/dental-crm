@@ -93,6 +93,23 @@ class ClinicAdmin(ModelAdmin):
     search_fields = ('name', 'slug', 'phone')
     prepopulated_fields = {'slug': ('name',)}
     inlines = [ClinicSubscriptionInline, ClinicMemberInline]
+    fieldsets = (
+        ("Asosiy ma'lumotlar", {
+            'fields': ('name', 'slug', 'phone', 'address', 'timezone_name', 'is_active'),
+        }),
+        ("White-label Telegram Bot", {
+            'fields': ('telegram_bot_username', 'telegram_bot_token', 'telegram_webhook_secret'),
+            'classes': ('collapse',),
+            'description': "Maxfiy tokenlar bazada shifrlangan holda saqlanadi (enc:v1:).",
+        }),
+        ("Click / Payme To'lov Shlyuzlari", {
+            'fields': (
+                ('payme_merchant_id', 'payme_secret_key', 'payme_test_key'),
+                ('click_service_id', 'click_merchant_id', 'click_merchant_user_id', 'click_secret_key'),
+            ),
+            'classes': ('collapse',),
+        }),
+    )
 
     def subscription_status(self, obj):
         sub = getattr(obj, 'subscription', None)

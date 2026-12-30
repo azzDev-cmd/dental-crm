@@ -26,7 +26,7 @@ def _is_verified_dentist_request(request):
 
     if init_data:
         try:
-            auth_data = parse_verified_web_app_data(init_data)
+            auth_data = parse_verified_web_app_data(init_data, clinic=clinic)
         except TelegramError:
             return False
         if not auth_data:
@@ -91,7 +91,7 @@ def get_request_member(request):
 
     if init_data:
         try:
-            auth_data = parse_verified_web_app_data(init_data)
+            auth_data = parse_verified_web_app_data(init_data, clinic=clinic)
         except TelegramError:
             auth_data = None
         if auth_data and auth_data.get('user_id') is not None:

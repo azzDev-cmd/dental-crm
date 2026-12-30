@@ -39,6 +39,7 @@ import WorkingHoursCard from './components/WorkingHoursCard';
 import ProfileAccordionSection from './components/ProfileAccordionSection';
 import PromoBannersManager from './components/PromoBannersManager';
 import ClinicMembersManager from './components/ClinicMembersManager';
+import ClinicIntegrationsManager from './components/ClinicIntegrationsManager';
 import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
 import translations, { languageNames, supportedLanguages } from './translations';
@@ -5289,6 +5290,19 @@ export default function App() {
                 embedded
               />
             </ProfileAccordionSection>
+
+            {staffRole === 'CLINIC_ADMIN' && (
+              <ProfileAccordionSection
+                title={t('integrationsTitle')}
+                subtitle={t('integrationsSubtitle')}
+                icon={<Link2 className="h-4.5 w-4.5" />}
+                iconTone="sky"
+                isOpen={openProfileSection === 'integrations'}
+                onToggle={() => toggleProfileSection('integrations')}
+              >
+                <ClinicIntegrationsManager t={t} />
+              </ProfileAccordionSection>
+            )}
 
             {staffRole === 'CLINIC_ADMIN' && (
               <ProfileAccordionSection

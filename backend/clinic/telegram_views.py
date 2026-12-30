@@ -6,12 +6,13 @@ import secrets
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import Patient
+from .models import Clinic, Patient
 from .tenancy import get_request_clinic
 from .portal_views import (
     is_dentist_telegram_user,
@@ -22,6 +23,7 @@ from .portal_views import (
 from .telegram import (
     TelegramError,
     answer_callback_query,
+    bot_token_kwargs,
     get_webhook_secret,
     parse_verified_web_app_data,
     send_telegram_message,
@@ -260,9 +262,43 @@ def _language_selection_keyboard():
     }
 
 
-def _mini_app_inline_keyboard(lang_code="uz", include_restart=True, button_text=None):
+def _parse_clinic_slug_from_start_payload(payload):
+    raw = str(payload or "").strip()
+    lower = raw.lower()
+    if lower.startswith("clinic_") and len(raw) > 7:
+        return lower[7:].strip()
+    if lower.startswith("c_") and len(raw) > 2:
+        return lower[2:].strip()
+    return None
+
+
+def _build_clinic_webapp_url(clinic=None):
+    base_url = (getattr(settings, "TELEGRAM_WEBAPP_URL", "") or "").strip()
+    if not base_url or clinic is None or clinic.slug == "default":
+        return base_url
+    separator = "&" if "?" in base_url else "?"
+    return f"{base_url}{separator}clinic={clinic.slug}"
+
+
+def _find_shared_bot_patient(chat_id):
+    onboarding_match = (
+        Patient.objects.filter(telegram_chat_id=chat_id)
+        .exclude(telegram_onboarding_step=Patient.OnboardingStep.NONE)
+        .order_by("-updated_at", "-id")
+        .first()
+    )
+    if onboarding_match is not None:
+        return onboarding_match
+    return (
+        Patient.objects.filter(telegram_chat_id=chat_id)
+        .order_by("-updated_at", "-id")
+        .first()
+    )
+
+
+def _mini_app_inline_keyboard(lang_code="uz", include_restart=True, button_text=None, clinic=None):
     rows = []
-    webapp_url = (getattr(settings, "TELEGRAM_WEBAPP_URL", "") or "").strip()
+    webapp_url = _build_clinic_webapp_url(clinic)
     if webapp_url.startswith("https://"):
         rows.append([
             {
@@ -395,8 +431,9 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
     return phone_owner
 
 
-def _apply_language_choice(patient, chosen_lang):
+def _apply_language_choice(patient, chosen_lang, clinic=None):
     """Persist chosen language on Patient and advance/return the localized step message."""
+    target_clinic = clinic or patient.clinic
     lang = _resolve_lang(chosen_lang)
     patient.preferred_language = lang
     update_fields = ["preferred_language", "updated_at"]
@@ -416,7 +453,7 @@ def _apply_language_choice(patient, chosen_lang):
                 name=patient.first_name,
                 summary=_format_profile_summary(lang, patient),
             ),
-            _mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+            _mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
         )
 
     has_name_and_phone = (
@@ -456,13 +493,14 @@ def _apply_language_choice(patient, chosen_lang):
     )
 
 
-def _handle_callback_query(callback_query):
+def _handle_callback_query(callback_query, clinic=None, is_white_label=False):
     callback_id = callback_query.get("id")
     from_user = callback_query.get("from", {})
     message = callback_query.get("message", {})
     chat = message.get("chat", {}) if isinstance(message, dict) else {}
     data = str(callback_query.get("data") or "").strip()
     chat_id = chat.get("id")
+    bot_kw = bot_token_kwargs(clinic) if is_white_label else {}
 
     if (
         not isinstance(from_user, dict)
@@ -473,27 +511,33 @@ def _handle_callback_query(callback_query):
         return JsonResponse({"ok": True})
 
     try:
-        answer_callback_query(callback_id)
+        answer_callback_query(callback_id, **bot_kw)
     except TelegramError:
         logger.debug("Could not answer Telegram callback query.", exc_info=True)
 
-    if is_dentist_telegram_user(chat_id):
+    target_clinic = clinic or Clinic.get_default()
+    if is_dentist_telegram_user(chat_id, clinic=target_clinic):
         return JsonResponse({"ok": True, "role": "dentist"})
 
-    patient, _, _ = resolve_or_create_telegram_patient(
-        chat_id=chat_id,
-        username=str(from_user.get("username") or "").strip().lstrip("@"),
-        first_name=str(from_user.get("first_name") or "").strip(),
-        last_name=str(from_user.get("last_name") or "").strip(),
-    )
+    patient = None if is_white_label else _find_shared_bot_patient(chat_id)
+    if patient is None:
+        patient, _, _ = resolve_or_create_telegram_patient(
+            chat_id=chat_id,
+            username=str(from_user.get("username") or "").strip().lstrip("@"),
+            first_name=str(from_user.get("first_name") or "").strip(),
+            last_name=str(from_user.get("last_name") or "").strip(),
+            clinic=target_clinic,
+        )
+    else:
+        target_clinic = patient.clinic
 
     if data.startswith(LANGUAGE_CALLBACK_PREFIX):
         selected = data[len(LANGUAGE_CALLBACK_PREFIX):].strip().lower()
         if selected not in SUPPORTED_LANGUAGES:
             return JsonResponse({"ok": True})
-        reply, reply_markup = _apply_language_choice(patient, selected)
+        reply, reply_markup = _apply_language_choice(patient, selected, clinic=target_clinic)
         try:
-            send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+            send_telegram_message(chat_id, reply, reply_markup=reply_markup, **bot_kw)
         except TelegramError:
             logger.exception("Could not send localized Telegram onboarding reply.")
             return JsonResponse({"ok": True, "language": selected, "warning": "reply_failed"})
@@ -507,7 +551,7 @@ def _handle_callback_query(callback_query):
         patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_LANGUAGE
         patient.save(update_fields=["telegram_onboarding_step", "updated_at"])
         try:
-            send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard())
+            send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard(), **bot_kw)
         except TelegramError:
             logger.exception("Could not send Telegram language selection prompt.")
             return JsonResponse({"ok": True, "warning": "reply_failed"})
@@ -522,6 +566,7 @@ def _handle_callback_query(callback_query):
                 chat_id,
                 _msg(lang, "ask_name"),
                 reply_markup={"remove_keyboard": True},
+                **bot_kw,
             )
         except TelegramError:
             logger.exception("Could not send Telegram onboarding restart prompt.")
@@ -537,7 +582,8 @@ def _handle_callback_query(callback_query):
             send_telegram_message(
                 chat_id,
                 reply,
-                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
+                **bot_kw,
             )
         except TelegramError:
             logger.exception("Could not send Telegram onboarding completion after skip.")
@@ -556,8 +602,20 @@ def _handle_callback_query(callback_query):
 
 @csrf_exempt
 @require_POST
-def telegram_webhook(request):
-    expected_secret = get_webhook_secret()
+def telegram_webhook(request, clinic_slug=None):
+    is_white_label = bool(clinic_slug)
+    if is_white_label:
+        clinic = Clinic.objects.filter(slug=clinic_slug.strip().lower(), is_active=True).first()
+        if clinic is None:
+            return JsonResponse({"error": "Klinika topilmadi yoki faol emas."}, status=404)
+        request.clinic = clinic
+        expected_secret = get_webhook_secret(clinic=clinic)
+        bot_kw = bot_token_kwargs(clinic)
+    else:
+        clinic = get_request_clinic(request)
+        expected_secret = get_webhook_secret()
+        bot_kw = {}
+
     supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not expected_secret:
         return HttpResponse(status=503)
@@ -572,7 +630,7 @@ def telegram_webhook(request):
         return JsonResponse({"error": "Invalid Telegram update."}, status=400)
 
     if isinstance(update.get("callback_query"), dict):
-        return _handle_callback_query(update["callback_query"])
+        return _handle_callback_query(update["callback_query"], clinic=clinic, is_white_label=is_white_label)
 
     message = update.get("message", {})
     if not isinstance(message, dict):
@@ -596,29 +654,33 @@ def telegram_webhook(request):
     incoming_last_name = str(telegram_user.get("last_name") or "").strip()
 
     command, token_payload = _parse_start_command(text)
-    clinic = get_request_clinic(request)
 
     if command != "/start":
         if is_dentist_telegram_user(chat_id, clinic=clinic):
             return JsonResponse({"ok": True, "role": "dentist"})
 
-        patient = Patient.objects.filter(clinic=clinic, telegram_chat_id=chat_id).first()
+        patient = (
+            Patient.objects.filter(clinic=clinic, telegram_chat_id=chat_id).first()
+            if is_white_label
+            else _find_shared_bot_patient(chat_id)
+        )
         if patient is None:
             try:
-                send_telegram_message(chat_id, _msg("uz", "start_hint"))
+                send_telegram_message(chat_id, _msg("uz", "start_hint"), **bot_kw)
             except TelegramError:
                 logger.exception("Could not send Telegram /start instruction.")
                 return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
             return JsonResponse({"ok": True, "linked": False})
 
+        target_clinic = patient.clinic
         lang = _resolve_lang(patient.preferred_language)
 
         if patient.telegram_onboarding_step == Patient.OnboardingStep.AWAITING_LANGUAGE:
             chosen_lang = LANGUAGE_TEXT_ALIASES.get(text.strip().lower())
             if chosen_lang:
-                reply, reply_markup = _apply_language_choice(patient, chosen_lang)
+                reply, reply_markup = _apply_language_choice(patient, chosen_lang, clinic=target_clinic)
                 try:
-                    send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+                    send_telegram_message(chat_id, reply, reply_markup=reply_markup, **bot_kw)
                 except TelegramError:
                     logger.exception("Could not send Telegram language selection reply.")
                     return JsonResponse({"ok": True, "warning": "reply_failed"})
@@ -628,7 +690,7 @@ def telegram_webhook(request):
                     "step": patient.telegram_onboarding_step,
                 })
             try:
-                send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard())
+                send_telegram_message(chat_id, LANGUAGE_PROMPT_TEXT, reply_markup=_language_selection_keyboard(), **bot_kw)
             except TelegramError:
                 logger.exception("Could not re-prompt patient for language.")
                 return JsonResponse({"ok": True, "warning": "reply_failed"})
@@ -642,6 +704,7 @@ def telegram_webhook(request):
                         chat_id,
                         _msg(lang, "ask_name"),
                         reply_markup={"remove_keyboard": True},
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not re-prompt patient for full name.")
@@ -663,6 +726,7 @@ def telegram_webhook(request):
                     chat_id,
                     _msg(lang, "ask_phone", name=patient.first_name),
                     reply_markup=_phone_request_keyboard(lang),
+                    **bot_kw,
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram phone request.")
@@ -682,6 +746,7 @@ def telegram_webhook(request):
                         chat_id,
                         _msg(lang, "invalid_phone"),
                         reply_markup=_phone_request_keyboard(lang),
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram invalid-phone retry.")
@@ -694,7 +759,7 @@ def telegram_webhook(request):
                     locked = Patient.objects.select_for_update().get(pk=patient.pk)
                     phone_owner = (
                         Patient.objects.select_for_update()
-                        .filter(clinic=clinic, phone__in=_phone_lookup_variants(normalized_phone))
+                        .filter(clinic=target_clinic, phone__in=_phone_lookup_variants(normalized_phone))
                         .exclude(pk=locked.pk)
                         .first()
                     )
@@ -730,6 +795,7 @@ def telegram_webhook(request):
                         chat_id,
                         _msg(lang, "phone_conflict"),
                         reply_markup=_phone_request_keyboard(lang),
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram phone conflict message.")
@@ -742,6 +808,7 @@ def telegram_webhook(request):
                         chat_id,
                         _msg(lang, "ask_birth_date"),
                         reply_markup=_birth_date_skip_keyboard(lang),
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram birth_date prompt.")
@@ -764,7 +831,8 @@ def telegram_webhook(request):
                 send_telegram_message(
                     chat_id,
                     reply,
-                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
+                    **bot_kw,
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram onboarding completion message.")
@@ -787,7 +855,8 @@ def telegram_webhook(request):
                     send_telegram_message(
                         chat_id,
                         reply,
-                        reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                        reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram onboarding completion message.")
@@ -808,6 +877,7 @@ def telegram_webhook(request):
                         chat_id,
                         _msg(lang, "invalid_birth_date"),
                         reply_markup=_birth_date_skip_keyboard(lang),
+                        **bot_kw,
                     )
                 except TelegramError:
                     logger.exception("Could not send Telegram invalid birth_date retry.")
@@ -827,7 +897,8 @@ def telegram_webhook(request):
                 send_telegram_message(
                     chat_id,
                     reply,
-                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                    reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
+                    **bot_kw,
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram onboarding completion message.")
@@ -846,12 +917,26 @@ def telegram_webhook(request):
             send_telegram_message(
                 chat_id,
                 reply,
-                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True),
+                reply_markup=_mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic),
+                **bot_kw,
             )
         except TelegramError:
             logger.exception("Could not send Telegram default message.")
             return JsonResponse({"ok": True, "warning": "reply_failed"})
         return JsonResponse({"ok": True, "linked": True})
+
+    # Handle shared-bot clinic deep link: /start clinic_<slug> or /start c_<slug>
+    routed_slug = _parse_clinic_slug_from_start_payload(token_payload) if not is_white_label else None
+    if routed_slug:
+        routed_clinic = Clinic.objects.filter(slug=routed_slug, is_active=True).first()
+        if routed_clinic is None:
+            try:
+                send_telegram_message(chat_id, "Ushbu klinika topilmadi yoki faol emas.", **bot_kw)
+            except TelegramError:
+                logger.exception("Could not send unknown clinic response.")
+            return JsonResponse({"ok": False, "linked": False, "error": "clinic_not_found"}, status=404)
+        clinic = routed_clinic
+        token_payload = ""
 
     if not token_payload:
         if is_dentist_telegram_user(chat_id, clinic=clinic):
@@ -864,11 +949,13 @@ def telegram_webhook(request):
                         lang_code="uz",
                         include_restart=False,
                         button_text="🦷 Dental CRM ni ochish",
+                        clinic=clinic,
                     ),
+                    **bot_kw,
                 )
             except TelegramError:
                 logger.exception("Could not send Telegram dentist /start response.")
-            return JsonResponse({"ok": True, "linked": False, "role": "dentist"})
+            return JsonResponse({"ok": True, "linked": False, "role": "dentist", "clinic": clinic.slug})
 
         reply = LANGUAGE_PROMPT_TEXT
         reply_markup = _language_selection_keyboard()
@@ -895,30 +982,33 @@ def telegram_webhook(request):
             step = Patient.OnboardingStep.NONE
 
         try:
-            send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+            send_telegram_message(chat_id, reply, reply_markup=reply_markup, **bot_kw)
         except TelegramError:
             logger.exception("Could not send Telegram /start response.")
             if linked:
                 return JsonResponse({"ok": True, "linked": True, "created": created, "step": step, "warning": "reply_failed"})
             return JsonResponse({"error": "Telegram response could not be sent."}, status=502)
-        return JsonResponse({"ok": True, "linked": linked, "created": created, "step": step})
+        return JsonResponse({"ok": True, "linked": linked, "created": created, "step": step, "clinic": clinic.slug})
 
     now = timezone.now()
     patient = None
     reply_markup = None
     try:
         with transaction.atomic():
-            patient = Patient.objects.select_for_update().filter(
-                clinic=clinic,
+            token_qs = Patient.objects.select_for_update().filter(
                 telegram_link_token=token_payload,
                 telegram_link_expires_at__gt=now,
-            ).first()
+            )
+            if is_white_label:
+                token_qs = token_qs.filter(clinic=clinic)
+            patient = token_qs.first()
             if patient is None:
                 reply = "Ushbu bog'lash havolasi yaroqsiz yoki muddati o'tgan."
             elif patient.telegram_chat_id not in (None, chat_id):
                 reply = "Ushbu havola boshqa Telegram hisobiga bog'langan."
                 patient = None
             else:
+                target_clinic = patient.clinic
                 patient.telegram_chat_id = chat_id
                 update_fields = ["telegram_chat_id", "updated_at"]
                 if incoming_username and patient.telegram_username != incoming_username:
@@ -931,7 +1021,7 @@ def telegram_webhook(request):
                         patient.telegram_onboarding_step = Patient.OnboardingStep.NONE
                         update_fields.append("telegram_onboarding_step")
                     reply = _msg(lang, "token_linked_complete")
-                    reply_markup = _mini_app_inline_keyboard(lang_code=lang, include_restart=True)
+                    reply_markup = _mini_app_inline_keyboard(lang_code=lang, include_restart=True, clinic=target_clinic)
                 else:
                     patient.telegram_onboarding_step = Patient.OnboardingStep.AWAITING_LANGUAGE
                     update_fields.append("telegram_onboarding_step")
@@ -943,7 +1033,7 @@ def telegram_webhook(request):
         reply = "Ushbu Telegram hisobi boshqa bemor kartasiga bog'langan."
 
     try:
-        send_telegram_message(chat_id, reply, reply_markup=reply_markup)
+        send_telegram_message(chat_id, reply, reply_markup=reply_markup, **bot_kw)
     except TelegramError:
         logger.exception("Could not send Telegram deep-link response.")
         if patient is not None:
@@ -967,15 +1057,15 @@ def telegram_link_webapp(request):
             body = {}
 
     init_data = request.headers.get("X-Telegram-Init-Data") or body.get("init_data") or ""
+    clinic = get_request_clinic(request)
     try:
-        auth_data = parse_verified_web_app_data(init_data)
+        auth_data = parse_verified_web_app_data(init_data, clinic=clinic)
     except TelegramError:
         return JsonResponse({"error": "Telegram bot sozlanmagan."}, status=503)
     if not auth_data:
         return JsonResponse({"error": "Telegram Mini App ma'lumotlari tasdiqlanmadi."}, status=403)
 
     chat_id = auth_data["user_id"]
-    clinic = get_request_clinic(request)
     incoming_username = auth_data.get("username", "")
     incoming_display_name = f"{auth_data.get('first_name', '')} {auth_data.get('last_name', '')}".strip()[:128]
     token_payload = str(body.get("start_param") or body.get("token") or auth_data.get("start_param") or "").strip()
