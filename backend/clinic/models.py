@@ -1,8 +1,10 @@
 import hashlib
 import math
+import secrets
 from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -273,6 +275,12 @@ class ClinicMember(models.Model):
         default='',
         verbose_name="Telefon raqami",
     )
+    web_password_hash = models.CharField(
+        max_length=128,
+        blank=True,
+        default='',
+        verbose_name="Web parol (hash)",
+    )
     avatar_data = models.TextField(
         blank=True,
         default='',
@@ -316,6 +324,19 @@ class ClinicMember(models.Model):
             ),
         ]
 
+    def set_web_password(self, raw_password):
+        cleaned = str(raw_password or '')
+        self.web_password_hash = make_password(cleaned) if cleaned else ''
+
+    def check_web_password(self, raw_password):
+        if not self.web_password_hash or not raw_password:
+            return False
+        return check_password(str(raw_password), self.web_password_hash)
+
+    @property
+    def has_web_password(self):
+        return bool(self.web_password_hash)
+
     def save(self, *args, **kwargs):
         if self.clinic_id is None:
             self.clinic = Clinic.get_default()
@@ -323,6 +344,155 @@ class ClinicMember(models.Model):
 
     def __str__(self):
         return f"{self.full_name} [{self.get_role_display()}] — {self.clinic.slug}"
+
+
+class StaffAuthSession(models.Model):
+    """
+    Telegram'siz web / PWA sessiya tokeni (SHA-256 hash bazada saqlanadi).
+    """
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='auth_sessions',
+        verbose_name="Klinika",
+    )
+    member = models.ForeignKey(
+        ClinicMember,
+        on_delete=models.CASCADE,
+        related_name='auth_sessions',
+        verbose_name="Xodim",
+    )
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+        verbose_name="Token hash (SHA-256)",
+    )
+    device_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name="Qurilma nomi",
+    )
+    expires_at = models.DateTimeField(
+        db_index=True,
+        verbose_name="Amal qilish muddati",
+    )
+    last_used_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name="Oxirgi faollik",
+    )
+    revoked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Bekor qilingan vaqt",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Web sessiya"
+        verbose_name_plural = "Web sessiyalar"
+        ordering = ['-created_at']
+
+    @staticmethod
+    def hash_token(raw_token):
+        return hashlib.sha256(str(raw_token).encode('utf-8')).hexdigest()
+
+    @classmethod
+    def issue_for_member(cls, member, *, device_name='', ttl_days=30):
+        raw_token = secrets.token_urlsafe(32)
+        session = cls.objects.create(
+            clinic=member.clinic,
+            member=member,
+            token_hash=cls.hash_token(raw_token),
+            device_name=str(device_name or '').strip()[:120],
+            expires_at=timezone.now() + timedelta(days=ttl_days),
+        )
+        return session, raw_token
+
+    @classmethod
+    def resolve_token(cls, raw_token, clinic=None):
+        cleaned = str(raw_token or '').strip()
+        if not cleaned:
+            return None
+        qs = (
+            cls.objects.select_related('clinic', 'member')
+            .filter(
+                token_hash=cls.hash_token(cleaned),
+                revoked_at__isnull=True,
+                expires_at__gt=timezone.now(),
+                member__is_active=True,
+                clinic__is_active=True,
+            )
+        )
+        if clinic is not None:
+            qs = qs.filter(clinic=clinic)
+        return qs.first()
+
+    def __str__(self):
+        return f"{self.member.full_name} ({self.clinic.slug})"
+
+
+class StaffLoginOTP(models.Model):
+    """
+    Telegram orqali yuboriladigan bir martalik 6 raqamli kirish kodi.
+    """
+    clinic = models.ForeignKey(
+        Clinic,
+        on_delete=models.CASCADE,
+        related_name='login_otps',
+        verbose_name="Klinika",
+    )
+    member = models.ForeignKey(
+        ClinicMember,
+        on_delete=models.CASCADE,
+        related_name='login_otps',
+        verbose_name="Xodim",
+    )
+    code_hash = models.CharField(
+        max_length=64,
+        db_index=True,
+        verbose_name="Kod hash (SHA-256)",
+    )
+    expires_at = models.DateTimeField(
+        db_index=True,
+        verbose_name="Muddat",
+    )
+    attempts = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name="Urinishlar soni",
+    )
+    used_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Ishlatilgan vaqt",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Bir martalik kirish kodi (OTP)"
+        verbose_name_plural = "Bir martalik kirish kodlari (OTP)"
+        ordering = ['-created_at']
+
+    @staticmethod
+    def hash_code(code):
+        return hashlib.sha256(str(code).strip().encode('utf-8')).hexdigest()
+
+    @classmethod
+    def issue_for_member(cls, member, *, ttl_minutes=5):
+        now = timezone.now()
+        cls.objects.filter(member=member, used_at__isnull=True).update(used_at=now)
+        code = f"{secrets.randbelow(1000000):06d}"
+        otp = cls.objects.create(
+            clinic=member.clinic,
+            member=member,
+            code_hash=cls.hash_code(code),
+            expires_at=now + timedelta(minutes=ttl_minutes),
+        )
+        return otp, code
+
+    def __str__(self):
+        return f"OTP {self.member.full_name} ({self.clinic.slug})"
 
 
 SUBSCRIPTION_PLANS = {

@@ -52,6 +52,7 @@ from .permissions import (
     IsDentistAPI,
     IsDentistWriteOrReadOnly,
     get_request_member,
+    get_request_web_session,
 )
 from .tenancy import get_request_clinic
 from .payment_gateways import (
@@ -402,42 +403,44 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def send_reminder(self, request, pk=None):
         clinic = get_request_clinic(request)
-        try:
-            telegram_user_id = validate_web_app_init_data(
-                request.headers.get('X-Telegram-Init-Data', ''),
-                clinic=clinic,
-            )
-        except TelegramError:
-            return Response(
-                {'error': 'Telegram bot sozlamalari to‘liq emas.'},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
-            )
-        if telegram_user_id is None:
-            return Response(
-                {'error': 'Telegram Mini App tasdiqlanmadi.'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
-        is_member = ClinicMember.objects.filter(
-            clinic=clinic,
-            telegram_user_id=telegram_user_id,
-            is_active=True,
-        ).exists()
-        if not is_member:
-            if clinic.slug != 'default':
-                return Response(
-                    {'error': 'Eslatma yuborish huquqi yo‘q.'},
-                    status=status.HTTP_403_FORBIDDEN
+        web_session = get_request_web_session(request, clinic=clinic)
+        if web_session is None:
+            try:
+                telegram_user_id = validate_web_app_init_data(
+                    request.headers.get('X-Telegram-Init-Data', ''),
+                    clinic=clinic,
                 )
-            if not settings.TELEGRAM_ADMIN_IDS:
+            except TelegramError:
                 return Response(
-                    {'error': 'Eslatma yuborish uchun Telegram admin ID sozlanmagan.'},
+                    {'error': 'Telegram bot sozlamalari to‘liq emas.'},
                     status=status.HTTP_503_SERVICE_UNAVAILABLE
                 )
-            if telegram_user_id not in settings.TELEGRAM_ADMIN_IDS:
+            if telegram_user_id is None:
                 return Response(
-                    {'error': 'Eslatma yuborish huquqi yo‘q.'},
-                    status=status.HTTP_403_FORBIDDEN
+                    {'error': 'Telegram Mini App tasdiqlanmadi.'},
+                    status=status.HTTP_401_UNAUTHORIZED
                 )
+            is_member = ClinicMember.objects.filter(
+                clinic=clinic,
+                telegram_user_id=telegram_user_id,
+                is_active=True,
+            ).exists()
+            if not is_member:
+                if clinic.slug != 'default':
+                    return Response(
+                        {'error': 'Eslatma yuborish huquqi yo‘q.'},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
+                if not settings.TELEGRAM_ADMIN_IDS:
+                    return Response(
+                        {'error': 'Eslatma yuborish uchun Telegram admin ID sozlanmagan.'},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE
+                    )
+                if telegram_user_id not in settings.TELEGRAM_ADMIN_IDS:
+                    return Response(
+                        {'error': 'Eslatma yuborish huquqi yo‘q.'},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
 
         appointment = get_object_or_404(
             Appointment.objects.select_for_update().select_related('patient'),
@@ -1751,6 +1754,12 @@ def clinic_register_view(request):
     address = str(data.get('address') or '').strip()[:255]
     admin_full_name = str(data.get('admin_name') or data.get('doctor_name') or name).strip()[:120]
     admin_specialty = str(data.get('specialty') or 'Stomatolog-terapevt').strip()[:120]
+    admin_password = str(data.get('admin_password') or '').strip()
+    if admin_password and len(admin_password) < 6:
+        return Response(
+            {'admin_password': ["Parol kamida 6 ta belgidan iborat bo'lishi kerak."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     admin_telegram_user_id = None
     raw_tg_id = data.get('admin_telegram_user_id')
@@ -1792,7 +1801,7 @@ def clinic_register_view(request):
             current_period_start=now,
             current_period_end=now + timedelta(days=trial_cfg['duration_days']),
         )
-        admin_member = ClinicMember.objects.create(
+        admin_member = ClinicMember(
             clinic=clinic,
             telegram_user_id=admin_telegram_user_id,
             role=ClinicMember.Role.CLINIC_ADMIN,
@@ -1801,6 +1810,9 @@ def clinic_register_view(request):
             phone=phone,
             is_active=True,
         )
+        if admin_password:
+            admin_member.set_web_password(admin_password)
+        admin_member.save()
         ClinicProfile.objects.create(
             clinic=clinic,
             doctor_name=admin_full_name,

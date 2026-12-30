@@ -1,6 +1,6 @@
 from django.http import JsonResponse
 
-from .models import Clinic
+from .models import Clinic, StaffAuthSession
 
 CLINIC_HEADER = 'X-Clinic-Slug'
 EXEMPT_PREFIXES = (
@@ -10,7 +10,19 @@ EXEMPT_PREFIXES = (
     '/api/call/',
     '/api/billing/',
     '/api/clinics/register/',
+    '/api/auth/',
 )
+
+
+def _extract_bearer_token(request):
+    auth_header = ''
+    if hasattr(request, 'headers'):
+        auth_header = request.headers.get('Authorization', '') or ''
+    if not auth_header and hasattr(request, 'META'):
+        auth_header = request.META.get('HTTP_AUTHORIZATION', '') or ''
+    if auth_header.startswith('Bearer '):
+        return auth_header[7:].strip()
+    return ''
 
 
 def extract_clinic_slug(request):
@@ -44,8 +56,8 @@ def get_request_clinic(request):
 class ClinicTenantMiddleware:
     """
     Resolves `request.clinic` for API requests based on `X-Clinic-Slug` header
-    (or `?clinic=<slug>` query param), defaulting to the `'default'` clinic.
-    Health check, admin, static, and carrier redirect routes bypass DB lookups.
+    (or `?clinic=<slug>` query param), or active Bearer web session, defaulting
+    to the `'default'` clinic.
     """
 
     def __init__(self, get_response):
@@ -65,7 +77,16 @@ class ClinicTenantMiddleware:
                     status=404,
                 )
         else:
-            clinic = Clinic.get_default()
+            bearer_token = _extract_bearer_token(request)
+            session = StaffAuthSession.resolve_token(bearer_token) if bearer_token else None
+            if session is not None:
+                request._web_auth_session = session
+                request._web_auth_session_checked = True
+                request.clinic_member = session.member
+                request._clinic_member_resolved = True
+                clinic = session.clinic
+            else:
+                clinic = Clinic.get_default()
 
         request.clinic = clinic
         return self.get_response(request)

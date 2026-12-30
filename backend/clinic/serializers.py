@@ -60,6 +60,7 @@ DOCTOR_ROLES = (ClinicMember.Role.DENTIST, ClinicMember.Role.CLINIC_ADMIN)
 class ClinicMemberSummarySerializer(serializers.ModelSerializer):
     """Qabul va bemor portalida ko'rsatish uchun ixcham shifokor/xodim serializeri."""
     role_display = serializers.CharField(source='get_role_display', read_only=True)
+    has_web_password = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = ClinicMember
@@ -77,12 +78,20 @@ class ClinicMemberSummarySerializer(serializers.ModelSerializer):
             'working_days',
             'slot_step_minutes',
             'is_active',
+            'has_web_password',
         ]
 
 
 class ClinicMemberSerializer(serializers.ModelSerializer):
     """Klinika xodimlari CRUD serializeri (tarif limiti va shaxsiy ish jadvali bilan)."""
     role_display = serializers.CharField(source='get_role_display', read_only=True)
+    web_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        min_length=6,
+    )
+    has_web_password = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = ClinicMember
@@ -103,10 +112,12 @@ class ClinicMemberSerializer(serializers.ModelSerializer):
             'working_days',
             'slot_step_minutes',
             'is_active',
+            'web_password',
+            'has_web_password',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'role_display', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'role_display', 'has_web_password', 'created_at', 'updated_at']
 
     def to_internal_value(self, data):
         if isinstance(data, dict):
@@ -115,8 +126,26 @@ class ClinicMemberSerializer(serializers.ModelSerializer):
                 normalized['telegram_user_id'] = None
             if 'commission_percent' in normalized and normalized.get('commission_percent') in ('', None):
                 normalized['commission_percent'] = Decimal('0.00')
+            if 'web_password' in normalized and not str(normalized.get('web_password') or '').strip():
+                normalized.pop('web_password', None)
             data = normalized
         return super().to_internal_value(data)
+
+    def create(self, validated_data):
+        raw_password = validated_data.pop('web_password', None)
+        instance = super().create(validated_data)
+        if raw_password:
+            instance.set_web_password(raw_password)
+            instance.save(update_fields=['web_password_hash', 'updated_at'])
+        return instance
+
+    def update(self, instance, validated_data):
+        raw_password = validated_data.pop('web_password', None)
+        instance = super().update(instance, validated_data)
+        if raw_password:
+            instance.set_web_password(raw_password)
+            instance.save(update_fields=['web_password_hash', 'updated_at'])
+        return instance
 
     def validate_full_name(self, value):
         cleaned = str(value or '').strip()

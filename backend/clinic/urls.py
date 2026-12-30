@@ -28,6 +28,13 @@ from .views import (
     subscription_checkout_view,
 )
 from .telegram_views import telegram_link_webapp, telegram_webhook
+from .auth_views import (
+    web_auth_login_view,
+    web_auth_logout_view,
+    web_auth_me_view,
+    web_auth_request_otp_view,
+    web_auth_verify_otp_view,
+)
 from .portal_views import (
     portal_available_slots_view,
     portal_book_view,
@@ -60,6 +67,11 @@ urlpatterns = [
     path('billing/payme/webhook/', billing_payme_webhook_view, name='billing-payme-webhook'),
     path('billing/click/webhook/', billing_click_webhook_view, name='billing-click-webhook'),
     path('clinics/register/', clinic_register_view, name='clinic-register'),
+    path('auth/login/', web_auth_login_view, name='web-auth-login'),
+    path('auth/request-otp/', web_auth_request_otp_view, name='web-auth-request-otp'),
+    path('auth/verify-otp/', web_auth_verify_otp_view, name='web-auth-verify-otp'),
+    path('auth/me/', web_auth_me_view, name='web-auth-me'),
+    path('auth/logout/', web_auth_logout_view, name='web-auth-logout'),
     path('portal/services/', portal_services_view, name='portal-services'),
     path('portal/doctors/', portal_doctors_view, name='portal-doctors'),
     path('telegram/webhook/', telegram_webhook, name='telegram-webhook'),

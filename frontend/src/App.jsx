@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { flushSync } from 'react-dom';
-import WebApp from '@twa-dev/sdk';
-import { 
-  Calendar, Users, PlusCircle, CheckCircle2, Clock, 
+import {
+  Calendar, Users, PlusCircle, CheckCircle2, Clock,
   Phone, AlertCircle, RefreshCw, X, CalendarDays, ClipboardList, Wallet, Send,
   User, FileText, CalendarPlus, UserCircle, Stethoscope, Building2,
   ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, Check, Pencil, Ban,
   Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone, MessageCircle, Crown
 } from 'lucide-react';
 import {
+  clearWebAuthToken,
   dentalApi,
   getCachedChatThreads,
   getCachedDashboard,
@@ -16,12 +15,15 @@ import {
   getCachedPatients,
   getCachedPortalRole,
   getCachedProfile,
+  getWebAuthToken,
   saveCachedChatThreads,
   saveCachedDashboard,
   saveCachedPatientDetail,
   saveCachedPatients,
   saveCachedPortalRole,
   saveCachedProfile,
+  saveWebAuthToken,
+  setActiveClinicSlug,
 } from './api';
 import { DateInput, TelegramUsernameInput, UzbekPhoneInput } from './components/SmartInputs';
 import Modal from './components/Modal';
@@ -30,21 +32,47 @@ import FloatingTabBar from './components/FloatingTabBar';
 import HeaderActions from './components/HeaderActions';
 import ChatPanel from './components/ChatPanel';
 import PatientPortal from './components/PatientPortal';
-import RevenueChartCard from './components/RevenueChartCard';
-import { SantaHat, SnowEffect } from './components/SnowEffect';
+import WebLoginScreen from './components/WebLoginScreen';
+import { AppointmentActionsMenu, DoctorAvatar, LanguageDropdown, ThemeDropdown } from './components/AppControls';
+import { SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
-import WorkingHoursCard from './components/WorkingHoursCard';
-import ProfileAccordionSection from './components/ProfileAccordionSection';
-import PromoBannersManager from './components/PromoBannersManager';
-import ClinicMembersManager from './components/ClinicMembersManager';
-import ClinicIntegrationsManager from './components/ClinicIntegrationsManager';
-import ClinicSubscriptionManager from './components/ClinicSubscriptionManager';
+import TodayPage from './pages/TodayPage';
+import PatientsPage from './pages/PatientsPage';
+import AddAppointmentPage from './pages/AddAppointmentPage';
+import ProfilePage from './pages/ProfilePage';
 import { scheduleScrollExpandedIntoView } from './utils/scrollIntoViewSmart';
 import ToothChart from './components/ToothChart';
-import translations, { languageNames, supportedLanguages } from './translations';
-import { compressProfileImage, getInitials } from './utils/imageUtils';
+import translations, { supportedLanguages } from './translations';
+import { compressProfileImage } from './utils/imageUtils';
+import { usePwaInstall } from './utils/pwa';
+import {
+  APP_VERSION,
+  DEFAULT_CATALOG_SERVICES,
+  DEFAULT_DOCTOR_PROFILE,
+  PAYMENT_METHOD_OPTIONS,
+  formatBalance,
+  formatDate,
+  formatDateTime,
+  formatErrorDetail,
+  formatPaymentErrorMessage,
+  getAppointmentStatusBadge,
+  getCachedServices,
+  getCatalogServiceLabel,
+  getDoctorProfile,
+  getInitialLanguage,
+  getLocalDateString,
+  getLocalDateTimeValue,
+  getPatientTelegramProfileUrl,
+  getTelegramInitData,
+  getTelegramUser,
+  getTelegramWebApp,
+  getTimeGreeting,
+  isAppointmentOverdue,
+  openTelegramProfileLink,
+  saveCachedServices,
+} from './utils/appHelpers';
 import {
   filterPatients,
   formatUzbekPhoneDisplay,
@@ -61,645 +89,14 @@ import {
   openExternalPaymentUrl,
 } from './utils/paymentFormatters';
 
-const getPatientTelegramProfileUrl = (patient) => {
-  const username = stripTelegramPrefix(patient?.telegram_username);
-  if (username) return `https://t.me/${encodeURIComponent(username)}`;
-  const digits = String(patient?.phone || '').replace(/\D/g, '');
-  if (digits.length >= 9) return `https://t.me/+${digits}`;
-  if (patient?.telegram_chat_id) {
-    return `tg://user?id=${encodeURIComponent(patient.telegram_chat_id)}`;
-  }
-  return '';
-};
-
-const openTelegramProfileLink = (event, url) => {
-  if (!url) return;
-  const tg = window.Telegram?.WebApp;
-  if (url.startsWith('https://t.me/') && typeof tg?.openTelegramLink === 'function') {
-    event.preventDefault();
-    try {
-      tg.openTelegramLink(url);
-      return;
-    } catch {
-      // fall back to openLink / native anchor navigation
-    }
-  }
-  if (url.startsWith('https://') && typeof tg?.openLink === 'function') {
-    event.preventDefault();
-    tg.openLink(url);
-  }
-};
-
-const WEEKDAY_SHORT_LABELS = {
-  uz: ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'],
-  ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
-  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-};
-
-const getTimeGreeting = (language = 'uz') => {
-  const hour = new Date().getHours();
-  if (language === 'ru') {
-    if (hour >= 5 && hour < 12) return 'Доброе утро';
-    if (hour >= 12 && hour < 18) return 'Добрый день';
-    return 'Добрый вечер';
-  }
-  if (language === 'en') {
-    if (hour >= 5 && hour < 12) return 'Good morning';
-    if (hour >= 12 && hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  }
-  if (hour >= 5 && hour < 12) return 'Xayrli tong';
-  if (hour >= 12 && hour < 18) return 'Xayrli kun';
-  return 'Xayrli kech';
-};
-
-const getWeekDaysForDate = (isoDate) => {
-  const anchor = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(anchor.getTime())) return [];
-  const jsDay = anchor.getDay(); // 0=Sun..6=Sat
-  const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
-  const monday = new Date(anchor);
-  monday.setDate(anchor.getDate() + mondayOffset);
-  return Array.from({ length: 7 }, (_, idx) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + idx);
-    return {
-      iso: getLocalDateString(d),
-      dayNum: d.getDate(),
-      dayIdx: idx,
-    };
-  });
-};
-
-const APP_VERSION = '1.0.0';
-const SERVICES_STORAGE_KEY = 'dental_crm_services_v1';
-const DEFAULT_CATALOG_SERVICES = [
-  { id: 'default-checkup', key: 'checkup', name: 'Ko‘rik', duration_minutes: 30, price: '100000.00', is_active: true, order: 1 },
-  { id: 'default-cleaning', key: 'cleaning', name: 'Tish tozalash', duration_minutes: 30, price: '300000.00', is_active: true, order: 2 },
-  { id: 'default-filling', key: 'filling', name: 'Plomba', duration_minutes: 45, price: '400000.00', is_active: true, order: 3 },
-  { id: 'default-extraction', key: 'extraction', name: 'Tish olish', duration_minutes: 30, price: '350000.00', is_active: true, order: 4 },
-  { id: 'default-implant', key: 'implant', name: 'Implant', duration_minutes: 60, price: '3500000.00', is_active: true, order: 5 },
-];
-const SERVICE_DEFAULT_UZ_NAMES = {
-  checkup: ['ko‘rik', "ko'rik"],
-  cleaning: ['tish tozalash'],
-  filling: ['plomba'],
-  extraction: ['tish olish'],
-  implant: ['implant'],
-};
-const SERVICE_LABEL_KEYS = {
-  checkup: 'serviceCheckup',
-  cleaning: 'serviceCleaning',
-  filling: 'serviceFilling',
-  extraction: 'serviceExtraction',
-  implant: 'serviceImplant',
-};
-const getCatalogServiceLabel = (service, t) => {
-  const key = SERVICE_LABEL_KEYS[service?.key];
-  const rawName = String(service?.name || '').trim();
-  const defaultNames = SERVICE_DEFAULT_UZ_NAMES[service?.key] || [];
-  if (key && (!rawName || defaultNames.includes(rawName.toLowerCase()))) {
-    return t(key);
-  }
-  return rawName;
-};
-const getCachedServices = () => {
-  try {
-    const raw = window.localStorage.getItem(SERVICES_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-const saveCachedServices = (list) => {
-  try {
-    if (Array.isArray(list)) {
-      window.localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(list));
-    }
-  } catch {
-    // ignore storage errors
-  }
-};
-const PAYMENT_METHOD_OPTIONS = [
-  { value: 'CASH', labelKey: 'paymentCash', Icon: Banknote },
-  { value: 'CARD', labelKey: 'paymentCard', Icon: CreditCard },
-  { value: 'CLICK', labelKey: 'paymentClick', Icon: Smartphone },
-  { value: 'PAYME', labelKey: 'paymentPayme', Icon: Smartphone },
-];
-const formatPaymentErrorMessage = (err, fallbackMessage) => {
-  const status = err?.response?.status;
-  const responseData = err?.response?.data;
-  let serverMessage = '';
-
-  if (responseData && typeof responseData === 'object') {
-    serverMessage = Object.entries(responseData)
-      .map(([key, value]) => {
-        const text = Array.isArray(value) ? value.join(' ') : String(value ?? '');
-        return key === 'error' || key === 'detail' || key === 'non_field_errors'
-          ? text
-          : `${key}: ${text}`;
-      })
-      .filter(Boolean)
-      .join(' • ');
-  } else if (typeof responseData === 'string' && responseData.trim() && !responseData.trim().startsWith('<')) {
-    serverMessage = responseData.trim();
-  }
-
-  const detail = serverMessage
-    ? [status ? `HTTP ${status}` : null, serverMessage].filter(Boolean).join(' • ')
-    : formatErrorDetail(err);
-
-  return detail ? `${fallbackMessage} (${detail})` : fallbackMessage;
-};
-const isAppointmentOverdue = (appointmentStatus, appointmentTime) => {
-  if (!appointmentTime) return false;
-  if (appointmentStatus === 'COMPLETED' || appointmentStatus === 'CANCELLED') return false;
-  const parsedTime = new Date(appointmentTime).getTime();
-  return !Number.isNaN(parsedTime) && parsedTime < Date.now();
-};
-const getAppointmentStatusBadge = (appointmentStatus, t, appointmentTime = null) => {
-  if (appointmentStatus === 'COMPLETED') {
-    return { className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', label: t('completed') };
-  }
-  if (appointmentStatus === 'CANCELLED') {
-    return { className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', label: t('cancelled') };
-  }
-  if (isAppointmentOverdue(appointmentStatus, appointmentTime)) {
-    return { className: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', label: t('overdue') };
-  }
-  if (appointmentStatus === 'CONFIRMED') {
-    return { className: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', label: t('confirmed') };
-  }
-  return { className: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', label: t('pending') };
-};
-const getLocalDateTimeValue = (value = new Date()) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
-};
-const getLocalDateString = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-const formatDate = (dateString) => {
-  if (!dateString) return '';
-  const [year, month, day] = dateString.split('-');
-  return `${day}.${month}.${year}`;
-};
-const formatErrorDetail = (err) => {
-  const status = err?.response?.status;
-  const code = err?.code;
-  const message = err?.message;
-  return [
-    status ? `HTTP ${status}` : null,
-    code && code !== 'ERR_BAD_REQUEST' && code !== 'ERR_BAD_RESPONSE' ? code : null,
-    message || null,
-  ].filter(Boolean).join(' • ');
-};
-const DEFAULT_DOCTOR_PROFILE = {
-  name: 'Dr. Azizbek',
-  specialty: 'Stomatolog-terapevt',
-  clinic: 'Dental CRM',
-  avatar: '',
-};
-const getTelegramWebApp = () => {
-  if (typeof window === 'undefined') return null;
-  return window.Telegram?.WebApp || WebApp || null;
-};
-const getTelegramInitData = () => getTelegramWebApp()?.initData || '';
-const getTelegramUser = () => {
-  const tgUser = getTelegramWebApp()?.initDataUnsafe?.user;
-  return tgUser && typeof tgUser === 'object' ? tgUser : null;
-};
-const getDoctorProfile = (sharedProfile) => {
-  if (sharedProfile && typeof sharedProfile === 'object') {
-    const doctorName = String(sharedProfile.doctor_name ?? sharedProfile.full_name ?? '').trim();
-    const specialty = String(sharedProfile.specialty ?? '').trim();
-    const clinic = String(sharedProfile.clinic_name ?? '').trim();
-    const phone = String(sharedProfile.phone ?? '').trim();
-    const telegramUsername = String(sharedProfile.telegram_username ?? '').trim().replace(/^@+/, '');
-    const avatar = typeof sharedProfile.avatar_data === 'string' ? sharedProfile.avatar_data.trim() : '';
-    return {
-      name: doctorName || DEFAULT_DOCTOR_PROFILE.name,
-      specialty: specialty || DEFAULT_DOCTOR_PROFILE.specialty,
-      clinic: clinic || DEFAULT_DOCTOR_PROFILE.clinic,
-      phone,
-      telegram_username: telegramUsername,
-      avatar,
-    };
-  }
-  return {
-    ...DEFAULT_DOCTOR_PROFILE,
-    phone: '',
-    telegram_username: '',
-  };
-};
-function DoctorAvatar({ name, avatar, className = 'h-14 w-14 text-base', showSantaHat = true }) {
-  return (
-    <div className="relative inline-flex shrink-0">
-      <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none ${className}`}>
-        {avatar ? (
-          <img
-            src={avatar}
-            alt={name}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span>{getInitials(name)}</span>
-        )}
-      </div>
-      {showSantaHat && <SantaHat />}
-    </div>
-  );
-}
-
-const getInitialLanguage = () => {
-  try {
-    const savedLanguage = window.localStorage.getItem('app_lang');
-    if (supportedLanguages.includes(savedLanguage)) return savedLanguage;
-  } catch (error) {
-    console.warn('Could not read the saved language preference:', error);
-  }
-
-  const telegramLanguage = window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code
-    ?.slice(0, 2)
-    .toLowerCase();
-  return supportedLanguages.includes(telegramLanguage) ? telegramLanguage : 'uz';
-};
-const formatBalance = (value, language, currency) => {
-  const balance = Number(value || 0);
-  const formatted = Math.abs(balance).toLocaleString(language === 'uz' ? 'uz-UZ' : language);
-  return `${balance < 0 ? '-' : ''}${formatted} ${currency}`;
-};
-const formatDateTime = (dateString) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return dateString;
-
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = date.getFullYear();
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-
-  return `${day}.${month}.${year} ${hours}:${minutes}`;
-};
-
-const DROPDOWN_MENU_CLASS =
-  'absolute right-0 z-50 mt-1.5 w-40 space-y-1 rounded-2xl border border-teal-100/85 bg-white/92 p-1.5 shadow-2xl backdrop-blur-2xl dark:border-teal-300/18 dark:bg-[#0b1c25]/96';
-const DROPDOWN_ITEM_BASE_CLASS =
-  'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors';
-const DROPDOWN_ITEM_ACTIVE_CLASS =
-  'bg-sky-500/15 font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300';
-const DROPDOWN_ITEM_INACTIVE_CLASS =
-  'text-slate-700 hover:bg-white/70 dark:text-slate-200 dark:hover:bg-white/10';
-
-function LanguageDropdown({ language, onChange, t }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef(null);
-  const languageCodes = { uz: 'UZ', ru: 'RU', en: 'EN' };
-
-  useEffect(() => {
-    const handlePointerDown = (event) => {
-      if (!menuRef.current?.contains(event.target)) setIsOpen(false);
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setIsOpen(false);
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
-  return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setIsOpen((open) => !open)}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        aria-label={t('chooseLanguage')}
-        className="flex items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition-colors hover:bg-white/80 dark:border-white/15 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:bg-slate-700/80"
-      >
-        <span aria-hidden="true">🌐</span>
-        {languageCodes[language]}
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-      {isOpen && (
-        <div
-          role="menu"
-          aria-label={t('chooseLanguage')}
-          className={DROPDOWN_MENU_CLASS}
-        >
-          {supportedLanguages.map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              role="menuitemradio"
-              aria-checked={language === lang}
-              onClick={() => {
-                onChange(lang);
-                setIsOpen(false);
-              }}
-              className={`${DROPDOWN_ITEM_BASE_CLASS} ${
-                language === lang ? DROPDOWN_ITEM_ACTIVE_CLASS : DROPDOWN_ITEM_INACTIVE_CLASS
-              }`}
-            >
-              <span className="flex-1 truncate">{languageNames[lang]}</span>
-              {language === lang && <Check className="h-3.5 w-3.5 shrink-0" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ThemeDropdown({ theme, onChange, t }) {
-  const switchRef = useRef(null);
-  const [systemDark, setSystemDark] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (event) => setSystemDark(event.matches);
-    if (mediaQuery.addEventListener) {
-      mediaQuery.addEventListener('change', handleChange);
-      return () => mediaQuery.removeEventListener('change', handleChange);
-    }
-    mediaQuery.addListener(handleChange);
-    return () => mediaQuery.removeListener(handleChange);
-  }, []);
-
-  const isDark = theme === 'dark' || (theme === 'system' && systemDark);
-
-  const handleToggle = () => {
-    const nextTheme = isDark ? 'light' : 'dark';
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light');
-    } catch {
-      // ignore haptic errors
-    }
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-
-    if (
-      typeof document === 'undefined' ||
-      typeof document.startViewTransition !== 'function' ||
-      prefersReducedMotion
-    ) {
-      onChange(nextTheme);
-      return;
-    }
-
-    const rect = switchRef.current?.getBoundingClientRect();
-    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 96;
-    const y = rect ? rect.top + rect.height / 2 : 36;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-
-    const transition = document.startViewTransition(() => {
-      flushSync(() => {
-        document.documentElement.classList.toggle('dark', nextTheme === 'dark');
-        onChange(nextTheme);
-      });
-    });
-
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 500,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            pseudoElement: '::view-transition-new(root)',
-          }
-        );
-      })
-      .catch(() => {
-        // Fallback if view transition animation is interrupted
-      });
-  };
-
-  return (
-    <button
-      ref={switchRef}
-      type="button"
-      role="switch"
-      aria-checked={isDark}
-      aria-label={t('theme')}
-      title={t(isDark ? 'themeDark' : 'themeLight')}
-      onClick={handleToggle}
-      className={`relative inline-flex h-8 w-[54px] shrink-0 cursor-pointer items-center rounded-full border p-0.5 shadow-inner backdrop-blur-md transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-        isDark
-          ? 'border-teal-300/20 bg-gradient-to-r from-[#0a222d] to-[#11313f]'
-          : 'border-white/80 bg-gradient-to-r from-sky-300/80 to-amber-200/85'
-      }`}
-    >
-      {/* Subtle decorative night stars (dark) / soft cloud dots (light) */}
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute left-2 flex items-center gap-0.5 transition-opacity duration-300 ${
-          isDark ? 'opacity-90' : 'opacity-0'
-        }`}
-      >
-        <span className="h-1 w-1 rounded-full bg-sky-200" />
-        <span className="mt-2 h-0.5 w-0.5 rounded-full bg-amber-200" />
-      </span>
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute right-2 flex items-center gap-0.5 transition-opacity duration-300 ${
-          isDark ? 'opacity-0' : 'opacity-90'
-        }`}
-      >
-        <span className="h-1.5 w-2.5 rounded-full bg-white/85" />
-      </span>
-
-      {/* Sliding thumb with morphing Sun / Moon icon */}
-      <span
-        aria-hidden="true"
-        className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-full shadow-md transition-transform duration-350 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-          isDark
-            ? 'translate-x-[22px] bg-slate-900 ring-1 ring-sky-300/35'
-            : 'translate-x-0 bg-white ring-1 ring-amber-200/60'
-        }`}
-      >
-        <Sun
-          className={`absolute h-3.5 w-3.5 text-amber-500 transition-all duration-300 ${
-            isDark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100'
-          }`}
-        />
-        <Moon
-          className={`absolute h-3.5 w-3.5 text-sky-300 transition-all duration-300 ${
-            isDark ? 'rotate-0 scale-100 opacity-100' : '-rotate-90 scale-0 opacity-0'
-          }`}
-        />
-      </span>
-    </button>
-  );
-}
-
-const APPOINTMENT_ACTION_TONES = {
-  emerald:
-    'text-emerald-700 hover:bg-emerald-500/12 dark:text-emerald-300 dark:hover:bg-emerald-400/15',
-  sky:
-    'text-sky-700 hover:bg-sky-500/12 dark:text-sky-300 dark:hover:bg-sky-400/15',
-  amber:
-    'text-amber-700 hover:bg-amber-500/12 dark:text-amber-300 dark:hover:bg-amber-400/15',
-  rose:
-    'text-rose-700 hover:bg-rose-500/12 dark:text-rose-300 dark:hover:bg-rose-400/15',
-};
-
-function AppointmentActionsMenu({
-  isOpen,
-  onToggle,
-  onClose,
-  label,
-  actions,
-  isBusy,
-}) {
-  const containerRef = useRef(null);
-  const buttonRef = useRef(null);
-  const [openUpward, setOpenUpward] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const handlePointerDown = (event) => {
-      if (!containerRef.current?.contains(event.target)) {
-        onClose();
-      }
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
-
-  const handleTriggerClick = () => {
-    if (!isOpen && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      const estimatedMenuHeight = Math.min(actions.length * 42 + 24, 260);
-      const bottomSafeInset = 88;
-      const spaceBelow = window.innerHeight - rect.bottom - bottomSafeInset;
-      const spaceAbove = rect.top - 72;
-      setOpenUpward(spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow);
-    }
-    onToggle();
-  };
-
-  return (
-    <div ref={containerRef} onClick={(e) => e.stopPropagation()} className="relative shrink-0">
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={handleTriggerClick}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
-          isOpen
-            ? 'border-sky-300/90 bg-sky-500/15 text-sky-700 shadow-sm shadow-sky-950/10 dark:border-sky-400/35 dark:bg-sky-400/20 dark:text-sky-200'
-            : 'border-white/80 bg-white/70 text-slate-700 shadow-sm shadow-sky-950/5 backdrop-blur-md hover:bg-white/90 dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15'
-        }`}
-      >
-        {isBusy ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-300" />
-        ) : (
-          <MoreHorizontal className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
-        )}
-        <span>{label}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 opacity-75 transition-transform duration-200 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      <div
-        role="menu"
-        aria-label={label}
-        aria-hidden={!isOpen}
-        className={`glass-popover absolute right-0 z-40 min-w-[196px] max-w-[calc(100vw-3rem)] rounded-2xl p-1.5 transition-all duration-200 ease-out ${
-          openUpward ? 'bottom-full mb-2 origin-bottom-right' : 'top-full mt-2 origin-top-right'
-        } ${
-          isOpen
-            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
-            : `pointer-events-none scale-95 opacity-0 ${
-                openUpward ? 'translate-y-1.5' : '-translate-y-1.5'
-              }`
-        }`}
-      >
-        <div className="space-y-0.5">
-          {actions.map((action) => {
-            const IconComponent = action.loading ? RefreshCw : action.Icon;
-            const toneClass = APPOINTMENT_ACTION_TONES[action.tone] || APPOINTMENT_ACTION_TONES.sky;
-            return (
-              <React.Fragment key={action.id}>
-                {action.dividerBefore && (
-                  <div className="my-1 border-t border-slate-200/90 dark:border-slate-700/80" />
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={isOpen ? 0 : -1}
-                  disabled={action.disabled}
-                  title={action.title}
-                  onClick={(event) => {
-                    if (action.disabled) return;
-                    action.onClick(event);
-                    onClose();
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
-                >
-                  <IconComponent
-                    className={`h-3.5 w-3.5 shrink-0 ${action.loading ? 'animate-spin' : ''}`}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function App() {
   const [portalRole, setPortalRole] = useState(() => {
-    if (!getTelegramInitData()) return 'dentist';
+    if (!getTelegramInitData()) return getWebAuthToken() ? 'checking' : 'dentist';
     return getCachedPortalRole(getTelegramUser()?.id) || 'checking';
   });
+  const [authMode, setAuthMode] = useState('none');
+  const pwaInstall = usePwaInstall();
   const [portalRoleError, setPortalRoleError] = useState('');
   const [portalRoleErrorDetail, setPortalRoleErrorDetail] = useState('');
   const hasLoadedDentistDataRef = useRef(false);
@@ -1393,10 +790,40 @@ export default function App() {
   const resolvePortalRole = useCallback(async ({ background = false } = {}) => {
     const initData = getTelegramInitData();
     if (!initData) {
-      setPortalRole('dentist');
       setPortalRoleError('');
       setPortalRoleErrorDetail('');
-      return 'dentist';
+      try {
+        const res = await dentalApi.getPortalRole('', { retries: 0, timeout: 12000 });
+        if (res?.data?.requires_web_login) {
+          clearWebAuthToken();
+          setAuthMode('none');
+          setPortalRole('web_login');
+          return 'web_login';
+        }
+        setAuthMode(res?.data?.auth_mode || 'none');
+        setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
+        setCurrentMember(res?.data?.member || null);
+        if (res?.data?.subscription) {
+          setSubscriptionInfo(res.data.subscription);
+        }
+        if (res?.data?.clinic?.slug) {
+          setActiveClinicSlug(res.data.clinic.slug);
+        }
+        if (res?.data?.member?.id) {
+          setNewAppt((prev) => (prev.doctor_id ? prev : { ...prev, doctor_id: String(res.data.member.id) }));
+        }
+        setPortalRole('dentist');
+        return 'dentist';
+      } catch (error) {
+        if (error?.response?.status === 401 || error?.response?.data?.requires_web_login) {
+          clearWebAuthToken();
+          setAuthMode('none');
+          setPortalRole('web_login');
+          return 'web_login';
+        }
+        setPortalRole('dentist');
+        return 'dentist';
+      }
     }
     const tgUserId = getTelegramUser()?.id;
     const cachedRole = getCachedPortalRole(tgUserId);
@@ -1412,6 +839,7 @@ export default function App() {
       syncLanguageFromBackend(res?.data?.preferred_language || res?.data?.language);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
       if (nextRole === 'dentist') {
+        setAuthMode('telegram');
         setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
         setCurrentMember(res?.data?.member || null);
         if (res?.data?.subscription) {
@@ -1441,10 +869,46 @@ export default function App() {
     }
   }, [syncLanguageFromBackend]);
 
+  const handleWebLoginSuccess = useCallback((payload) => {
+    saveWebAuthToken(payload.token);
+    if (payload?.clinic?.slug) {
+      setActiveClinicSlug(payload.clinic.slug);
+    }
+    setAuthMode('web_token');
+    setStaffRole(payload?.staff_role || 'DENTIST');
+    setCurrentMember(payload?.member || null);
+    if (payload?.subscription) {
+      setSubscriptionInfo(payload.subscription);
+    }
+    if (payload?.member?.id) {
+      setNewAppt((prev) => ({ ...prev, doctor_id: String(payload.member.id) }));
+    }
+    hasLoadedDentistDataRef.current = false;
+    setActiveTab('today');
+    setPortalRole('dentist');
+  }, []);
+
+  const handleWebLogout = useCallback(async () => {
+    try {
+      await dentalApi.webLogout();
+    } catch {
+      // ignore network errors on logout
+    }
+    clearWebAuthToken();
+    hasLoadedDentistDataRef.current = false;
+    setAuthMode('none');
+    setCurrentMember(null);
+    setPortalRole('web_login');
+  }, []);
+
   useEffect(() => {
     if (getTelegramInitData()) {
       const hasCachedRole = Boolean(getCachedPortalRole(getTelegramUser()?.id));
       void resolvePortalRole({ background: hasCachedRole });
+    } else if (getWebAuthToken()) {
+      void resolvePortalRole({ background: false });
+    } else {
+      void resolvePortalRole({ background: true });
     }
   }, [resolvePortalRole]);
 
@@ -3856,6 +3320,16 @@ export default function App() {
     />
   ) : null;
 
+  if (portalRole === 'web_login') {
+    return (
+      <WebLoginScreen
+        t={t}
+        onLoginSuccess={handleWebLoginSuccess}
+        pwaInstall={pwaInstall}
+      />
+    );
+  }
+
   if (portalRole === 'patient') {
     return (
       <>
@@ -4097,1339 +3571,118 @@ export default function App() {
             </button>
           </div>
         )}
-        {activeTab === 'patients' && (
-          <div className="flex items-center gap-3">
-            <div className="relative min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => setIsSearchPaletteOpen(true)}
-                className="patients-search box-border flex w-full min-w-0 max-w-full items-center gap-2.5 rounded-2xl border border-teal-100/85 bg-white/70 py-2.5 pl-3.5 pr-9 text-left text-[15px] shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:border-sky-400/70 active:scale-[0.99] dark:border-teal-300/16 dark:bg-[#0b1b24]/85 dark:hover:border-sky-400/40"
-              >
-                <Search className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <span className={`min-w-0 flex-1 truncate ${searchQuery ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>
-                  {searchQuery || t('searchPatients')}
-                </span>
-              </button>
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t('closeModal')}
-                  className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 rounded-full p-1 text-slate-600 transition hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={openPatientModal}
-              className="relative flex shrink-0 items-center gap-1.5 overflow-visible rounded-2xl border border-sky-400/30 bg-sky-600/90 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-sky-600/20 backdrop-blur-md transition-all hover:bg-sky-600 active:scale-95 dark:bg-sky-500/85 dark:hover:bg-sky-500"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>{t('addPatient')}</span>
-            </button>
-          </div>
-        )}
-        {activeTab === 'patients' && (
-          <div
-            role="tablist"
-            aria-label={t('patients')}
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-teal-100/80 bg-white/60 p-1 backdrop-blur-md dark:border-teal-300/14 dark:bg-[#0b1b24]/82"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={patientFilter === 'all'}
-              onClick={() => setPatientFilter('all')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                patientFilter === 'all'
-                  ? 'bg-white/90 text-sky-700 shadow-sm dark:bg-white/15 dark:text-sky-300'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-              }`}
-            >
-              <span>{t('filterAll')}</span>
-              <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
-                {searchedPatients.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={patientFilter === 'debtors'}
-              onClick={() => setPatientFilter('debtors')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                patientFilter === 'debtors'
-                  ? 'bg-white/90 text-rose-600 shadow-sm dark:bg-white/15 dark:text-rose-300'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-              }`}
-            >
-              <span>{t('filterDebtors')}</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                  debtorsCount > 0
-                    ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-300'
-                    : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-                }`}
-              >
-                {debtorsCount}
-              </span>
-            </button>
-          </div>
-        )}
-        {activeTab === 'today' && (() => {
-          const todayIso = getLocalDateString();
-          const weekDays = getWeekDaysForDate(selectedDate);
-          const weekdayLabels = WEEKDAY_SHORT_LABELS[language] || WEEKDAY_SHORT_LABELS.uz;
-          const anchorDate = new Date(`${selectedDate}T00:00:00`);
-          const monthYearLabel = Number.isNaN(anchorDate.getTime())
-            ? formatDate(selectedDate)
-            : anchorDate.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
-          const shiftWeek = (daysDelta) => {
-            const next = new Date(`${selectedDate}T00:00:00`);
-            next.setDate(next.getDate() + daysDelta);
-            setSelectedDate(getLocalDateString(next));
-          };
-
-          return (
-            <div className="space-y-2.5">
-              {/* Compact Month/Year & Week Navigation Row */}
-              <div className="flex items-center justify-between gap-2 px-1">
-                <div className="relative inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-bold capitalize text-slate-800 transition hover:bg-white/60 dark:text-slate-100 dark:hover:bg-white/10">
-                  <CalendarDays className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  <span>{monthYearLabel}</span>
-                  <input
-                    ref={datePickerRef}
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                    aria-label={t('selectDate')}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {selectedDate !== todayIso && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDate(todayIso)}
-                      className="rounded-full border border-sky-200/80 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/20 active:scale-95 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-                    >
-                      {t('backToToday')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => shiftWeek(-7)}
-                    aria-label={t('previousDay')}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shiftWeek(7)}
-                    aria-label={t('nextDay')}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* 7-Day Horizontal Week Strip */}
-              <div className="glass-card grid grid-cols-7 gap-1 rounded-[28px] px-2 py-2.5">
-                {weekDays.map((day) => {
-                  const isSelected = day.iso === selectedDate;
-                  const isToday = day.iso === todayIso;
-                  const cachedDayCount = isSelected
-                    ? Number(todayData?.count ?? todayData?.results?.length ?? 0)
-                    : Number(getCachedDashboard(day.iso)?.todayData?.count ?? 0);
-                  const dotCount = Math.min(2, cachedDayCount);
-
-                  return (
-                    <button
-                      key={day.iso}
-                      type="button"
-                      onClick={() => setSelectedDate(day.iso)}
-                      aria-pressed={isSelected}
-                      className={`flex flex-col items-center justify-center rounded-full py-2.5 transition-all duration-200 active:scale-95 ${
-                        isSelected
-                          ? 'bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:text-white dark:shadow-teal-950/50'
-                          : isToday
-                            ? 'bg-sky-50/90 text-sky-800 ring-1 ring-sky-300/70 hover:bg-sky-100/75 dark:bg-sky-400/12 dark:text-sky-200 dark:ring-sky-400/25 dark:hover:bg-sky-400/20'
-                            : 'text-slate-700 hover:bg-sky-50/80 dark:text-slate-200 dark:hover:bg-white/8'
-                      }`}
-                    >
-                      <span
-                        className={`text-[11px] font-medium leading-none ${
-                          isSelected
-                            ? 'text-white/85'
-                            : isToday
-                              ? 'font-semibold text-sky-600 dark:text-sky-400'
-                              : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {weekdayLabels[day.dayIdx]}
-                      </span>
-                      <span
-                        className={`mt-1.5 text-[16px] font-bold leading-none ${
-                          isSelected
-                            ? 'text-white'
-                            : isToday
-                              ? 'text-sky-700 dark:text-sky-300'
-                              : 'text-slate-900 dark:text-white'
-                        }`}
-                      >
-                        {day.dayNum}
-                      </span>
-                      <span className="mt-1.5 flex h-1.5 items-center justify-center gap-1">
-                        {dotCount > 0 ? (
-                          Array.from({ length: dotCount }).map((_, idx) => (
-                            <span
-                              key={idx}
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                isSelected
-                                  ? idx === 0
-                                    ? 'bg-white'
-                                    : 'bg-white/55'
-                                  : idx === 0
-                                    ? 'bg-sky-600 dark:bg-sky-400'
-                                    : 'bg-sky-300 dark:bg-sky-400/45'
-                              }`}
-                            />
-                          ))
-                        ) : isToday ? (
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              isSelected
-                                ? 'bg-white/85'
-                                : 'bg-sky-500/60 dark:bg-sky-400/60'
-                            }`}
-                          />
-                        ) : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* STATISTIKA BLOKI */}
-        {activeTab === 'today' && stats && (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="glass-card rounded-3xl p-3.5">
-              <span className="text-xs text-slate-600 dark:text-slate-300">
-                {selectedDate === getLocalDateString() ? t('todayAppointments') : t('appointmentCount')}
-              </span>
-              <p className="mt-0.5 text-xl font-bold text-slate-900 dark:text-white">{stats.today?.total_appointments || 0}</p>
-            </div>
-            <div className="glass-card rounded-3xl p-3.5">
-              <span className="text-xs text-slate-600 dark:text-slate-300">
-                {selectedDate === getLocalDateString() ? t('todayRevenue') : t('dailyRevenue')}
-              </span>
-              <p className="mt-0.5 text-xl font-bold text-emerald-600 dark:text-emerald-400">
-                {formatMoney(stats.today?.income)}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* MUDDATI O'TGAN QABULLAR (BARCHA KUNLAR BO'YICHA) */}
-        {activeTab === 'today' && overdueAppointments.length > 0 && (
-          <section ref={overdueSectionRef} className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => setShowOverdueAppointments((prev) => !prev)}
-              className="glass-card flex w-full items-center justify-between gap-3 rounded-3xl border border-rose-300/70 bg-rose-500/10 px-4 py-3 text-left transition hover:bg-rose-500/15 active:scale-[0.99] dark:border-rose-400/25 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:bg-rose-400/20 dark:text-rose-300">
-                  <AlertCircle className="h-4.5 w-4.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-rose-700 dark:text-rose-300">
-                    {t('overdueAppointmentsCount', { count: overdueAppointments.length })}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-rose-600/85 dark:text-rose-300/80">
-                    {t('overdueAppointmentsHint')}
-                  </p>
-                </div>
-              </div>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-rose-600 transition-transform dark:text-rose-300 ${
-                  showOverdueAppointments ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-            {showOverdueAppointments && (
-              <div className="space-y-2.5">
-                {overdueAppointments.map((item) =>
-                  renderTodayAppointmentCard(item, { showDate: true, keyPrefix: 'overdue-' })
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* EKRAN 1: BUGUNGI QABULLAR */}
         {activeTab === 'today' && (
-          <div className="space-y-3">
-            {(() => {
-              const activeDoctors = clinicMembers.filter(
-                (m) => m.is_active !== false && m.role !== 'RECEPTIONIST'
-              );
-              if (staffRole === 'DENTIST' || activeDoctors.length < 2) return null;
-              return (
-                <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDoctorFilter('all')}
-                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                      selectedDoctorFilter === 'all'
-                        ? 'border-teal-500/80 bg-teal-600 text-white shadow-xs'
-                        : 'border-slate-200/80 bg-white/70 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
-                    }`}
-                  >
-                    {t('allDoctors')}
-                  </button>
-                  {activeDoctors.map((doc) => {
-                    const isActive = String(selectedDoctorFilter) === String(doc.id);
-                    return (
-                      <button
-                        key={doc.id}
-                        type="button"
-                        onClick={() => setSelectedDoctorFilter(String(doc.id))}
-                        className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                          isActive
-                            ? 'border-teal-500/80 bg-teal-600 text-white shadow-xs'
-                            : 'border-slate-200/80 bg-white/70 text-slate-700 hover:bg-white dark:border-white/14 dark:bg-slate-950/60 dark:text-slate-200'
-                        }`}
-                      >
-                        {doc.full_name}
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-            <h2 className="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-300">
-              {selectedDate === getLocalDateString()
-                ? t('todayAppointments')
-                : t('appointmentsForDate', { date: formatDate(selectedDate) })}
-            </h2>
-            {activeTodayAppointments.length === 0 ? (
-              <div className="glass-card rounded-3xl border-dashed p-6 text-center text-slate-600 dark:text-slate-300">
-                {selectedDate === getLocalDateString()
-                  ? t('noAppointmentsToday')
-                  : t('noAppointmentsDate')}
-              </div>
-            ) : (
-              activeTodayAppointments.map((item) => renderTodayAppointmentCard(item))
-            )}
-            {cancelledTodayAppointments.length > 0 && (
-              <div ref={cancelledTodayRef} className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowCancelledToday((prev) => !prev)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-teal-100/80 bg-white/55 px-3.5 py-2.5 text-xs font-semibold text-slate-600 backdrop-blur-md transition hover:bg-white/75 dark:border-teal-300/14 dark:bg-[#0b1b24]/82 dark:text-slate-300 dark:hover:bg-[#132934]"
-                >
-                  <span>{t('cancelledAppointmentsCount', { count: cancelledTodayAppointments.length })}</span>
-                  <ChevronDown className={`h-4 w-4 transition-transform ${showCancelledToday ? 'rotate-180' : ''}`} />
-                </button>
-                {showCancelledToday && (
-                  <div className="mt-2.5 space-y-2.5">
-                    {cancelledTodayAppointments.map((item) => renderTodayAppointmentCard(item))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <TodayPage
+            language={language}
+            locale={locale}
+            t={t}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+            datePickerRef={datePickerRef}
+            todayData={todayData}
+            stats={stats}
+            formatMoney={formatMoney}
+            overdueAppointments={overdueAppointments}
+            overdueSectionRef={overdueSectionRef}
+            showOverdueAppointments={showOverdueAppointments}
+            setShowOverdueAppointments={setShowOverdueAppointments}
+            clinicMembers={clinicMembers}
+            staffRole={staffRole}
+            selectedDoctorFilter={selectedDoctorFilter}
+            setSelectedDoctorFilter={setSelectedDoctorFilter}
+            activeTodayAppointments={activeTodayAppointments}
+            cancelledTodayAppointments={cancelledTodayAppointments}
+            cancelledTodayRef={cancelledTodayRef}
+            showCancelledToday={showCancelledToday}
+            setShowCancelledToday={setShowCancelledToday}
+            renderTodayAppointmentCard={renderTodayAppointmentCard}
+          />
         )}
 
-        {/* EKRAN 2: BEMORLAR RO'YXATI */}
         {activeTab === 'patients' && (
-          <div className="patients-list space-y-2.5 pt-0">
-              {patientsLoading && filteredPatients.length === 0 && !patientsLoadError && !searchQuery.trim() ? (
-                <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600 dark:text-slate-300">
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  {t('loading')}
-                </p>
-              ) : filteredPatients.length === 0 && (!patientsLoading || Boolean(searchQuery.trim())) && (!patientsLoadError || Boolean(searchQuery.trim())) ? (
-                <p className="py-8 text-center text-sm text-slate-600 dark:text-slate-300">
-                  {patientFilter === 'debtors' && !searchQuery.trim()
-                    ? t('noDebtorPatients')
-                    : t('noPatientsFound')}
-                </p>
-              ) : null}
-              {filteredPatients.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => openPatientDetails(p)}
-                  className="glass-card flex w-full flex-col rounded-3xl p-3.5 text-left transition-all duration-200 hover:border-sky-300/70 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-400/30"
-                >
-                  <div className="flex w-full items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                        {p.full_name}
-                      </p>
-                      <p className="mt-1 whitespace-nowrap text-sm leading-snug text-slate-600 dark:text-slate-300">
-                        {formatUzbekPhoneDisplay(p.phone)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end text-right">
-                      <span className="mb-1 text-xs leading-none text-slate-500 dark:text-slate-400">
-                        {t('balance')}
-                      </span>
-                      <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold ${
-                        Number(p.balance_due || 0) < 0
-                          ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
-                          : 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
-                      }`}>
-                        {formatBalance(p.balance_due, language, t('currency'))}
-                      </span>
-                    </div>
-                  </div>
-                  {Number(p.unpaid_services_count || 0) > 0 && (
-                    <div className="mt-2.5 flex w-full items-center border-t border-slate-200/70 pt-2 dark:border-white/10">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/15 dark:text-amber-300">
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                        {language === 'en' && Number(p.unpaid_services_count) === 1
-                          ? t('unpaidService')
-                          : t('unpaidServices', { count: p.unpaid_services_count })}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              ))}
-          </div>
+          <PatientsPage
+            language={language}
+            t={t}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            setIsSearchPaletteOpen={setIsSearchPaletteOpen}
+            openPatientModal={openPatientModal}
+            patientFilter={patientFilter}
+            setPatientFilter={setPatientFilter}
+            searchedPatients={searchedPatients}
+            debtorsCount={debtorsCount}
+            patientsLoading={patientsLoading}
+            patientsLoadError={patientsLoadError}
+            filteredPatients={filteredPatients}
+            openPatientDetails={openPatientDetails}
+          />
         )}
 
-        {/* EKRAN 3: YANGI QABUL QO'SHISH */}
-        {activeTab === 'add' && (() => {
-          const selectedNewApptPatient = patients.find(
-            (p) => String(p.id) === String(newAppt.patient_id)
-          );
-          const activeServices = catalogServices.filter((service) => service.is_active !== false);
-          const applyQuickTime = (preset) => {
-            const base = new Date();
-            if (preset === 'plus1h') {
-              base.setMinutes(0, 0, 0);
-              base.setHours(base.getHours() + 1);
-            } else if (preset === 'tomorrow10') {
-              base.setDate(base.getDate() + 1);
-              base.setHours(10, 0, 0, 0);
-            } else if (preset === 'today14') {
-              base.setHours(14, 0, 0, 0);
-              if (base < new Date()) base.setDate(base.getDate() + 1);
-            } else if (preset === 'today16') {
-              base.setHours(16, 0, 0, 0);
-              if (base < new Date()) base.setDate(base.getDate() + 1);
-            }
-            setNewAppt((prev) => ({ ...prev, appointment_time: getLocalDateTimeValue(base) }));
-          };
-
-          return (
-            <form
-              onSubmit={handleCreateAppointment}
-              className="appointment-form box-border mx-auto w-full min-w-0 max-w-md shrink-0 space-y-3"
-            >
-              <div className="glass-card box-border w-full min-w-0 max-w-full overflow-hidden rounded-3xl">
-                {/* Ocean Teal Hero Header */}
-                <div className="relative overflow-hidden bg-linear-to-br from-teal-600 via-teal-700 to-cyan-700 px-5 py-4 text-white">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.25)_0%,rgba(255,255,255,0)_70%)]"
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 backdrop-blur-sm">
-                        <CalendarPlus className="h-5 w-5 text-white" />
-                      </span>
-                      <div className="min-w-0">
-                        <h2 className="truncate text-lg font-bold leading-snug text-white">
-                          {t('newAppointmentTitle')}
-                        </h2>
-                        <p className="truncate text-xs text-teal-50/90">
-                          {t('appointmentSubtitle')}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={openPatientModal}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/30 bg-white/18 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/28 active:scale-95"
-                    >
-                      <PlusCircle className="h-3.5 w-3.5" />
-                      <span>{t('addPatient')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-4 p-4 sm:p-5">
-                  {/* Step 1: Patient */}
-                  <div className="box-border w-full min-w-0 max-w-full">
-                    <label
-                      htmlFor="appointment-patient"
-                      className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-                        1
-                      </span>
-                      {t('selectPatient')}
-                    </label>
-                    <div className="relative box-border w-full min-w-0 max-w-full">
-                      <User className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
-                      <select
-                        id="appointment-patient"
-                        value={newAppt.patient_id}
-                        onChange={(e) => setNewAppt({ ...newAppt, patient_id: e.target.value })}
-                        className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-slate-200/85 bg-white/80 py-2 pl-10 pr-8 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
-                        required
-                      >
-                        <option value="">{t('selectPatientOption')}</option>
-                        {patients.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.full_name} ({formatUzbekPhoneDisplay(p.phone)})
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
-                    </div>
-
-                    {selectedNewApptPatient && (
-                      <div className="mt-2 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-200/75 bg-teal-50/65 px-3 py-2 dark:border-teal-400/20 dark:bg-teal-500/10">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-500 to-cyan-600 text-xs font-bold text-white shadow-xs">
-                            {getInitials(selectedNewApptPatient.full_name)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                              {selectedNewApptPatient.full_name}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-600 dark:text-slate-300">
-                              {formatUzbekPhoneDisplay(selectedNewApptPatient.phone)}
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            Number(selectedNewApptPatient.balance_due || 0) < 0
-                              ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-300'
-                              : 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300'
-                          }`}
-                        >
-                          {formatBalance(selectedNewApptPatient.balance_due, language, t('currency'))}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Optional Doctor Selector (Multi-Doctor Clinics) */}
-                  {clinicMembers.filter((m) => m.is_active !== false && m.role !== 'RECEPTIONIST').length > 0 && (
-                    <div className="box-border w-full min-w-0 max-w-full">
-                      <label
-                        htmlFor="appointment-doctor"
-                        className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                      >
-                        <Stethoscope className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                        <span>{t('doctorLabel')}</span>
-                      </label>
-                      <div className="relative">
-                        <select
-                          id="appointment-doctor"
-                          value={newAppt.doctor_id}
-                          onChange={(e) => setNewAppt({ ...newAppt, doctor_id: e.target.value })}
-                          className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/85 bg-white/80 py-2 pl-3.5 pr-9 text-[15px] text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500/25 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
-                        >
-                          <option value="">{t('anyDoctor')}</option>
-                          {clinicMembers
-                            .filter((m) => m.is_active !== false && m.role !== 'RECEPTIONIST')
-                            .map((doc) => (
-                              <option key={doc.id} value={doc.id}>
-                                {doc.full_name} ({doc.specialty})
-                              </option>
-                            ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step 2: Date & Time + Quick Presets */}
-                  <div className="box-border w-full min-w-0 max-w-full">
-                    <label
-                      htmlFor="appointment-time"
-                      className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-                        2
-                      </span>
-                      {t('appointmentTime')}
-                    </label>
-                    <div className="relative box-border w-full min-w-0 max-w-full overflow-hidden rounded-2xl">
-                      <Clock className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
-                      <input
-                        id="appointment-time"
-                        type="datetime-local"
-                        value={newAppt.appointment_time}
-                        onChange={(e) => setNewAppt({ ...newAppt, appointment_time: e.target.value })}
-                        className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200/85 bg-white/80 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:focus:bg-slate-950/85"
-                        required
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {[
-                        { id: 'plus1h', label: '+1 soat' },
-                        { id: 'today14', label: '14:00' },
-                        { id: 'today16', label: '16:00' },
-                        { id: 'tomorrow10', label: 'Ertaga 10:00' },
-                      ].map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => applyQuickTime(preset.id)}
-                          className="rounded-xl border border-slate-200/85 bg-white/70 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700 active:scale-95 dark:border-white/12 dark:bg-slate-950/55 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:bg-sky-500/15 dark:hover:text-sky-300"
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Step 3: Multi-select Service Grid + Price */}
-                  <div className="box-border w-full min-w-0 max-w-full">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-                          3
-                        </span>
-                        {t('service')}
-                      </span>
-                    </div>
-
-                    <div className="box-border w-full min-w-0 max-w-full space-y-3 rounded-2xl border border-slate-200/80 bg-white/55 p-3 dark:border-white/12 dark:bg-slate-950/50">
-                      <div className="grid grid-cols-2 gap-2">
-                        {activeServices.map((service) => {
-                          const selectedList = Array.isArray(newAppt.selectedServices)
-                            ? newAppt.selectedServices
-                            : [];
-                          const isPicked = selectedList.some((item) => item.name === service.name);
-                          return (
-                            <button
-                              key={service.id ?? service.name}
-                              type="button"
-                              onClick={() => {
-                                setNewAppt((prev) => {
-                                  const current = Array.isArray(prev.selectedServices)
-                                    ? prev.selectedServices
-                                    : [];
-                                  const exists = current.some((item) => item.name === service.name);
-                                  const nextSelected = exists
-                                    ? current.filter((item) => item.name !== service.name)
-                                    : [...current, { name: service.name, price: Number(service.price || 0) }];
-                                  const nextSum = nextSelected.reduce(
-                                    (acc, item) => acc + Number(item.price || 0),
-                                    0
-                                  );
-                                  return {
-                                    ...prev,
-                                    selectedServices: nextSelected,
-                                    procedure_name: prev.customService
-                                      ? prev.procedure_name
-                                      : nextSelected.map((item) => item.name).join(', '),
-                                    price:
-                                      nextSelected.length > 0
-                                        ? formatEditablePrice(nextSum)
-                                        : prev.customService
-                                          ? prev.price
-                                          : '',
-                                  };
-                                });
-                              }}
-                              className={`flex min-w-0 flex-col items-start justify-between rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
-                                isPicked
-                                  ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                                  : 'border-slate-200/85 bg-white/80 text-slate-800 hover:border-sky-300 hover:bg-white dark:border-white/12 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-sky-400/40'
-                              }`}
-                            >
-                              <span className="flex w-full items-center justify-between gap-1.5">
-                                <span className="truncate text-xs font-bold leading-snug">
-                                  {getCatalogServiceLabel(service, t)}
-                                </span>
-                                {isPicked && <Check className="h-3.5 w-3.5 shrink-0" />}
-                              </span>
-                              <span
-                                className={`mt-0.5 truncate text-[11px] font-medium ${
-                                  isPicked ? 'text-teal-50/90' : 'text-slate-500 dark:text-slate-400'
-                                }`}
-                              >
-                                {formatMoney(service.price)}
-                              </span>
-                            </button>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNewAppt((prev) => ({
-                              ...prev,
-                              customService: !prev.customService,
-                              procedure_name: !prev.customService
-                                ? ''
-                                : (prev.selectedServices || []).map((item) => item.name).join(', '),
-                            }))
-                          }
-                          className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
-                            newAppt.customService
-                              ? 'border-sky-500 bg-sky-600 text-white shadow-xs shadow-sky-600/25 dark:border-sky-400 dark:bg-sky-500'
-                              : 'border-dashed border-slate-300 bg-white/60 text-slate-600 hover:border-sky-400 hover:text-sky-700 dark:border-white/20 dark:bg-slate-900/50 dark:text-slate-300'
-                          }`}
-                        >
-                          <PlusCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{t('customService')}</span>
-                        </button>
-                      </div>
-
-                      {newAppt.customService && (
-                        <div className="box-border w-full min-w-0 max-w-full">
-                          <label
-                            htmlFor="appointment-service-name"
-                            className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
-                          >
-                            {t('serviceName')}
-                          </label>
-                          <input
-                            id="appointment-service-name"
-                            type="text"
-                            value={newAppt.procedure_name}
-                            onChange={(e) => setNewAppt({ ...newAppt, procedure_name: e.target.value })}
-                            placeholder={t('exampleTreatment')}
-                            className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 px-3 py-2 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
-                            required
-                          />
-                        </div>
-                      )}
-
-                      <div className="box-border w-full min-w-0 max-w-full">
-                        <label
-                          htmlFor="appointment-service-price"
-                          className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
-                        >
-                          {t('servicePrice')}
-                        </label>
-                        <div className="relative">
-                          <Banknote className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-600 dark:text-sky-400" />
-                          <input
-                            id="appointment-service-price"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={newAppt.price}
-                            onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
-                            placeholder={t('examplePrice')}
-                            className="box-border block min-h-[42px] w-full min-w-0 max-w-full rounded-xl border border-slate-200/85 bg-white/85 py-2 pl-9 pr-14 scroll-mt-24 scroll-mb-36 text-[16px] font-semibold text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/70 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/90"
-                            required
-                          />
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                            {t('currency')}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Step 4: Note / Complaint */}
-                  <div className="box-border w-full min-w-0 max-w-full">
-                    <label
-                      htmlFor="appointment-note"
-                      className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700 dark:bg-sky-400/20 dark:text-sky-300">
-                        4
-                      </span>
-                      {t('noteComplaint')}
-                    </label>
-                    <div className="relative box-border w-full min-w-0 max-w-full">
-                      <FileText className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-sky-600 dark:text-sky-400" />
-                      <textarea
-                        id="appointment-note"
-                        rows="2"
-                        placeholder={t('exampleNote')}
-                        value={newAppt.complaint_or_note}
-                        onChange={(e) => setNewAppt({ ...newAppt, complaint_or_note: e.target.value })}
-                        onFocus={(e) => {
-                          const submitBtn = e.currentTarget.form?.querySelector('button[type="submit"]');
-                          const scrollToSubmit = () => {
-                            if (submitBtn) {
-                              submitBtn.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                              return;
-                            }
-                            const bottom = Math.max(
-                              document.documentElement?.scrollHeight || 0,
-                              document.body?.scrollHeight || 0
-                            );
-                            window.scrollTo({ top: bottom, behavior: 'smooth' });
-                          };
-                          if (window.visualViewport) {
-                            window.visualViewport.addEventListener('resize', scrollToSubmit, { once: true });
-                          }
-                          window.setTimeout(scrollToSubmit, 280);
-                          window.setTimeout(scrollToSubmit, 550);
-                        }}
-                        className="box-border block h-16 w-full min-w-0 max-w-full resize-none rounded-2xl border border-slate-200/85 bg-white/80 py-2 pl-10 pr-3 scroll-mt-24 scroll-mb-36 text-[16px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25 dark:border-white/14 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-950/85"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Live Summary Strip before Save */}
-              {selectedNewApptPatient &&
-                ((newAppt.selectedServices?.length || 0) > 0 || newAppt.procedure_name.trim()) &&
-                newAppt.price && (
-                <div className="flex items-center justify-between gap-2 rounded-2xl border border-teal-200/80 bg-white/80 px-3.5 py-2.5 text-xs shadow-xs dark:border-teal-400/20 dark:bg-slate-900/80">
-                  <div className="min-w-0 truncate text-slate-700 dark:text-slate-200">
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {selectedNewApptPatient.full_name}
-                    </span>
-                    <span className="mx-1.5 text-slate-400">•</span>
-                    <span>
-                      {[
-                        ...(newAppt.selectedServices || []).map((s) => s.name),
-                        ...(newAppt.customService && newAppt.procedure_name.trim()
-                          ? [newAppt.procedure_name.trim()]
-                          : []),
-                      ].join(', ')}
-                    </span>
-                  </div>
-                  <span className="shrink-0 font-bold text-sky-700 dark:text-sky-300">
-                    {formatMoney(newAppt.price)}
-                  </span>
-                </div>
-              )}
-
-              <div className="pt-0.5 pb-1">
-                <SaveActionButton
-                  type="submit"
-                  isLoading={isCreatingAppointment}
-                  label={t('saveAppointment')}
-                  loadingLabel={t('saving')}
-                  doneLabel={t('saved')}
-                  icon={<CalendarPlus className="h-4 w-4 text-white" />}
-                  className="relative box-border flex min-h-[48px] w-full min-w-0 max-w-full scroll-mb-6 items-center justify-center gap-2 overflow-visible rounded-2xl bg-linear-to-r from-teal-600 to-cyan-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-teal-600/25 hover:from-teal-500 hover:to-cyan-500 dark:from-teal-500 dark:to-cyan-500 dark:hover:from-teal-400 dark:hover:to-cyan-400"
-                />
-              </div>
-            </form>
-          );
-        })()}
+        {activeTab === 'add' && (
+          <AddAppointmentPage
+            language={language}
+            t={t}
+            patients={patients}
+            clinicMembers={clinicMembers}
+            catalogServices={catalogServices}
+            newAppt={newAppt}
+            setNewAppt={setNewAppt}
+            openPatientModal={openPatientModal}
+            handleCreateAppointment={handleCreateAppointment}
+            isCreatingAppointment={isCreatingAppointment}
+            formatMoney={formatMoney}
+            formatEditablePrice={formatEditablePrice}
+          />
+        )}
 
         {activeTab === 'profile' && (
-          <section className="flex flex-col transition-transform duration-300 ease-out">
-            <header className="mt-2 mb-4 flex items-center justify-between gap-3 px-1">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('profile')}</h2>
-                <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">{t('profileSubtitle')}</p>
-              </div>
-              <button
-                type="button"
-                onClick={openProfileEdit}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/70 bg-white/55 px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm shadow-sky-950/5 backdrop-blur-md transition hover:bg-white/80 active:scale-95 dark:border-white/15 dark:bg-slate-800/75 dark:text-sky-300 dark:hover:bg-slate-700/80"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                {t('edit')}
-              </button>
-            </header>
-
-            {profileSuccessNotice && (
-              <div
-                role="status"
-                className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-700 backdrop-blur-md dark:border-emerald-400/20 dark:bg-emerald-400/15 dark:text-emerald-300"
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>{profileSuccessNotice}</span>
-              </div>
-            )}
-
-            <div className="glass-card relative mb-3 overflow-visible rounded-3xl">
-              <div className="rounded-t-3xl bg-linear-to-br from-teal-600/95 via-teal-600/95 to-cyan-700/95 p-5 text-white backdrop-blur-md">
-                <div className="flex items-center gap-3.5">
-                  <DoctorAvatar
-                    name={doctorProfile.name}
-                    avatar={doctorProfile.avatar}
-                    className="h-16 w-16 bg-white/20 text-lg text-white ring-2 ring-white/35 backdrop-blur-md"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-sky-100">{t('doctor')}</p>
-                    <h3 className="truncate text-lg font-bold">{doctorProfile.name}</h3>
-                  </div>
-                </div>
-              </div>
-
-              <div className="divide-y divide-slate-200/90 px-4 dark:divide-slate-700/80">
-                <div className="flex items-center gap-3 py-4">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
-                    <Stethoscope className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{t('specialist')}</p>
-                    <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                      {!doctorProfile.specialty || doctorProfile.specialty === DEFAULT_DOCTOR_PROFILE.specialty
-                        ? t('defaultSpecialty')
-                        : doctorProfile.specialty}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 py-4">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
-                    <Building2 className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{t('clinic')}</p>
-                    <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">{doctorProfile.clinic}</p>
-                  </div>
-                </div>
-                {doctorProfile.phone && (
-                  <div className="flex items-center gap-3 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
-                      <Phone className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-slate-600 dark:text-slate-300">{t('phone')}</p>
-                      <p className="mt-0.5 truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                        {formatUzbekPhoneDisplay(doctorProfile.phone)}
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {telegramUser && (
-                  <div className="flex items-center gap-3 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
-                      <User className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-slate-600 dark:text-slate-300">{t('telegramUserId')}</p>
-                      <p className="mt-0.5 truncate font-mono text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
-                        {telegramUser.id ?? t('notEntered')}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Shifokor ish vaqti va bo'sh soatlari */}
-            <ProfileAccordionSection
-              title={t('workingHoursTitle')}
-              subtitle={t('workingHoursSubtitle')}
-              icon={<Clock className="h-4.5 w-4.5" />}
-              iconTone="sky"
-              badge={`${sharedProfile?.work_start_time || '09:00'}–${sharedProfile?.work_end_time || '19:00'}`}
-              isOpen={openProfileSection === 'hours'}
-              onToggle={() => toggleProfileSection('hours')}
-            >
-              <WorkingHoursCard
-                profile={sharedProfile}
-                onUpdated={(updated) => {
-                  setSharedProfile(updated);
-                  saveCachedProfile(updated);
-                }}
-                t={t}
-                embedded
-              />
-            </ProfileAccordionSection>
-
-            {/* Shifokorlar va xodimlar boshqaruvi (faqat CLINIC_ADMIN uchun) */}
-            {staffRole === 'CLINIC_ADMIN' && (
-              <ProfileAccordionSection
-                title={t('staffAndDoctors')}
-                subtitle={t('staffAndDoctorsSubtitle')}
-                icon={<Users className="h-4.5 w-4.5" />}
-                iconTone="emerald"
-                badge={clinicMembers.length > 0 ? String(clinicMembers.length) : null}
-                isOpen={openProfileSection === 'members'}
-                onToggle={() => toggleProfileSection('members')}
-              >
-                <ClinicMembersManager
-                  t={t}
-                  members={clinicMembers}
-                  onMembersChanged={setClinicMembers}
-                  formatMoney={formatMoney}
-                />
-              </ProfileAccordionSection>
-            )}
-
-            {/* Xizmatlar va Patient Portal narxlari katalogi */}
-            <ProfileAccordionSection
-              title={t('servicesAndPrices')}
-              icon={<ClipboardList className="h-4.5 w-4.5" />}
-              iconTone="indigo"
-              badge={String(catalogServices.length)}
-              isOpen={openProfileSection === 'services'}
-              onToggle={() => toggleProfileSection('services')}
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {t('portalServicesSubtitle')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setServiceCatalogError('');
-                      setServiceCatalogNotice('');
-                      setIsAddingServiceOpen((prev) => !prev);
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200/80 bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-                  >
-                    <PlusCircle className="h-3.5 w-3.5" />
-                    <span>{t('addService')}</span>
-                  </button>
-                </div>
-
-              {serviceCatalogNotice && (
-                <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-300/60 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-400/20 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>{serviceCatalogNotice}</span>
-                </p>
-              )}
-              {serviceCatalogError && (
-                <p role="alert" className="rounded-2xl border border-rose-200/70 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:border-rose-400/20 dark:text-rose-300">
-                  {serviceCatalogError}
-                </p>
-              )}
-
-              {isAddingServiceOpen && (
-                <form
-                  ref={addServiceFormRef}
-                  onSubmit={handleCreateCatalogService}
-                  className="space-y-2.5 rounded-2xl border border-sky-200/80 bg-white/75 p-3 dark:border-white/15 dark:bg-slate-950/65"
-                >
-                  <div>
-                    <input
-                      id="new-catalog-service-name"
-                      type="text"
-                      value={newServiceDraft.name}
-                      onChange={(e) => setNewServiceDraft({ ...newServiceDraft, name: e.target.value })}
-                      placeholder={t('serviceName')}
-                      disabled={isCreatingService}
-                      className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-                      required
-                    />
-                    <label
-                      htmlFor="new-catalog-service-name"
-                      className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                      {t('serviceName')}
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <input
-                        id="new-catalog-service-duration"
-                        type="number"
-                        min="15"
-                        max="240"
-                        step="5"
-                        value={newServiceDraft.duration_minutes}
-                        onChange={(e) => setNewServiceDraft({ ...newServiceDraft, duration_minutes: e.target.value })}
-                        placeholder={t('serviceDurationMinutes')}
-                        disabled={isCreatingService}
-                        className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-                        required
-                      />
-                      <label
-                        htmlFor="new-catalog-service-duration"
-                        className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                      >
-                        {t('serviceDurationMinutes')}
-                      </label>
-                    </div>
-                    <div>
-                      <input
-                        id="new-catalog-service-price"
-                        type="text"
-                        inputMode="decimal"
-                        value={newServiceDraft.price}
-                        onChange={(e) => setNewServiceDraft({ ...newServiceDraft, price: e.target.value })}
-                        placeholder={t('servicePrice')}
-                        disabled={isCreatingService}
-                        className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-900 dark:text-white"
-                        required
-                      />
-                      <label
-                        htmlFor="new-catalog-service-price"
-                        className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                      >
-                        {t('servicePrice')}
-                      </label>
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingServiceOpen(false)}
-                      disabled={isCreatingService}
-                      className="rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
-                    >
-                      {t('cancel')}
-                    </button>
-                    <SaveActionButton
-                      type="submit"
-                      isLoading={isCreatingService}
-                      hasError={Boolean(serviceCatalogError)}
-                      label={t('save')}
-                      loadingLabel={t('saving')}
-                      doneLabel={t('saved')}
-                      spinnerClassName="h-3.5 w-3.5"
-                      className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                    />
-                  </div>
-                </form>
-              )}
-
-              <div className="space-y-2">
-                {catalogServices.map((service) => {
-                  const isEditingThis = editingServiceId === service.id;
-                  const isSavingThis = savingServiceId === service.id;
-                  const isDeletingThis = deletingServiceId === service.id;
-                  const isPlaceholder = typeof service.id === 'string' && service.id.startsWith('default-');
-                  return (
-                    <div
-                      key={service.id ?? service.name}
-                      className="rounded-2xl border border-slate-200/90 bg-white/80 px-3.5 py-2.5 dark:border-white/14 dark:bg-slate-900/70"
-                    >
-                      {isEditingThis ? (
-                        <form ref={editServiceFormRef} onSubmit={(e) => handleSaveCatalogService(e, service)} className="space-y-2">
-                          <div>
-                            <input
-                              id={`edit-catalog-service-name-${service.id}`}
-                              type="text"
-                              value={serviceDraft.name}
-                              onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })}
-                              placeholder={t('serviceName')}
-                              disabled={isSavingThis}
-                              className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-                              required
-                            />
-                            <label
-                              htmlFor={`edit-catalog-service-name-${service.id}`}
-                              className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                            >
-                              {t('serviceName')}
-                            </label>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <input
-                                id={`edit-catalog-service-duration-${service.id}`}
-                                type="number"
-                                min="15"
-                                max="240"
-                                step="5"
-                                value={serviceDraft.duration_minutes}
-                                onChange={(e) => setServiceDraft({ ...serviceDraft, duration_minutes: e.target.value })}
-                                placeholder={t('serviceDurationMinutes')}
-                                disabled={isSavingThis}
-                                className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-                                required
-                              />
-                              <label
-                                htmlFor={`edit-catalog-service-duration-${service.id}`}
-                                className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                              >
-                                {t('serviceDurationMinutes')}
-                              </label>
-                            </div>
-                            <div>
-                              <input
-                                id={`edit-catalog-service-price-${service.id}`}
-                                type="text"
-                                inputMode="decimal"
-                                value={serviceDraft.price}
-                                onChange={(e) => setServiceDraft({ ...serviceDraft, price: e.target.value })}
-                                placeholder={t('servicePrice')}
-                                disabled={isSavingThis}
-                                className="box-border min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-[16px] text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 dark:border-white/15 dark:bg-slate-950/80 dark:text-white"
-                                required
-                              />
-                              <label
-                                htmlFor={`edit-catalog-service-price-${service.id}`}
-                                className="mt-1 block px-1 text-xs font-medium text-slate-500 dark:text-slate-400"
-                              >
-                                {t('servicePrice')}
-                              </label>
-                            </div>
-                          </div>
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={cancelServiceEditor}
-                              disabled={isSavingThis}
-                              className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
-                            >
-                              {t('cancel')}
-                            </button>
-                            <SaveActionButton
-                              type="submit"
-                              isLoading={isSavingThis}
-                              hasError={Boolean(serviceCatalogError)}
-                              label={t('save')}
-                              loadingLabel={t('saving')}
-                              doneLabel={t('saved')}
-                              spinnerClassName="h-3.5 w-3.5"
-                              className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
-                            />
-                          </div>
-                        </form>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              {getCatalogServiceLabel(service, t)}
-                            </p>
-                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                              {t('portalDurationMinutes', { minutes: service.duration_minutes || 30 })}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
-                              {formatMoney(service.price)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openServiceEditor(service)}
-                              disabled={savingServiceId !== null || deletingServiceId !== null}
-                              aria-label={t('editPrice')}
-                              title={t('edit')}
-                              className="rounded-xl border border-slate-200/80 bg-slate-50 p-1.5 text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            {!isPlaceholder && catalogServices.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCatalogService(service)}
-                                disabled={savingServiceId !== null || deletingServiceId !== null}
-                                aria-label={t('delete')}
-                                className="rounded-xl border border-rose-200/70 bg-rose-50/80 p-1.5 text-rose-600 transition hover:bg-rose-100 dark:border-rose-400/20 dark:bg-rose-500/15 dark:text-rose-300"
-                              >
-                                {isDeletingThis
-                                  ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                  : <Trash2 className="h-3.5 w-3.5" />}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              </div>
-            </ProfileAccordionSection>
-
-            <ProfileAccordionSection
-              title={t('revenueStats')}
-              icon={<Wallet className="h-4.5 w-4.5" />}
-              iconTone="emerald"
-              badge={stats?.monthly_revenue ? formatMoney(stats.monthly_revenue) : null}
-              isOpen={openProfileSection === 'revenue'}
-              onToggle={() => toggleProfileSection('revenue')}
-            >
-              <RevenueChartCard
-                t={t}
-                formatMoney={formatMoney}
-                fallbackMonthlyRevenue={stats?.monthly_revenue}
-                refreshTrigger={revenueRefreshTick}
-                embedded
-              />
-            </ProfileAccordionSection>
-
-            {staffRole === 'CLINIC_ADMIN' && (
-              <ProfileAccordionSection
-                title={t('subscriptionTitle')}
-                subtitle={t('subscriptionSubtitle')}
-                icon={<Crown className="h-4.5 w-4.5" />}
-                iconTone="indigo"
-                badge={
-                  subscriptionInfo
-                    ? subscriptionInfo.is_active_now === false
-                      ? t('subscriptionExpired')
-                      : subscriptionInfo.plan_display || subscriptionInfo.plan
-                    : null
-                }
-                isOpen={openProfileSection === 'subscription'}
-                onToggle={() => toggleProfileSection('subscription')}
-              >
-                <ClinicSubscriptionManager
-                  t={t}
-                  formatMoney={formatMoney}
-                  onSubscriptionUpdated={(sub) => setSubscriptionInfo(sub)}
-                />
-              </ProfileAccordionSection>
-            )}
-
-            {staffRole === 'CLINIC_ADMIN' && (
-              <ProfileAccordionSection
-                title={t('integrationsTitle')}
-                subtitle={t('integrationsSubtitle')}
-                icon={<Link2 className="h-4.5 w-4.5" />}
-                iconTone="sky"
-                isOpen={openProfileSection === 'integrations'}
-                onToggle={() => toggleProfileSection('integrations')}
-              >
-                <ClinicIntegrationsManager t={t} />
-              </ProfileAccordionSection>
-            )}
-
-            {staffRole === 'CLINIC_ADMIN' && (
-              <ProfileAccordionSection
-                title={t('bannersManagerTitle')}
-                icon={<Megaphone className="h-4.5 w-4.5" />}
-                iconTone="sky"
-                badge={promoBanners.length > 0 ? String(promoBanners.length) : null}
-                isOpen={openProfileSection === 'banners'}
-                onToggle={() => toggleProfileSection('banners')}
-              >
-                <PromoBannersManager
-                  t={t}
-                  banners={promoBanners}
-                  services={catalogServices}
-                  onBannersChanged={setPromoBanners}
-                />
-              </ProfileAccordionSection>
-            )}
-
-            <ProfileAccordionSection
-              title={t('aboutApp')}
-              subtitle={t('appVersion', { version: APP_VERSION })}
-              icon={<Sparkles className="h-4.5 w-4.5" />}
-              iconTone="slate"
-              isOpen={openProfileSection === 'about'}
-              onToggle={() => toggleProfileSection('about')}
-            >
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {t('aboutAppText')}
-              </p>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/90 pt-2.5 dark:border-slate-700/80">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  {t('appVersion', { version: APP_VERSION })}
-                </p>
-                <button
-                  type="button"
-                  onClick={reopenOnboarding}
-                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {t('onboardingReplay')}
-                </button>
-              </div>
-            </ProfileAccordionSection>
-          </section>
+          <ProfilePage
+            t={t}
+            doctorProfile={doctorProfile}
+            sharedProfile={sharedProfile}
+            setSharedProfile={setSharedProfile}
+            telegramUser={telegramUser}
+            openProfileEdit={openProfileEdit}
+            profileSuccessNotice={profileSuccessNotice}
+            openProfileSection={openProfileSection}
+            toggleProfileSection={toggleProfileSection}
+            staffRole={staffRole}
+            clinicMembers={clinicMembers}
+            setClinicMembers={setClinicMembers}
+            catalogServices={catalogServices}
+            serviceCatalogError={serviceCatalogError}
+            serviceCatalogNotice={serviceCatalogNotice}
+            setServiceCatalogError={setServiceCatalogError}
+            setServiceCatalogNotice={setServiceCatalogNotice}
+            isAddingServiceOpen={isAddingServiceOpen}
+            setIsAddingServiceOpen={setIsAddingServiceOpen}
+            addServiceFormRef={addServiceFormRef}
+            handleCreateCatalogService={handleCreateCatalogService}
+            newServiceDraft={newServiceDraft}
+            setNewServiceDraft={setNewServiceDraft}
+            isCreatingService={isCreatingService}
+            editingServiceId={editingServiceId}
+            savingServiceId={savingServiceId}
+            deletingServiceId={deletingServiceId}
+            editServiceFormRef={editServiceFormRef}
+            handleSaveCatalogService={handleSaveCatalogService}
+            serviceDraft={serviceDraft}
+            setServiceDraft={setServiceDraft}
+            cancelServiceEditor={cancelServiceEditor}
+            openServiceEditor={openServiceEditor}
+            handleDeleteCatalogService={handleDeleteCatalogService}
+            stats={stats}
+            formatMoney={formatMoney}
+            revenueRefreshTick={revenueRefreshTick}
+            subscriptionInfo={subscriptionInfo}
+            setSubscriptionInfo={setSubscriptionInfo}
+            promoBanners={promoBanners}
+            setPromoBanners={setPromoBanners}
+            reopenOnboarding={reopenOnboarding}
+            pwaInstall={pwaInstall}
+            authMode={authMode}
+            onWebLogout={handleWebLogout}
+          />
         )}
 
         {activeTab === 'chat' && (

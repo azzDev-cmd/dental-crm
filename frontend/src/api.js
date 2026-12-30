@@ -231,6 +231,43 @@ const api = axios.create({
 });
 
 export const ACTIVE_CLINIC_SLUG_STORAGE_KEY = 'active_clinic_slug';
+export const WEB_AUTH_TOKEN_STORAGE_KEY = 'web_auth_token_v1';
+
+export const getWebAuthToken = () => {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(WEB_AUTH_TOKEN_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+};
+
+export const saveWebAuthToken = (token) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.localStorage.setItem(WEB_AUTH_TOKEN_STORAGE_KEY, String(token).trim());
+    } else {
+      window.localStorage.removeItem(WEB_AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const clearWebAuthToken = () => saveWebAuthToken('');
+
+export const setActiveClinicSlug = (slug) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned = String(slug || '').trim().toLowerCase();
+    if (cleaned) {
+      window.localStorage.setItem(ACTIVE_CLINIC_SLUG_STORAGE_KEY, cleaned);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
 
 export const getActiveClinicSlug = () => {
   if (typeof window === 'undefined') return '';
@@ -252,6 +289,12 @@ api.interceptors.request.use((config) => {
     const tgInitData = window.Telegram?.WebApp?.initData || '';
     if (tgInitData) {
       nextHeaders['X-Telegram-Init-Data'] = tgInitData;
+    }
+  }
+  if (!nextHeaders['X-Telegram-Init-Data'] && !nextHeaders.Authorization) {
+    const webToken = getWebAuthToken();
+    if (webToken) {
+      nextHeaders.Authorization = `Bearer ${webToken}`;
     }
   }
   if (!nextHeaders['X-Clinic-Slug']) {
@@ -1064,6 +1107,28 @@ export const dentalApi = {
   registerClinic: (data, config = {}) =>
     runMutationRequest(
       (reqConfig) => api.post('/clinics/register/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  webLogin: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/auth/login/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  requestWebOtp: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/auth/request-otp/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  verifyWebOtp: (data, config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/auth/verify-otp/', data, reqConfig),
+      { retryOnTimeout: false, ...config }
+    ),
+  getWebAuthMe: (config = {}) =>
+    api.get('/auth/me/', noCacheParams({}, config)),
+  webLogout: (config = {}) =>
+    runMutationRequest(
+      (reqConfig) => api.post('/auth/logout/', {}, reqConfig),
       { retryOnTimeout: false, ...config }
     ),
   bookPortalAppointment: (data, initData, config = {}) =>

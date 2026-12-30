@@ -3,9 +3,35 @@ from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
-from .models import ClinicMember, ClinicSubscription
+from .models import ClinicMember, ClinicSubscription, StaffAuthSession
 from .telegram import TelegramError, parse_verified_web_app_data
 from .tenancy import get_request_clinic
+
+
+def extract_bearer_token(request):
+    """Extracts Bearer token string from Authorization header if present."""
+    auth_header = (request.headers.get('Authorization') or '').strip()
+    if auth_header.startswith('Bearer '):
+        return auth_header[7:].strip()
+    return ''
+
+
+def get_request_web_session(request, clinic=None):
+    """Resolves and caches active StaffAuthSession from Authorization: Bearer header."""
+    if getattr(request, '_web_auth_session_checked', False):
+        cached = getattr(request, '_web_auth_session', None)
+        if cached is not None and clinic is not None and cached.clinic_id != clinic.id:
+            return None
+        return cached
+
+    token = extract_bearer_token(request)
+    session = StaffAuthSession.resolve_token(token, clinic=clinic) if token else None
+    request._web_auth_session = session
+    request._web_auth_session_checked = True
+    if session is not None:
+        request.clinic_member = session.member
+        request._clinic_member_resolved = True
+    return session
 
 
 def _is_verified_dentist_request(request):
@@ -49,6 +75,14 @@ def _is_verified_dentist_request(request):
                 return user_id in dentist_ids
             has_any_members = ClinicMember.objects.filter(clinic=clinic, is_active=True).exists()
             return not has_any_members
+        return False
+
+    bearer_token = extract_bearer_token(request)
+    if bearer_token:
+        web_session = get_request_web_session(request, clinic=clinic)
+        if web_session is not None and web_session.clinic_id == clinic.id and web_session.member.is_active:
+            request.clinic_member = web_session.member
+            return True
         return False
 
     user = getattr(request, 'user', None)
@@ -103,13 +137,17 @@ def get_request_member(request):
                 is_active=True,
             ).first()
     else:
-        user = getattr(request, 'user', None)
-        if user and getattr(user, 'is_authenticated', False):
-            member = ClinicMember.objects.filter(
-                clinic=clinic,
-                user=user,
-                is_active=True,
-            ).first()
+        web_session = get_request_web_session(request, clinic=clinic)
+        if web_session is not None and web_session.clinic_id == clinic.id:
+            member = web_session.member
+        else:
+            user = getattr(request, 'user', None)
+            if user and getattr(user, 'is_authenticated', False):
+                member = ClinicMember.objects.filter(
+                    clinic=clinic,
+                    user=user,
+                    is_active=True,
+                ).first()
 
     request.clinic_member = member
     request._clinic_member_resolved = True
@@ -198,6 +236,7 @@ class HasActiveSubscription(BasePermission):
         '/api/integrations/',
         '/api/clinics/register/',
         '/api/billing/',
+        '/api/auth/',
         '/api/payments/payme/',
         '/api/payments/click/',
         '/api/telegram/',

@@ -15,6 +15,7 @@ from .models import (
     ClinicMember,
     ClinicSubscription,
     SubscriptionInvoice,
+    StaffAuthSession,
     Patient,
     Appointment,
     Treatment,
@@ -136,9 +137,23 @@ class ClinicAdmin(ModelAdmin):
 
 @admin.register(ClinicMember)
 class ClinicMemberAdmin(ModelAdmin):
-    list_display = ('full_name', 'clinic', 'role', 'specialty', 'telegram_user_id', 'commission_percent', 'is_active')
+    list_display = ('full_name', 'clinic', 'role', 'specialty', 'phone', 'telegram_user_id', 'has_web_password', 'commission_percent', 'is_active')
     list_filter = ('clinic', 'role', 'is_active')
     search_fields = ('full_name', 'specialty', 'phone', 'clinic__name', 'clinic__slug')
+
+
+@admin.register(StaffAuthSession)
+class StaffAuthSessionAdmin(ModelAdmin):
+    list_display = ('member', 'clinic', 'device_name', 'expires_at', 'last_used_at', 'revoked_at', 'created_at')
+    list_filter = ('clinic', 'revoked_at')
+    search_fields = ('member__full_name', 'device_name', 'clinic__slug')
+    readonly_fields = ('token_hash', 'created_at', 'last_used_at')
+    actions = ['revoke_sessions']
+
+    @admin.action(description="Tanlangan web sessiyalarni bekor qilish")
+    def revoke_sessions(self, request, queryset):
+        updated = queryset.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+        self.message_user(request, f"{updated} ta sessiya bekor qilindi.", level=messages.WARNING)
 
 
 @admin.register(ClinicSubscription)

@@ -9,6 +9,7 @@ const EMPTY_MEMBER = {
   specialty: 'Stomatolog-terapevt',
   phone: '',
   telegram_user_id: '',
+  web_password: '',
   commission_percent: '0',
   work_start_time: '09:00',
   work_end_time: '19:00',
@@ -50,6 +51,7 @@ export default function ClinicMembersManager({
     specialty: draft.specialty.trim() || 'Stomatolog-terapevt',
     phone: draft.phone.trim(),
     telegram_user_id: draft.telegram_user_id.trim() ? Number(draft.telegram_user_id.trim()) : null,
+    ...(draft.web_password && draft.web_password.trim() ? { web_password: draft.web_password.trim() } : {}),
     commission_percent: draft.commission_percent === '' ? '0' : String(draft.commission_percent),
     work_start_time: draft.work_start_time || '09:00',
     work_end_time: draft.work_end_time || '19:00',
@@ -93,6 +95,8 @@ export default function ClinicMembersManager({
       specialty: member.specialty || '',
       phone: member.phone || '',
       telegram_user_id: member.telegram_user_id ? String(member.telegram_user_id) : '',
+      web_password: '',
+      has_web_password: Boolean(member.has_web_password),
       commission_percent: member.commission_percent !== undefined ? String(member.commission_percent) : '0',
       work_start_time: member.work_start_time || '09:00',
       work_end_time: member.work_end_time || '19:00',
@@ -183,6 +187,22 @@ export default function ClinicMembersManager({
           value={draft.telegram_user_id}
           onChange={(e) => setDraft((prev) => ({ ...prev, telegram_user_id: e.target.value }))}
           placeholder={t('telegramUserId')}
+          className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <input
+          type="tel"
+          value={draft.phone}
+          onChange={(e) => setDraft((prev) => ({ ...prev, phone: e.target.value }))}
+          placeholder="+998901234567"
+          className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
+        />
+        <input
+          type="password"
+          value={draft.web_password || ''}
+          onChange={(e) => setDraft((prev) => ({ ...prev, web_password: e.target.value }))}
+          placeholder={draft.has_web_password ? t('webPasswordSavedHint') : t('webPasswordLabel')}
           className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
         />
       </div>

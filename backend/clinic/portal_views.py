@@ -11,8 +11,8 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, ClinicSubscription, DentalService, Patient, Payment, PromoBanner, Treatment
-from .permissions import HasActiveSubscription
+from .models import Appointment, ChatMessage, Clinic, ClinicMember, ClinicProfile, ClinicSubscription, DentalService, Patient, Payment, PromoBanner, StaffAuthSession, Treatment
+from .permissions import HasActiveSubscription, extract_bearer_token
 from .tenancy import get_request_clinic
 from .payment_gateways import (
     build_gateway_checkout_info,
@@ -531,6 +531,34 @@ def portal_role_view(request):
     init_data = _extract_init_data(request)
     if not init_data:
         subscription = ClinicSubscription.get_for_clinic(clinic)
+        bearer_token = extract_bearer_token(request)
+        if bearer_token:
+            web_session = StaffAuthSession.resolve_token(bearer_token, clinic=clinic)
+            if web_session is None:
+                return Response(
+                    {
+                        'error': "Sessiya muddati tugagan. Qayta kiring.",
+                        'requires_web_login': True,
+                    },
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+            member = web_session.member
+            return Response({
+                'role': 'dentist',
+                'staff_role': member.role,
+                'member': ClinicMemberSummarySerializer(member).data,
+                'clinic': clinic_info,
+                'subscription': ClinicSubscriptionSerializer(subscription).data,
+                'in_telegram': False,
+                'authenticated': True,
+                'auth_mode': 'web_token',
+                'requires_web_login': False,
+            })
+
+        has_staff = ClinicMember.objects.filter(clinic=clinic, is_active=True).exists() or (
+            clinic.slug == 'default' and bool(settings.DENTIST_TELEGRAM_IDS)
+        )
+        requires_web_login = (not getattr(settings, 'DEBUG', False)) and has_staff
         return Response({
             'role': 'dentist',
             'staff_role': ClinicMember.Role.CLINIC_ADMIN,
@@ -538,6 +566,9 @@ def portal_role_view(request):
             'clinic': clinic_info,
             'subscription': ClinicSubscriptionSerializer(subscription).data,
             'in_telegram': False,
+            'authenticated': not requires_web_login,
+            'auth_mode': 'none',
+            'requires_web_login': requires_web_login,
             'dentist_ids_configured': bool(settings.DENTIST_TELEGRAM_IDS),
         })
 

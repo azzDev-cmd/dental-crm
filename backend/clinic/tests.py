@@ -26,6 +26,8 @@ from .models import (
     Payment,
     PromoBanner,
     SUBSCRIPTION_PLANS,
+    StaffAuthSession,
+    StaffLoginOTP,
     SubscriptionInvoice,
     Treatment,
 )
@@ -3318,3 +3320,196 @@ class SubscriptionBillingTests(APITestCase):
         self.assertEqual(self.subscription.status, ClinicSubscription.Status.ACTIVE)
         self.assertEqual(self.subscription.plan, 'PRO')
         self.assertEqual(self.subscription.max_doctors, 50)
+
+
+@override_settings(
+    DEBUG=False,
+    TELEGRAM_BOT_TOKEN='888888:web-auth-test-bot',
+    TELEGRAM_BOT_USERNAME='WebAuthTestBot',
+)
+class WebAuthTests(APITestCase):
+    def setUp(self):
+        self.clinic_a = Clinic.objects.create(slug='web-alpha', name='Web Alpha')
+        self.clinic_b = Clinic.objects.create(slug='web-beta', name='Web Beta')
+        ClinicSubscription.objects.create(
+            clinic=self.clinic_a,
+            plan=ClinicSubscription.Plan.CLINIC,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=5,
+            current_period_end=timezone.now() + timedelta(days=20),
+        )
+        ClinicSubscription.objects.create(
+            clinic=self.clinic_b,
+            plan=ClinicSubscription.Plan.SOLO,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=1,
+            current_period_end=timezone.now() + timedelta(days=20),
+        )
+        self.admin_a = ClinicMember(
+            clinic=self.clinic_a,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Dr. Alpha',
+            phone='+998901110001',
+            telegram_user_id=50101,
+        )
+        self.admin_a.set_web_password('secret123')
+        self.admin_a.save()
+
+        self.patient_a = Patient.objects.create(
+            clinic=self.clinic_a,
+            first_name='Alice',
+            phone='+998901119999',
+        )
+        self.patient_b = Patient.objects.create(
+            clinic=self.clinic_b,
+            first_name='Bob',
+            phone='+998902229999',
+        )
+
+    def test_password_login_session_access_tenant_isolation_and_logout(self):
+        # Without auth, portal/role tells web clients to log in when DEBUG=False
+        role_unauth = self.client.get(reverse('portal-role'), HTTP_X_CLINIC_SLUG='web-alpha')
+        self.assertEqual(role_unauth.status_code, status.HTTP_200_OK)
+        self.assertTrue(role_unauth.data['requires_web_login'])
+
+        # Wrong password rejected
+        bad = self.client.post(
+            reverse('web-auth-login'),
+            {'phone': '+998 90 111 00 01', 'password': 'wrong'},
+            format='json',
+        )
+        self.assertEqual(bad.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Correct password issues Bearer token
+        ok = self.client.post(
+            reverse('web-auth-login'),
+            {'phone': '+998 90 111 00 01', 'password': 'secret123', 'device_name': 'Mac Chrome'},
+            format='json',
+        )
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        token = ok.data['token']
+        self.assertEqual(ok.data['clinic']['slug'], 'web-alpha')
+        self.assertEqual(ok.data['staff_role'], ClinicMember.Role.CLINIC_ADMIN)
+        self.assertTrue(StaffAuthSession.objects.filter(member=self.admin_a).exists())
+
+        auth_h = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
+
+        # /api/auth/me/ returns authenticated member
+        me = self.client.get(reverse('web-auth-me'), **auth_h)
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+        self.assertTrue(me.data['authenticated'])
+
+        # /api/portal/role/ recognizes Bearer token without Telegram initData
+        role_ok = self.client.get(reverse('portal-role'), HTTP_X_CLINIC_SLUG='web-alpha', **auth_h)
+        self.assertEqual(role_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(role_ok.data['auth_mode'], 'web_token')
+        self.assertFalse(role_ok.data['requires_web_login'])
+
+        # Without X-Clinic-Slug, middleware resolves Clinic A from Bearer session
+        list_res = self.client.get(reverse('patient-list'), **auth_h)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        names = [p['first_name'] for p in list_res.data['results']]
+        self.assertEqual(names, ['Alice'])
+
+        # Clinic A Bearer token cannot access Clinic B
+        cross_res = self.client.get(reverse('patient-list'), HTTP_X_CLINIC_SLUG='web-beta', **auth_h)
+        self.assertEqual(cross_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Logout revokes token immediately
+        logout_res = self.client.post(reverse('web-auth-logout'), **auth_h)
+        self.assertEqual(logout_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(reverse('web-auth-me'), **auth_h).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get(reverse('portal-role'), HTTP_X_CLINIC_SLUG='web-alpha', **auth_h).status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_multi_clinic_phone_disambiguation_on_login(self):
+        dup_b = ClinicMember(
+            clinic=self.clinic_b,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dr. Alpha Beta',
+            phone='+998901110001',
+        )
+        dup_b.set_web_password('betapass1')
+        dup_b.save()
+
+        ambig = self.client.post(
+            reverse('web-auth-login'),
+            {'phone': '+998901110001', 'password': 'betapass1'},
+            format='json',
+        )
+        self.assertEqual(ambig.status_code, status.HTTP_400_BAD_REQUEST)
+        slugs = {c['slug'] for c in ambig.data['clinics']}
+        self.assertEqual(slugs, {'web-alpha', 'web-beta'})
+
+        scoped = self.client.post(
+            reverse('web-auth-login'),
+            {'phone': '+998901110001', 'password': 'betapass1', 'clinic_slug': 'web-beta'},
+            format='json',
+        )
+        self.assertEqual(scoped.status_code, status.HTTP_200_OK)
+        self.assertEqual(scoped.data['clinic']['slug'], 'web-beta')
+
+    @patch('clinic.auth_views.send_telegram_message')
+    def test_telegram_otp_request_and_verify_flow(self, mock_send):
+        req_res = self.client.post(
+            reverse('web-auth-request-otp'),
+            {'phone': '+998901110001'},
+            format='json',
+        )
+        self.assertEqual(req_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(req_res.data['sent_via'], 'telegram')
+        mock_send.assert_called_once()
+        sent_text = mock_send.call_args.args[1]
+        import re
+        match = re.search(r'\b(\d{6})\b', sent_text)
+        self.assertIsNotNone(match)
+        otp_code = match.group(1)
+
+        # Wrong code fails and increments attempts
+        wrong_res = self.client.post(
+            reverse('web-auth-verify-otp'),
+            {'phone': '+998901110001', 'code': '000000' if otp_code != '000000' else '111111'},
+            format='json',
+        )
+        self.assertEqual(wrong_res.status_code, status.HTTP_401_UNAUTHORIZED)
+        otp_row = StaffLoginOTP.objects.get(member=self.admin_a)
+        self.assertEqual(otp_row.attempts, 1)
+
+        # Correct code issues Bearer token
+        ok_res = self.client.post(
+            reverse('web-auth-verify-otp'),
+            {'phone': '+998901110001', 'code': otp_code},
+            format='json',
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertIn('token', ok_res.data)
+
+        # Reusing used OTP fails
+        reuse_res = self.client.post(
+            reverse('web-auth-verify-otp'),
+            {'phone': '+998901110001', 'code': otp_code},
+            format='json',
+        )
+        self.assertEqual(reuse_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_clinic_register_with_admin_password_allows_web_login(self):
+        reg = self.client.post(
+            reverse('clinic-register'),
+            {
+                'name': 'Yangi Klinika',
+                'slug': 'yangi-klinika',
+                'phone': '+998905556677',
+                'admin_name': 'Dr. Jamshid',
+                'admin_password': 'strongpassword',
+            },
+            format='json',
+        )
+        self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(reg.data['admin_member']['has_web_password'])
+
+        login = self.client.post(
+            reverse('web-auth-login'),
+            {'phone': '+998905556677', 'password': 'strongpassword', 'clinic_slug': 'yangi-klinika'},
+            format='json',
+        )
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertEqual(login.data['clinic']['slug'], 'yangi-klinika')
