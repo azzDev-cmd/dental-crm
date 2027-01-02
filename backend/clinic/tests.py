@@ -1140,6 +1140,9 @@ class PatientPortalDualModeTests(APITestCase):
         self.assertEqual(click_res.data['payment']['note'], "Click orqali balans to'ldirish")
 
     def test_completing_appointment_syncs_and_creates_completed_treatments(self):
+        dentist_headers = {
+            'HTTP_X_TELEGRAM_INIT_DATA': self.make_init_data(user_id=42, first_name='Azizbek'),
+        }
         patient = Patient.objects.create(
             first_name='Completion',
             last_name='Patient',
@@ -1162,6 +1165,7 @@ class PatientPortalDualModeTests(APITestCase):
             reverse('appointment-change-status', kwargs={'pk': appt_with_treatment.pk}),
             {'status': Appointment.Status.COMPLETED},
             format='json',
+            **dentist_headers,
         )
         self.assertEqual(status_res.status_code, status.HTTP_200_OK)
         self.assertEqual(status_res.data['treatments'][0]['status'], Treatment.Status.COMPLETED)
@@ -1180,6 +1184,7 @@ class PatientPortalDualModeTests(APITestCase):
             reverse('appointment-detail', kwargs={'pk': quick_appt.pk}),
             {'status': Appointment.Status.COMPLETED, 'price': '150000.00'},
             format='json',
+            **dentist_headers,
         )
         self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(patch_res.data['treatments']), 1)
@@ -1191,10 +1196,14 @@ class PatientPortalDualModeTests(APITestCase):
             reverse('appointment-change-status', kwargs={'pk': quick_appt.pk}),
             {'status': Appointment.Status.COMPLETED},
             format='json',
+            **dentist_headers,
         )
         self.assertEqual(quick_appt.treatments.count(), 1)
 
-        detail_res = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        detail_res = self.client.get(
+            reverse('patient-detail', kwargs={'pk': patient.pk}),
+            **dentist_headers,
+        )
         self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(detail_res.data['completed_treatments']), 2)
 
@@ -1205,7 +1214,10 @@ class PatientPortalDualModeTests(APITestCase):
             status=Appointment.Status.COMPLETED,
             complaint_or_note='',
         )
-        detail_after_legacy = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        detail_after_legacy = self.client.get(
+            reverse('patient-detail', kwargs={'pk': patient.pk}),
+            **dentist_headers,
+        )
         self.assertEqual(detail_after_legacy.status_code, status.HTTP_200_OK)
         self.assertEqual(len(detail_after_legacy.data['completed_treatments']), 3)
         self.assertEqual(legacy_completed.treatments.count(), 1)
@@ -1227,6 +1239,7 @@ class PatientPortalDualModeTests(APITestCase):
             reverse('appointment-detail', kwargs={'pk': patched_with_existing_tr.pk}),
             {'status': Appointment.Status.COMPLETED},
             format='json',
+            **dentist_headers,
         )
         self.assertEqual(patch_existing_res.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_existing_res.data['treatments'][0]['status'], Treatment.Status.COMPLETED)
@@ -1244,7 +1257,10 @@ class PatientPortalDualModeTests(APITestCase):
             price=Decimal('80000.00'),
             status=Treatment.Status.PLANNED,
         )
-        resynced_detail = self.client.get(reverse('patient-detail', kwargs={'pk': patient.pk}))
+        resynced_detail = self.client.get(
+            reverse('patient-detail', kwargs={'pk': patient.pk}),
+            **dentist_headers,
+        )
         self.assertEqual(resynced_detail.status_code, status.HTTP_200_OK)
         stale_tr.refresh_from_db()
         self.assertEqual(stale_tr.status, Treatment.Status.COMPLETED)

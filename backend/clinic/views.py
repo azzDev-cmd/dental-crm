@@ -177,6 +177,18 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
+        unsynced_completed = list(
+            instance.appointments.filter(
+                status=Appointment.Status.COMPLETED,
+            ).filter(
+                Q(treatments__isnull=True) | Q(treatments__status=Treatment.Status.PLANNED)
+            ).select_related('clinic', 'doctor').distinct()
+        )
+        if unsynced_completed:
+            with transaction.atomic():
+                for appt in unsynced_completed:
+                    appt.sync_status_effects()
+            instance = self.get_object()
         if (
             instance.telegram_chat_id
             and not instance.telegram_username
