@@ -98,20 +98,23 @@ def web_auth_login_view(request):
             {'error': "Telefon raqami yoki parol noto'g'ri."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    if len(candidates) > 1:
+    distinct_clinics = {}
+    for m in candidates:
+        distinct_clinics.setdefault(m.clinic_id, m.clinic)
+    if len(distinct_clinics) > 1:
         return Response(
             {
                 'error': "Bir nechta klinika topildi. Klinikani tanlang.",
                 'clinics': [
-                    {'slug': m.clinic.slug, 'name': m.clinic.name}
-                    for m in candidates
+                    {'slug': c.slug, 'name': c.name}
+                    for c in distinct_clinics.values()
                 ],
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    member = candidates[0]
-    if not member.check_web_password(password):
+    member = next((m for m in candidates if m.check_web_password(password)), None)
+    if member is None:
         return Response(
             {'error': "Telefon raqami yoki parol noto'g'ri."},
             status=status.HTTP_401_UNAUTHORIZED,

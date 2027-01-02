@@ -7,6 +7,7 @@ import {
   Camera, Trash2, Banknote, CreditCard, Smartphone, Receipt, Link2, Copy, MoreHorizontal, Sparkles, ExternalLink, Percent, Search, Megaphone, MessageCircle, Crown
 } from 'lucide-react';
 import {
+  clearTenantLocalCaches,
   clearWebAuthToken,
   dentalApi,
   getCachedChatThreads,
@@ -852,14 +853,14 @@ export default function App() {
       });
       syncLanguageFromBackend(res?.data?.preferred_language || res?.data?.language);
       const nextRole = res?.data?.role === 'patient' ? 'patient' : 'dentist';
+      if (res?.data?.clinic?.slug) {
+        setActiveClinicSlug(res.data.clinic.slug);
+        setActiveClinicMeta(res.data.clinic);
+      }
       if (nextRole === 'dentist') {
         setAuthMode('telegram');
         setStaffRole(res?.data?.staff_role || 'CLINIC_ADMIN');
         setCurrentMember(res?.data?.member || null);
-        if (res?.data?.clinic?.slug) {
-          setActiveClinicSlug(res.data.clinic.slug);
-          setActiveClinicMeta(res.data.clinic);
-        }
         if (res?.data?.subscription) {
           setSubscriptionInfo(res.data.subscription);
         }
@@ -887,14 +888,40 @@ export default function App() {
     }
   }, [syncLanguageFromBackend]);
 
+  const resetDentistMemoryState = useCallback(() => {
+    setPatients([]);
+    setTodayData({ count: 0, results: [] });
+    setStats(null);
+    setOverdueAppointments([]);
+    setClinicMembers([]);
+    setChatThreads([]);
+    setChatUnreadCount(0);
+    setChatUnreadMessages([]);
+    setSharedProfile(null);
+    setSubscriptionInfo(null);
+    setPromoBanners([]);
+    setPromoBannersLoaded(false);
+    setSelectedPatient(null);
+  }, []);
+
   const handleWebLoginSuccess = useCallback((payload) => {
     const inTg = Boolean(getTelegramInitData());
+    resetDentistMemoryState();
     if (payload?.token && !inTg) {
       saveWebAuthToken(payload.token);
     }
     if (payload?.clinic?.slug) {
       setActiveClinicSlug(payload.clinic.slug);
       setActiveClinicMeta(payload.clinic);
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('mode')) {
+        url.searchParams.delete('mode');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // ignore history errors
     }
     setAuthMode(inTg ? 'telegram' : 'web_token');
     setStaffRole(payload?.staff_role || 'DENTIST');
@@ -909,7 +936,7 @@ export default function App() {
     hasLoadedDentistDataRef.current = false;
     setActiveTab('today');
     setPortalRole('dentist');
-  }, []);
+  }, [resetDentistMemoryState]);
 
   const handleWebLogout = useCallback(async () => {
     try {
@@ -917,11 +944,25 @@ export default function App() {
     } catch {
       // ignore network errors on logout
     }
+    clearTenantLocalCaches();
     clearWebAuthToken();
+    resetDentistMemoryState();
     hasLoadedDentistDataRef.current = false;
     setAuthMode('none');
     setCurrentMember(null);
     setPortalRole('web_login');
+  }, [resetDentistMemoryState]);
+
+  useEffect(() => {
+    const onSubExpired = () => {
+      dentalApi.getSubscription()
+        .then((res) => {
+          if (res?.data?.subscription) setSubscriptionInfo(res.data.subscription);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('dental:subscription-expired', onSubExpired);
+    return () => window.removeEventListener('dental:subscription-expired', onSubExpired);
   }, []);
 
   useEffect(() => {

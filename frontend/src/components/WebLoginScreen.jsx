@@ -14,6 +14,7 @@ export default function WebLoginScreen({
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [clinicSlug, setClinicSlug] = useState(() => getActiveClinicSlug() || '');
+  const [signupSlug, setSignupSlug] = useState('');
   const [clinicName, setClinicName] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [specialty, setSpecialty] = useState('');
@@ -116,7 +117,7 @@ export default function WebLoginScreen({
         admin_name: doctorName.trim() || clinicName.trim(),
         specialty: specialty.trim() || 'Stomatolog-terapevt',
         phone: phone.trim(),
-        ...(clinicSlug.trim() ? { slug: clinicSlug.trim().toLowerCase() } : {}),
+        ...(signupSlug.trim() ? { slug: signupSlug.trim().toLowerCase() } : {}),
         ...(password.trim() ? { admin_password: password.trim() } : {}),
       };
       const res = await dentalApi.registerClinic(payload);
@@ -310,8 +311,12 @@ export default function WebLoginScreen({
               </label>
               <input
                 type="text"
-                value={clinicSlug}
-                onChange={(e) => setClinicSlug(e.target.value)}
+                value={mode === 'signup' ? signupSlug : clinicSlug}
+                onChange={(e) => (
+                  mode === 'signup'
+                    ? setSignupSlug(e.target.value)
+                    : setClinicSlug(e.target.value)
+                )}
                 placeholder={t('webLoginClinicSlugHint')}
                 className="w-full rounded-xl border border-slate-200/85 bg-white/80 px-3 py-2.5 text-xs text-slate-900 outline-none focus:border-teal-500 dark:border-white/14 dark:bg-slate-950/60 dark:text-white"
               />

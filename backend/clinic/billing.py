@@ -1,6 +1,7 @@
 import base64
 import hmac
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
@@ -403,6 +404,21 @@ def handle_billing_payme_webhook_request(request):
                 'was_paid_before_cancel',
                 'updated_at',
             ])
+            if was_paid:
+                subscription = (
+                    ClinicSubscription.objects.select_for_update()
+                    .filter(clinic=invoice.clinic)
+                    .first()
+                )
+                if subscription is not None and subscription.current_period_end is not None:
+                    rollback_days = int(invoice.period_days or 30)
+                    new_end = subscription.current_period_end - timedelta(days=rollback_days)
+                    subscription.current_period_end = new_end
+                    update_sub_fields = ['current_period_end', 'updated_at']
+                    if new_end <= cancel_now:
+                        subscription.status = ClinicSubscription.Status.PAST_DUE
+                        update_sub_fields.append('status')
+                    subscription.save(update_fields=update_sub_fields)
             return _payme_result(rpc_id, {
                 'transaction': str(invoice.id),
                 'cancel_time': _to_epoch_ms(cancel_now),

@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 from rest_framework import serializers
 from django.db import transaction
+from django.db.models import Q
 from .models import (
     ClinicMember,
     ClinicSubscription,
@@ -191,6 +192,33 @@ class ClinicMemberSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Vaqt oralig'i 15, 30, 45 yoki 60 daqiqa bo'lishi kerak.")
         return value
 
+    def validate_phone(self, value):
+        cleaned = str(value or '').strip()
+        if not cleaned:
+            return ''
+        from .portal_views import normalize_uz_phone
+        normalized = normalize_uz_phone(cleaned)
+        phone_val = normalized or cleaned[:32]
+        clinic = _get_serializer_clinic(self)
+        if clinic is not None:
+            digits = ''.join(ch for ch in phone_val if ch.isdigit())
+            tail9 = digits[-9:] if len(digits) >= 9 else ''
+            qs = ClinicMember.objects.filter(clinic=clinic, is_active=True).exclude(phone='')
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            for other in qs.only('id', 'phone'):
+                other_norm = normalize_uz_phone(other.phone)
+                other_digits = ''.join(ch for ch in str(other.phone or '') if ch.isdigit())
+                if (
+                    other.phone == phone_val
+                    or (normalized and other_norm == normalized)
+                    or (tail9 and other_digits.endswith(tail9))
+                ):
+                    raise serializers.ValidationError(
+                        "Ushbu telefon raqami bu klinikada boshqa faol xodimga biriktirilgan."
+                    )
+        return phone_val
+
     def validate_telegram_user_id(self, value):
         if value is None:
             return None
@@ -333,10 +361,15 @@ class TreatmentSerializer(serializers.ModelSerializer):
                 'appointment': "Qabul ushbu klinikaga tegishli emas."
             })
         doctor = attrs.get('doctor')
-        if clinic is not None and doctor is not None and doctor.clinic_id != clinic.id:
-            raise serializers.ValidationError({
-                'doctor': "Shifokor ushbu klinikaga tegishli emas."
-            })
+        if doctor is not None:
+            if clinic is not None and doctor.clinic_id != clinic.id:
+                raise serializers.ValidationError({
+                    'doctor': "Shifokor ushbu klinikaga tegishli emas."
+                })
+            if not doctor.is_active or doctor.role not in DOCTOR_ROLES:
+                raise serializers.ValidationError({
+                    'doctor': "Faqat faol shifokor yoki klinika adminini biriktirish mumkin."
+                })
         discount_type = attrs.get(
             'discount_type',
             self.instance.discount_type if self.instance else Treatment.DiscountType.NONE,
@@ -540,9 +573,9 @@ class PaymentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         clinic = _get_serializer_clinic(self)
+        patient = attrs.get('patient', getattr(self.instance, 'patient', None))
+        appointment = attrs.get('appointment', getattr(self.instance, 'appointment', None))
         if clinic is not None:
-            patient = attrs.get('patient')
-            appointment = attrs.get('appointment')
             if patient is not None and patient.clinic_id != clinic.id:
                 raise serializers.ValidationError({
                     'patient': "Bemor ushbu klinikaga tegishli emas."
@@ -551,6 +584,10 @@ class PaymentSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'appointment': "Qabul ushbu klinikaga tegishli emas."
                 })
+        if patient is not None and appointment is not None and appointment.patient_id != patient.id:
+            raise serializers.ValidationError({
+                'appointment': "Qabul ushbu bemorga tegishli emas."
+            })
         return attrs
 
 
@@ -761,10 +798,15 @@ class AppointmentListSerializer(serializers.ModelSerializer):
                 'patient_id': "Bemor ushbu klinikaga tegishli emas."
             })
         doctor = attrs.get('doctor')
-        if clinic is not None and doctor is not None and doctor.clinic_id != clinic.id:
-            raise serializers.ValidationError({
-                'doctor_id': "Shifokor ushbu klinikaga tegishli emas."
-            })
+        if doctor is not None:
+            if clinic is not None and doctor.clinic_id != clinic.id:
+                raise serializers.ValidationError({
+                    'doctor_id': "Shifokor ushbu klinikaga tegishli emas."
+                })
+            if not doctor.is_active or doctor.role not in DOCTOR_ROLES:
+                raise serializers.ValidationError({
+                    'doctor_id': "Faqat faol shifokor yoki klinika adminini biriktirish mumkin."
+                })
         return attrs
 
     class Meta:
@@ -877,10 +919,15 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
                 'patient_id': "Bemor ushbu klinikaga tegishli emas."
             })
         doctor = attrs.get('doctor')
-        if clinic is not None and doctor is not None and doctor.clinic_id != clinic.id:
-            raise serializers.ValidationError({
-                'doctor_id': "Shifokor ushbu klinikaga tegishli emas."
-            })
+        if doctor is not None:
+            if clinic is not None and doctor.clinic_id != clinic.id:
+                raise serializers.ValidationError({
+                    'doctor_id': "Shifokor ushbu klinikaga tegishli emas."
+                })
+            if not doctor.is_active or doctor.role not in DOCTOR_ROLES:
+                raise serializers.ValidationError({
+                    'doctor_id': "Faqat faol shifokor yoki klinika adminini biriktirish mumkin."
+                })
         return attrs
 
     def to_internal_value(self, data):
@@ -894,6 +941,7 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         previous_appointment_time = instance.appointment_time
         previous_patient_id = instance.patient_id
+        previous_doctor_id = instance.doctor_id
         treatment_id = validated_data.pop('treatment_id', None)
         procedure_name = validated_data.pop('procedure_name', None)
         price = validated_data.pop('price', None)
@@ -916,6 +964,10 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             )
 
         appointment = super().update(instance, validated_data)
+        if appointment.doctor_id != previous_doctor_id:
+            appointment.treatments.filter(
+                Q(doctor_id=previous_doctor_id) | Q(doctor__isnull=True)
+            ).update(doctor=appointment.doctor)
         if (
             appointment.reminder_sent_at
             and (
@@ -1070,7 +1122,8 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
                     if treatment.status == Treatment.Status.CANCELLED:
                         continue
                     try:
-                        has_payment = treatment.payments is not None
+                        payment = treatment.payments
+                        has_payment = payment is not None and payment.status == Payment.Status.PAID
                     except Payment.DoesNotExist:
                         has_payment = False
                     if not has_payment:
@@ -1078,7 +1131,8 @@ class PatientDetailSerializer(_PatientFinancialsMixin):
             return unpaid
         return Treatment.objects.filter(
             appointment__patient=patient,
-            payments__isnull=True
+        ).filter(
+            Q(payments__isnull=True) | ~Q(payments__status=Payment.Status.PAID)
         ).exclude(
             status=Treatment.Status.CANCELLED
         ).exclude(

@@ -101,11 +101,12 @@ def _is_verified_dentist_request(request):
     if getattr(settings, 'DEBUG', False):
         return True
 
-    # In production, enforce Telegram initData when dentist IDs & bot token or clinic members are configured
+    # In production, enforce authentication whenever active clinic members exist
+    # (or legacy DENTIST_TELEGRAM_IDS + bot token on the default clinic).
     has_members = ClinicMember.objects.filter(clinic=clinic, is_active=True).exists()
-    if getattr(settings, 'TELEGRAM_BOT_TOKEN', '') and (
-        has_members or (clinic.slug == 'default' and dentist_ids)
-    ):
+    if has_members:
+        return False
+    if getattr(settings, 'TELEGRAM_BOT_TOKEN', '') and clinic.slug == 'default' and dentist_ids:
         return False
     return True
 

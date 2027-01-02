@@ -122,7 +122,10 @@ class PatientViewSet(viewsets.ModelViewSet):
                 unpaid_services_count=Count(
                     'appointments__treatments',
                     filter=(
-                        Q(appointments__treatments__payments__isnull=True)
+                        (
+                            Q(appointments__treatments__payments__isnull=True)
+                            | ~Q(appointments__treatments__payments__status=Payment.Status.PAID)
+                        )
                         & ~Q(appointments__treatments__status=Treatment.Status.CANCELLED)
                         & ~Q(appointments__status=Appointment.Status.CANCELLED)
                     ),
@@ -164,6 +167,13 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(clinic=get_request_clinic(self.request))
+
+    def perform_destroy(self, instance):
+        from .portal_views import invalidate_patient_chat_cache
+        clinic_id = instance.clinic_id
+        chat_id = instance.telegram_chat_id
+        super().perform_destroy(instance)
+        invalidate_patient_chat_cache(clinic_id=clinic_id, chat_id=chat_id)
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -443,8 +453,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                         status=status.HTTP_403_FORBIDDEN
                     )
 
+        doctor_filter = self._resolve_doctor_filter(request, clinic)
         appointment = get_object_or_404(
-            Appointment.objects.select_for_update().select_related('patient'),
+            self._apply_doctor_filter(
+                Appointment.objects.select_for_update().select_related('patient'),
+                doctor_filter,
+            ),
             pk=pk,
             clinic=clinic,
         )
@@ -497,8 +511,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def cancel(self, request, pk=None):
         clinic = get_request_clinic(request)
+        doctor_filter = self._resolve_doctor_filter(request, clinic)
         appointment = get_object_or_404(
-            Appointment.objects.select_for_update(),
+            self._apply_doctor_filter(
+                Appointment.objects.select_for_update(),
+                doctor_filter,
+            ),
             pk=pk,
             clinic=clinic,
         )
@@ -770,8 +788,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def change_status(self, request, pk=None):
         """Qabul holatini tezkor o'zgartirish (masalan, Telegram Mini App tugmasi orqali)"""
         clinic = get_request_clinic(request)
+        doctor_filter = self._resolve_doctor_filter(request, clinic)
         appointment = get_object_or_404(
-            Appointment.objects.select_for_update(),
+            self._apply_doctor_filter(
+                Appointment.objects.select_for_update(),
+                doctor_filter,
+            ),
             pk=pk,
             clinic=clinic,
         )
@@ -909,7 +931,8 @@ def _payment_response_data(payment):
     data['patient_total_cost'] = f"{Decimal(patient.total_cost or 0):.2f}"
     data['patient_unpaid_services_count'] = Treatment.objects.filter(
         appointment__patient=patient,
-        payments__isnull=True,
+    ).filter(
+        Q(payments__isnull=True) | ~Q(payments__status=Payment.Status.PAID)
     ).exclude(
         status=Treatment.Status.CANCELLED
     ).exclude(
@@ -996,11 +1019,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {'error': "Bekor qilingan xizmat uchun to'lov qilib bo'lmaydi."},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        if Payment.objects.filter(treatment=treatment).exists():
+        if Payment.objects.filter(treatment=treatment, status=Payment.Status.PAID).exists():
             return Response(
                 {'error': "Ushbu xizmat uchun to'lov allaqachon qilingan."},
                 status=status.HTTP_409_CONFLICT
             )
+        # Clean up any stale non-PAID payment row so OneToOne creation succeeds
+        Payment.objects.filter(treatment=treatment).exclude(status=Payment.Status.PAID).delete()
         if treatment.price <= 0:
             return Response(
                 {'error': "Narxi 0 bo'lgan xizmat uchun to'lov yechib bo'lmaydi."},
@@ -1240,7 +1265,18 @@ def clinic_profile_view(request):
             partial=(request.method == 'PATCH'),
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        updated_profile = serializer.save()
+        clinic_update_fields = []
+        new_clinic_name = (updated_profile.clinic_name or '').strip()
+        if new_clinic_name and clinic.name != new_clinic_name:
+            clinic.name = new_clinic_name[:150]
+            clinic_update_fields.append('name')
+        new_clinic_phone = (updated_profile.phone or '').strip()
+        if clinic.phone != new_clinic_phone:
+            clinic.phone = new_clinic_phone[:32]
+            clinic_update_fields.append('phone')
+        if clinic_update_fields:
+            clinic.save(update_fields=[*clinic_update_fields, 'updated_at'])
         return Response(serializer.data)
 
 

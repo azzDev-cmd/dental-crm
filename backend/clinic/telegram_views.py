@@ -12,9 +12,10 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import Clinic, Patient
-from .tenancy import get_request_clinic
+from .models import Clinic, ClinicMember, Patient
+from .tenancy import extract_clinic_slug, get_request_clinic
 from .portal_views import (
+    invalidate_patient_chat_cache,
     is_dentist_telegram_user,
     is_patient_profile_complete,
     normalize_uz_phone,
@@ -280,6 +281,20 @@ def _build_clinic_webapp_url(clinic=None):
     return f"{base_url}{separator}clinic={clinic.slug}"
 
 
+def _find_dentist_clinic_for_chat(chat_id):
+    member = (
+        ClinicMember.objects.select_related("clinic")
+        .filter(
+            telegram_user_id=chat_id,
+            is_active=True,
+            clinic__is_active=True,
+        )
+        .order_by("id")
+        .first()
+    )
+    return member.clinic if member is not None else None
+
+
 def _find_shared_bot_patient(chat_id):
     onboarding_match = (
         Patient.objects.filter(telegram_chat_id=chat_id)
@@ -391,9 +406,11 @@ def _merge_telegram_onboarding_patient(*, stub_patient, phone_owner, chat_id, us
     """Merge stub Telegram record into an existing Patient matching the phone number."""
     stub_patient.appointments.update(patient=phone_owner)
     stub_patient.payments.update(patient=phone_owner)
+    stub_patient.chat_messages.update(patient=phone_owner)
     existing_tooth_numbers = set(phone_owner.teeth.values_list("tooth_number", flat=True))
     stub_patient.teeth.filter(tooth_number__in=existing_tooth_numbers).delete()
     stub_patient.teeth.update(patient=phone_owner)
+    invalidate_patient_chat_cache(clinic_id=phone_owner.clinic_id, chat_id=chat_id)
 
     entered_first = (stub_patient.first_name or "").strip()
     entered_last = (stub_patient.last_name or "").strip()
@@ -516,7 +533,9 @@ def _handle_callback_query(callback_query, clinic=None, is_white_label=False):
         logger.debug("Could not answer Telegram callback query.", exc_info=True)
 
     target_clinic = clinic or Clinic.get_default()
-    if is_dentist_telegram_user(chat_id, clinic=target_clinic):
+    if is_dentist_telegram_user(chat_id, clinic=target_clinic) or (
+        not is_white_label and _find_dentist_clinic_for_chat(chat_id) is not None
+    ):
         return JsonResponse({"ok": True, "role": "dentist"})
 
     patient = None if is_white_label else _find_shared_bot_patient(chat_id)
@@ -656,7 +675,9 @@ def telegram_webhook(request, clinic_slug=None):
     command, token_payload = _parse_start_command(text)
 
     if command != "/start":
-        if is_dentist_telegram_user(chat_id, clinic=clinic):
+        if is_dentist_telegram_user(chat_id, clinic=clinic) or (
+            not is_white_label and _find_dentist_clinic_for_chat(chat_id) is not None
+        ):
             return JsonResponse({"ok": True, "role": "dentist"})
 
         patient = (
@@ -939,7 +960,13 @@ def telegram_webhook(request, clinic_slug=None):
         token_payload = ""
 
     if not token_payload:
+        dentist_clinic = None
         if is_dentist_telegram_user(chat_id, clinic=clinic):
+            dentist_clinic = clinic
+        elif not is_white_label:
+            dentist_clinic = _find_dentist_clinic_for_chat(chat_id)
+        if dentist_clinic is not None:
+            clinic = dentist_clinic
             reply = "Assalomu alaykum! Siz shifokor (Dentist CRM) sifatida tasdiqlandingiz. Boshqaruv panelini ochish uchun ilova tugmasini bosing."
             try:
                 send_telegram_message(
@@ -1010,7 +1037,14 @@ def telegram_webhook(request, clinic_slug=None):
             else:
                 target_clinic = patient.clinic
                 patient.telegram_chat_id = chat_id
-                update_fields = ["telegram_chat_id", "updated_at"]
+                patient.telegram_link_token = None
+                patient.telegram_link_expires_at = None
+                update_fields = [
+                    "telegram_chat_id",
+                    "telegram_link_token",
+                    "telegram_link_expires_at",
+                    "updated_at",
+                ]
                 if incoming_username and patient.telegram_username != incoming_username:
                     patient.telegram_username = incoming_username
                     update_fields.append("telegram_username")
@@ -1078,18 +1112,28 @@ def telegram_link_webapp(request):
     try:
         with transaction.atomic():
             if token_payload:
-                patient = Patient.objects.select_for_update().filter(
-                    clinic=clinic,
+                token_qs = Patient.objects.select_for_update().select_related("clinic").filter(
                     telegram_link_token=token_payload,
                     telegram_link_expires_at__gt=now,
-                ).first()
+                    clinic__is_active=True,
+                )
+                if extract_clinic_slug(request):
+                    token_qs = token_qs.filter(clinic=clinic)
+                patient = token_qs.first()
                 if patient is not None:
                     if patient.telegram_chat_id not in (None, chat_id):
                         conflict = True
                         patient = None
                     else:
+                        clinic = patient.clinic
                         patient.telegram_chat_id = chat_id
-                        update_fields = ["telegram_chat_id"]
+                        patient.telegram_link_token = None
+                        patient.telegram_link_expires_at = None
+                        update_fields = [
+                            "telegram_chat_id",
+                            "telegram_link_token",
+                            "telegram_link_expires_at",
+                        ]
                         if incoming_username:
                             patient.telegram_username = incoming_username
                             update_fields.append("telegram_username")

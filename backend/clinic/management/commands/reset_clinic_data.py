@@ -37,6 +37,8 @@ def reset_clinic_operational_records(clinic, *, reset_profile=False):
         profile.telegram_username = ''
         profile.avatar_data = ''
         profile.save(update_fields=['doctor_name', 'phone', 'telegram_username', 'avatar_data', 'updated_at'])
+    from clinic.portal_views import invalidate_patient_chat_cache
+    invalidate_patient_chat_cache(clinic_id=clinic.id)
     DentalService.ensure_defaults(clinic=clinic)
     return counts
 

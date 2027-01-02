@@ -3546,3 +3546,273 @@ class WebAuthTests(APITestCase):
         profile_a = ClinicProfile.objects.get(clinic=self.clinic_a)
         self.assertEqual(profile_a.doctor_name, '')
         self.assertEqual(profile_a.phone, '')
+
+
+class LogicAuditRegressionTests(APITestCase):
+    def setUp(self):
+        from .portal_views import invalidate_patient_chat_cache
+        invalidate_patient_chat_cache()
+        self.clinic_a = Clinic.objects.create(slug='audit-alpha', name='Audit Alpha', phone='+998901110011')
+        self.clinic_b = Clinic.objects.create(slug='audit-beta', name='Audit Beta', phone='+998902220022')
+        self.sub_a = ClinicSubscription.objects.create(
+            clinic=self.clinic_a,
+            plan=ClinicSubscription.Plan.CLINIC,
+            status=ClinicSubscription.Status.ACTIVE,
+            max_doctors=5,
+            current_period_end=timezone.now() + timedelta(days=15),
+        )
+        self.admin_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Admin A',
+            telegram_user_id=41001,
+            phone='+998901110011',
+        )
+        self.dentist_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            role=ClinicMember.Role.DENTIST,
+            full_name='Dentist A',
+            telegram_user_id=41002,
+            phone='+998901110012',
+        )
+        self.recep_a = ClinicMember.objects.create(
+            clinic=self.clinic_a,
+            role=ClinicMember.Role.RECEPTIONIST,
+            full_name='Recep A',
+            telegram_user_id=41003,
+            phone='+998901110013',
+        )
+        self.dentist_b = ClinicMember.objects.create(
+            clinic=self.clinic_b,
+            role=ClinicMember.Role.CLINIC_ADMIN,
+            full_name='Dr. Beta',
+            telegram_user_id=42001,
+            phone='+998902220022',
+        )
+
+    def _make_init_data(self, user_id, bot_token='777777:audit-bot', start_param=''):
+        data = {
+            'auth_date': str(int(time.time())),
+            'user': json.dumps({'id': user_id, 'first_name': 'Audit', 'username': f'u{user_id}'}),
+        }
+        if start_param:
+            data['start_param'] = start_param
+        dcs = '\n'.join(f'{k}={v}' for k, v in sorted(data.items()))
+        sk = hmac.new(b'WebAppData', bot_token.encode(), hashlib.sha256).digest()
+        data['hash'] = hmac.new(sk, dcs.encode(), hashlib.sha256).hexdigest()
+        return urlencode(data)
+
+    @override_settings(DEBUG=False, TELEGRAM_BOT_TOKEN='', DENTIST_TELEGRAM_IDS=frozenset())
+    def test_production_denies_unauthenticated_when_members_exist_even_without_bot_token(self):
+        res = self.client.get(reverse('patient-list'), HTTP_X_CLINIC_SLUG='audit-alpha')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(DEBUG=False, TELEGRAM_BOT_TOKEN='777777:audit-bot')
+    def test_dentist_cannot_cancel_or_change_status_of_another_doctors_appointment(self):
+        patient = Patient.objects.create(clinic=self.clinic_a, first_name='P1', phone='+998903330001')
+        appt_admin = Appointment.objects.create(
+            clinic=self.clinic_a,
+            doctor=self.admin_a,
+            patient=patient,
+            appointment_time=timezone.now() + timedelta(days=1),
+        )
+        dentist_h = {
+            'HTTP_X_CLINIC_SLUG': 'audit-alpha',
+            'HTTP_X_TELEGRAM_INIT_DATA': self._make_init_data(41002),
+        }
+        self.assertEqual(
+            self.client.post(reverse('appointment-cancel', kwargs={'pk': appt_admin.pk}), **dentist_h).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.patch(
+                reverse('appointment-change-status', kwargs={'pk': appt_admin.pk}),
+                {'status': Appointment.Status.COMPLETED},
+                format='json',
+                **dentist_h,
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    @override_settings(DEBUG=False, TELEGRAM_BOT_TOKEN='777777:audit-bot')
+    def test_serializer_guards_doctor_role_payment_patient_and_treatment_doctor_sync(self):
+        admin_h = {
+            'HTTP_X_CLINIC_SLUG': 'audit-alpha',
+            'HTTP_X_TELEGRAM_INIT_DATA': self._make_init_data(41001),
+        }
+        p1 = Patient.objects.create(clinic=self.clinic_a, first_name='P1', phone='+998903330011')
+        p2 = Patient.objects.create(clinic=self.clinic_a, first_name='P2', phone='+998903330012')
+        appt = Appointment.objects.create(
+            clinic=self.clinic_a,
+            doctor=self.admin_a,
+            patient=p1,
+            appointment_time=timezone.now() + timedelta(days=1),
+        )
+        tr = Treatment.objects.create(
+            clinic=self.clinic_a,
+            doctor=self.admin_a,
+            appointment=appt,
+            procedure_name='Plomba',
+            price=Decimal('300000.00'),
+        )
+
+        # Assigning RECEPTIONIST as doctor fails
+        bad_doc = self.client.patch(
+            reverse('appointment-detail', kwargs={'pk': appt.pk}),
+            {'doctor_id': self.recep_a.id},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(bad_doc.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Reassigning appointment doctor syncs linked treatment.doctor
+        ok_reassign = self.client.patch(
+            reverse('appointment-detail', kwargs={'pk': appt.pk}),
+            {'doctor_id': self.dentist_a.id},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(ok_reassign.status_code, status.HTTP_200_OK)
+        tr.refresh_from_db()
+        self.assertEqual(tr.doctor_id, self.dentist_a.id)
+
+        # Payment pointing to another patient's appointment fails
+        bad_pay = self.client.post(
+            reverse('payment-list'),
+            {'patient': p2.id, 'appointment': appt.id, 'amount_paid': '100000.00', 'payment_method': 'CASH'},
+            format='json',
+            **admin_h,
+        )
+        self.assertEqual(bad_pay.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(
+        DEBUG=False,
+        TELEGRAM_BOT_TOKEN='777777:audit-bot',
+        TELEGRAM_WEBHOOK_SECRET='audit-secret',
+        TELEGRAM_WEBAPP_URL='https://dental-crm-delta.vercel.app',
+    )
+    @patch('clinic.telegram_views.send_telegram_message')
+    def test_shared_bot_start_recognizes_other_clinic_dentist_and_clears_one_time_token(self, mock_send):
+        # Dentist on clinic B sending /start to shared bot gets clinic B dentist greeting (not patient!)
+        res = self.client.post(
+            reverse('telegram-webhook'),
+            data=json.dumps({
+                'message': {
+                    'chat': {'id': 42001, 'type': 'private'},
+                    'from': {'id': 42001, 'first_name': 'BetaDoc'},
+                    'text': '/start',
+                }
+            }),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='audit-secret',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json()['role'], 'dentist')
+        self.assertEqual(res.json()['clinic'], 'audit-beta')
+        self.assertFalse(Patient.objects.filter(telegram_chat_id=42001).exists())
+        sent_markup = mock_send.call_args.kwargs['reply_markup']
+        self.assertIn('?clinic=audit-beta', sent_markup['inline_keyboard'][0][0]['web_app']['url'])
+
+        # One-time startapp token resolves patient's clinic in portal_role_view and clears after linking
+        p_beta = Patient.objects.create(
+            clinic=self.clinic_b,
+            first_name='PatientBeta',
+            phone='+998904440001',
+            telegram_link_token='one-time-beta-tok',
+            telegram_link_expires_at=timezone.now() + timedelta(minutes=20),
+        )
+        role_res = self.client.get(
+            reverse('portal-role'),
+            HTTP_X_TELEGRAM_INIT_DATA=self._make_init_data(771122, start_param='one-time-beta-tok'),
+        )
+        self.assertEqual(role_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(role_res.data['role'], 'patient')
+        self.assertEqual(role_res.data['clinic']['slug'], 'audit-beta')
+
+        link_res = self.client.post(
+            reverse('telegram-link-webapp'),
+            data=json.dumps({'start_param': 'one-time-beta-tok'}),
+            content_type='application/json',
+            HTTP_X_TELEGRAM_INIT_DATA=self._make_init_data(771122, start_param='one-time-beta-tok'),
+        )
+        self.assertEqual(link_res.status_code, status.HTTP_200_OK)
+        p_beta.refresh_from_db()
+        self.assertEqual(p_beta.telegram_chat_id, 771122)
+        self.assertIsNone(p_beta.telegram_link_token)
+        self.assertIsNone(p_beta.telegram_link_expires_at)
+
+    def test_merge_preserves_chat_messages_and_profile_patch_syncs_clinic(self):
+        from .telegram_views import _merge_telegram_onboarding_patient
+        p_owner = Patient.objects.create(clinic=self.clinic_a, first_name='Real', phone='+998905550001')
+        p_stub = Patient.objects.create(clinic=self.clinic_a, first_name='Stub', telegram_chat_id=990011)
+        ChatMessage.objects.create(
+            clinic=self.clinic_a,
+            patient=p_stub,
+            sender_role=ChatMessage.SenderRole.PATIENT,
+            text='Salom doktor!',
+        )
+        merged = _merge_telegram_onboarding_patient(
+            stub_patient=p_stub,
+            phone_owner=p_owner,
+            chat_id=990011,
+            username='real_user',
+        )
+        self.assertEqual(merged.id, p_owner.id)
+        self.assertEqual(ChatMessage.objects.filter(patient=p_owner).count(), 1)
+
+        with override_settings(DEBUG=False, TELEGRAM_BOT_TOKEN='777777:audit-bot'):
+            admin_h = {
+                'HTTP_X_CLINIC_SLUG': 'audit-alpha',
+                'HTTP_X_TELEGRAM_INIT_DATA': self._make_init_data(41001),
+            }
+            prof_res = self.client.patch(
+                reverse('clinic-profile'),
+                {'clinic_name': 'Audit Alpha Renamed', 'phone': '+998909998877'},
+                format='json',
+                **admin_h,
+            )
+            self.assertEqual(prof_res.status_code, status.HTTP_200_OK)
+            self.clinic_a.refresh_from_db()
+            self.assertEqual(self.clinic_a.name, 'Audit Alpha Renamed')
+            self.assertEqual(self.clinic_a.phone, '+998909998877')
+
+    @override_settings(
+        PLATFORM_PAYME_MERCHANT_ID='audit-mid',
+        PLATFORM_PAYME_SECRET_KEY='audit-sec',
+    )
+    def test_billing_payme_cancel_after_paid_rolls_back_subscription_period(self):
+        import base64
+        self.sub_a.current_period_end = timezone.now() + timedelta(days=5)
+        self.sub_a.save(update_fields=['current_period_end'])
+        prev_end = self.sub_a.current_period_end
+        inv = SubscriptionInvoice.objects.create(
+            clinic=self.clinic_a,
+            plan='CLINIC',
+            amount=SUBSCRIPTION_PLANS['CLINIC']['price_uzs'],
+            period_days=30,
+            payment_method=SubscriptionInvoice.PaymentMethod.PAYME,
+            status=SubscriptionInvoice.Status.PAID,
+            order_id='SUB-AUDIT-CANCEL-1',
+            external_id='pm-cancel-1',
+            transaction_id='pm-cancel-1',
+            paid_at=timezone.now(),
+        )
+        self.sub_a.current_period_end = prev_end + timedelta(days=30)
+        self.sub_a.save(update_fields=['current_period_end'])
+
+        auth = 'Basic ' + base64.b64encode(b'Paycom:audit-sec').decode()
+        res = self.client.post(
+            reverse('billing-payme-webhook'),
+            {'id': 9, 'method': 'CancelTransaction', 'params': {'id': 'pm-cancel-1', 'reason': 5}},
+            format='json',
+            HTTP_AUTHORIZATION=auth,
+        )
+        self.assertEqual(res.data['result']['state'], -2)
+        inv.refresh_from_db()
+        self.sub_a.refresh_from_db()
+        self.assertEqual(inv.status, SubscriptionInvoice.Status.CANCELLED)
+        self.assertAlmostEqual(
+            (self.sub_a.current_period_end - prev_end).total_seconds(),
+            0,
+            delta=5,
+        )

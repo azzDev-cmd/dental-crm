@@ -586,6 +586,22 @@ def portal_role_view(request):
         )
 
     user_id = auth_data['user_id']
+    start_param = auth_data.get('start_param', '')
+    if not extract_clinic_slug(request) and start_param:
+        token_patient = (
+            Patient.objects.select_related('clinic')
+            .filter(
+                telegram_link_token=start_param,
+                telegram_link_expires_at__gt=timezone.now(),
+                clinic__is_active=True,
+            )
+            .first()
+        )
+        if token_patient is not None:
+            clinic = token_patient.clinic
+            request.clinic = clinic
+            clinic_info = {'id': clinic.id, 'slug': clinic.slug, 'name': clinic.name}
+
     if is_dentist_telegram_user(user_id, clinic=clinic):
         member = ClinicMember.objects.filter(
             clinic=clinic,
@@ -668,13 +684,28 @@ def portal_me_view(request):
     if err_response is not None:
         return err_response
 
+    start_param = auth_data.get('start_param', '')
+    if not extract_clinic_slug(request) and start_param:
+        token_patient = (
+            Patient.objects.select_related('clinic')
+            .filter(
+                telegram_link_token=start_param,
+                telegram_link_expires_at__gt=timezone.now(),
+                clinic__is_active=True,
+            )
+            .first()
+        )
+        if token_patient is not None:
+            clinic = token_patient.clinic
+            request.clinic = clinic
+
     try:
         patient, _, conflict_msg = resolve_or_create_telegram_patient(
             chat_id=auth_data['user_id'],
             username=auth_data.get('username', ''),
             first_name=auth_data.get('first_name', ''),
             last_name=auth_data.get('last_name', ''),
-            token_payload=auth_data.get('start_param', ''),
+            token_payload=start_param,
             clinic=clinic,
         )
     except IntegrityError:
@@ -1154,6 +1185,19 @@ def portal_topup_view(request):
 _PATIENT_ID_BY_CHAT_ID = {}
 
 
+def invalidate_patient_chat_cache(clinic_id=None, chat_id=None):
+    """Evict stale (clinic_id, telegram_chat_id) -> patient_id entries from in-memory chat cache."""
+    if clinic_id is None and chat_id is None:
+        _PATIENT_ID_BY_CHAT_ID.clear()
+        return
+    if clinic_id is not None and chat_id is not None:
+        _PATIENT_ID_BY_CHAT_ID.pop((clinic_id, chat_id), None)
+        return
+    for key in list(_PATIENT_ID_BY_CHAT_ID.keys()):
+        if (clinic_id is not None and key[0] == clinic_id) or (chat_id is not None and key[1] == chat_id):
+            _PATIENT_ID_BY_CHAT_ID.pop(key, None)
+
+
 def _resolve_patient_id_fast(auth_data, clinic=None):
     """Zero-query cached (clinic_id, telegram_chat_id) -> patient_id lookup for tenant-safe real-time chat."""
     target_clinic = clinic or Clinic.get_default()
@@ -1309,13 +1353,26 @@ def portal_chat_messages_view(request):
             {'error': 'Xabar matni bo‘sh bo‘lishi mumkin emas.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    msg = ChatMessage.objects.create(
-        clinic=clinic,
-        patient_id=patient_id,
-        sender_role=ChatMessage.SenderRole.PATIENT,
-        text=text[:2000],
-        is_read=False,
-    )
+    try:
+        msg = ChatMessage.objects.create(
+            clinic=clinic,
+            patient_id=patient_id,
+            sender_role=ChatMessage.SenderRole.PATIENT,
+            text=text[:2000],
+            is_read=False,
+        )
+    except IntegrityError:
+        invalidate_patient_chat_cache(clinic_id=clinic.id, chat_id=auth_data.get('user_id'))
+        patient_id, patient_err = _resolve_patient_id_fast(auth_data, clinic=clinic)
+        if patient_err is not None:
+            return patient_err
+        msg = ChatMessage.objects.create(
+            clinic=clinic,
+            patient_id=patient_id,
+            sender_role=ChatMessage.SenderRole.PATIENT,
+            text=text[:2000],
+            is_read=False,
+        )
     return Response(
         {
             'id': msg.id,

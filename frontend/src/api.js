@@ -21,10 +21,36 @@ export const PORTAL_ROLE_CACHE_STORAGE_KEY = 'cached_portal_role';
 export const PORTAL_ME_CACHE_STORAGE_KEY = 'cached_portal_me';
 export const REVENUE_STATS_CACHE_STORAGE_KEY = 'cached_revenue_stats';
 
+const scopedCacheKey = (baseKey) => `${baseKey}::${getActiveClinicSlug() || 'default'}`;
+
+export const clearTenantLocalCaches = () => {
+  if (typeof window === 'undefined') return;
+  const bases = [
+    PATIENTS_CACHE_STORAGE_KEY,
+    PATIENT_DETAILS_CACHE_STORAGE_KEY,
+    DASHBOARD_CACHE_STORAGE_KEY,
+    CLINIC_PROFILE_CACHE_STORAGE_KEY,
+    PORTAL_ROLE_CACHE_STORAGE_KEY,
+    PORTAL_ME_CACHE_STORAGE_KEY,
+    REVENUE_STATS_CACHE_STORAGE_KEY,
+    'cached_chat_messages_v1',
+    'cached_chat_threads_v1',
+    'dental_crm_services_v1',
+  ];
+  try {
+    for (const base of bases) {
+      window.localStorage.removeItem(scopedCacheKey(base));
+      window.localStorage.removeItem(base);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
 export const getCachedPortalRole = (telegramUserId) => {
   if (!telegramUserId) return null;
   try {
-    const raw = window.localStorage.getItem(PORTAL_ROLE_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(PORTAL_ROLE_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const role = parsed?.[String(telegramUserId)];
@@ -37,11 +63,12 @@ export const getCachedPortalRole = (telegramUserId) => {
 export const saveCachedPortalRole = (telegramUserId, role) => {
   if (!telegramUserId || (role !== 'patient' && role !== 'dentist')) return;
   try {
-    const raw = window.localStorage.getItem(PORTAL_ROLE_CACHE_STORAGE_KEY);
+    const key = scopedCacheKey(PORTAL_ROLE_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existing = parsed && typeof parsed === 'object' ? parsed : {};
     window.localStorage.setItem(
-      PORTAL_ROLE_CACHE_STORAGE_KEY,
+      key,
       JSON.stringify({ ...existing, [String(telegramUserId)]: role })
     );
   } catch {
@@ -52,7 +79,7 @@ export const saveCachedPortalRole = (telegramUserId, role) => {
 export const getCachedPortalMe = (telegramUserId) => {
   if (!telegramUserId) return null;
   try {
-    const raw = window.localStorage.getItem(PORTAL_ME_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(PORTAL_ME_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const data = parsed?.[String(telegramUserId)];
@@ -65,11 +92,12 @@ export const getCachedPortalMe = (telegramUserId) => {
 export const saveCachedPortalMe = (telegramUserId, data) => {
   if (!telegramUserId || !data || typeof data !== 'object') return;
   try {
-    const raw = window.localStorage.getItem(PORTAL_ME_CACHE_STORAGE_KEY);
+    const key = scopedCacheKey(PORTAL_ME_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existing = parsed && typeof parsed === 'object' ? parsed : {};
     window.localStorage.setItem(
-      PORTAL_ME_CACHE_STORAGE_KEY,
+      key,
       JSON.stringify({ ...existing, [String(telegramUserId)]: data })
     );
   } catch {
@@ -80,7 +108,7 @@ export const saveCachedPortalMe = (telegramUserId, data) => {
 export const getCachedRevenueStats = (cacheKey) => {
   if (!cacheKey) return null;
   try {
-    const raw = window.localStorage.getItem(REVENUE_STATS_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(REVENUE_STATS_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const entry = parsed?.[cacheKey];
@@ -93,7 +121,8 @@ export const getCachedRevenueStats = (cacheKey) => {
 export const saveCachedRevenueStats = (cacheKey, data) => {
   if (!cacheKey || !data || typeof data !== 'object') return;
   try {
-    const raw = window.localStorage.getItem(REVENUE_STATS_CACHE_STORAGE_KEY);
+    const key = scopedCacheKey(REVENUE_STATS_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existing = parsed && typeof parsed === 'object' ? parsed : {};
     const next = { ...existing, [cacheKey]: data };
@@ -101,7 +130,7 @@ export const saveCachedRevenueStats = (cacheKey, data) => {
     if (keys.length > 18) {
       delete next[keys[0]];
     }
-    window.localStorage.setItem(REVENUE_STATS_CACHE_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // ignore storage quota errors
   }
@@ -109,7 +138,7 @@ export const saveCachedRevenueStats = (cacheKey, data) => {
 
 export const getCachedProfile = () => {
   try {
-    const raw = window.localStorage.getItem(CLINIC_PROFILE_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(CLINIC_PROFILE_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : null;
@@ -122,7 +151,7 @@ export const getCachedProfile = () => {
 export const saveCachedProfile = (profile) => {
   if (!profile || typeof profile !== 'object') return;
   try {
-    window.localStorage.setItem(CLINIC_PROFILE_CACHE_STORAGE_KEY, JSON.stringify(profile));
+    window.localStorage.setItem(scopedCacheKey(CLINIC_PROFILE_CACHE_STORAGE_KEY), JSON.stringify(profile));
   } catch (error) {
     console.warn('Could not save cached clinic profile:', error);
   }
@@ -130,7 +159,7 @@ export const saveCachedProfile = (profile) => {
 
 export const getCachedPatients = () => {
   try {
-    const raw = window.localStorage.getItem(PATIENTS_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(PATIENTS_CACHE_STORAGE_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -143,7 +172,7 @@ export const getCachedPatients = () => {
 export const saveCachedPatients = (patientsList) => {
   if (!Array.isArray(patientsList)) return;
   try {
-    window.localStorage.setItem(PATIENTS_CACHE_STORAGE_KEY, JSON.stringify(patientsList));
+    window.localStorage.setItem(scopedCacheKey(PATIENTS_CACHE_STORAGE_KEY), JSON.stringify(patientsList));
   } catch (error) {
     console.warn('Could not save cached patients:', error);
   }
@@ -152,7 +181,7 @@ export const saveCachedPatients = (patientsList) => {
 export const getCachedPatientDetail = (patientId) => {
   if (!patientId) return null;
   try {
-    const raw = window.localStorage.getItem(PATIENT_DETAILS_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(PATIENT_DETAILS_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed[String(patientId)] || null : null;
@@ -165,14 +194,15 @@ export const getCachedPatientDetail = (patientId) => {
 export const saveCachedPatientDetail = (patientDetail) => {
   if (!patientDetail || !patientDetail.id) return;
   try {
-    const raw = window.localStorage.getItem(PATIENT_DETAILS_CACHE_STORAGE_KEY);
+    const key = scopedCacheKey(PATIENT_DETAILS_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existing = parsed && typeof parsed === 'object' ? parsed : {};
     const nextCache = {
       ...existing,
       [String(patientDetail.id)]: patientDetail,
     };
-    window.localStorage.setItem(PATIENT_DETAILS_CACHE_STORAGE_KEY, JSON.stringify(nextCache));
+    window.localStorage.setItem(key, JSON.stringify(nextCache));
   } catch (error) {
     console.warn('Could not save cached patient detail:', error);
   }
@@ -180,7 +210,7 @@ export const saveCachedPatientDetail = (patientDetail) => {
 
 export const getCachedDashboard = (date) => {
   try {
-    const raw = window.localStorage.getItem(DASHBOARD_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(DASHBOARD_CACHE_STORAGE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -199,7 +229,8 @@ export const getCachedDashboard = (date) => {
 
 export const saveCachedDashboard = (date, { todayData, stats, overdueAppointments }) => {
   try {
-    const raw = window.localStorage.getItem(DASHBOARD_CACHE_STORAGE_KEY);
+    const key = scopedCacheKey(DASHBOARD_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existingByDate =
       parsed?.byDate && typeof parsed.byDate === 'object' ? parsed.byDate : {};
@@ -213,7 +244,7 @@ export const saveCachedDashboard = (date, { todayData, stats, overdueAppointment
         ? overdueAppointments
         : (parsed?.overdueAppointments ?? null),
     };
-    window.localStorage.setItem(DASHBOARD_CACHE_STORAGE_KEY, JSON.stringify(nextCache));
+    window.localStorage.setItem(key, JSON.stringify(nextCache));
   } catch (error) {
     console.warn('Could not save cached dashboard:', error);
   }
@@ -306,6 +337,20 @@ api.interceptors.request.use((config) => {
   config.headers = nextHeaders;
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      typeof window !== 'undefined' &&
+      error?.response?.status === 402 &&
+      error?.response?.data?.code === 'subscription_expired'
+    ) {
+      window.dispatchEvent(new CustomEvent('dental:subscription-expired'));
+    }
+    return Promise.reject(error);
+  }
+);
 
 const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 800;
@@ -1233,7 +1278,7 @@ const CHAT_THREADS_CACHE_KEY = 'cached_chat_threads_v1';
 export const getCachedChatMessages = (cacheKey) => {
   if (!cacheKey) return [];
   try {
-    const raw = window.localStorage.getItem(CHAT_MESSAGES_CACHE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(CHAT_MESSAGES_CACHE_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     const list = parsed?.[String(cacheKey)];
@@ -1246,7 +1291,8 @@ export const getCachedChatMessages = (cacheKey) => {
 export const saveCachedChatMessages = (cacheKey, messages) => {
   if (!cacheKey || !Array.isArray(messages)) return;
   try {
-    const raw = window.localStorage.getItem(CHAT_MESSAGES_CACHE_KEY);
+    const key = scopedCacheKey(CHAT_MESSAGES_CACHE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : {};
     const existing = parsed && typeof parsed === 'object' ? parsed : {};
     const trimmed = messages.filter((m) => m && !String(m.id || '').startsWith('temp-')).slice(-80);
@@ -1255,7 +1301,7 @@ export const saveCachedChatMessages = (cacheKey, messages) => {
     if (keys.length > 25) {
       delete next[keys[0]];
     }
-    window.localStorage.setItem(CHAT_MESSAGES_CACHE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // ignore storage quota errors
   }
@@ -1263,7 +1309,7 @@ export const saveCachedChatMessages = (cacheKey, messages) => {
 
 export const getCachedChatThreads = () => {
   try {
-    const raw = window.localStorage.getItem(CHAT_THREADS_CACHE_KEY);
+    const raw = window.localStorage.getItem(scopedCacheKey(CHAT_THREADS_CACHE_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -1275,7 +1321,7 @@ export const getCachedChatThreads = () => {
 export const saveCachedChatThreads = (threads) => {
   if (!Array.isArray(threads)) return;
   try {
-    window.localStorage.setItem(CHAT_THREADS_CACHE_KEY, JSON.stringify(threads.slice(0, 50)));
+    window.localStorage.setItem(scopedCacheKey(CHAT_THREADS_CACHE_KEY), JSON.stringify(threads.slice(0, 50)));
   } catch {
     // ignore storage quota errors
   }

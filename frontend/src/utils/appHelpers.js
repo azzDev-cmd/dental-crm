@@ -1,5 +1,6 @@
 import WebApp from '@twa-dev/sdk';
 import { Banknote, CreditCard, Smartphone } from 'lucide-react';
+import { getActiveClinicSlug } from '../api';
 import { supportedLanguages } from '../translations';
 import { stripTelegramPrefix } from './inputFormatters';
 
@@ -114,9 +115,11 @@ export const getCatalogServiceLabel = (service, t) => {
   return rawName;
 };
 
+const scopedServicesKey = () => `${SERVICES_STORAGE_KEY}::${getActiveClinicSlug() || 'default'}`;
+
 export const getCachedServices = () => {
   try {
-    const raw = window.localStorage.getItem(SERVICES_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedServicesKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
@@ -128,7 +131,7 @@ export const getCachedServices = () => {
 export const saveCachedServices = (list) => {
   try {
     if (Array.isArray(list)) {
-      window.localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(list));
+      window.localStorage.setItem(scopedServicesKey(), JSON.stringify(list));
     }
   } catch {
     // ignore storage errors
