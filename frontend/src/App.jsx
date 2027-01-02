@@ -40,6 +40,7 @@ import { SnowEffect } from './components/SnowEffect';
 import PullToRefresh from './components/PullToRefresh';
 import CommandPaletteSearch from './components/CommandPaletteSearch';
 import SaveActionButton from './components/SaveActionButton';
+import ProfileAccordionSection from './components/ProfileAccordionSection';
 import TodayPage from './pages/TodayPage';
 import PatientsPage from './pages/PatientsPage';
 import AddAppointmentPage from './pages/AddAppointmentPage';
