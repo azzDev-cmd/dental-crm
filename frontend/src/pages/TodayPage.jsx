@@ -1,10 +1,8 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { getCachedDashboard } from '../api';
 import {
@@ -13,6 +11,28 @@ import {
   getLocalDateString,
   getWeekDaysForDate,
 } from '../utils/appHelpers';
+
+const WEEKS_RADIUS = 5;
+const CENTER_WEEK_INDEX = WEEKS_RADIUS;
+
+const addDaysIso = (isoDate, daysDelta) => {
+  const next = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(next.getTime())) return isoDate;
+  next.setDate(next.getDate() + daysDelta);
+  return getLocalDateString(next);
+};
+
+const getMondayIso = (isoDate) => {
+  const week = getWeekDaysForDate(isoDate);
+  return week[0]?.iso || isoDate;
+};
+
+const getWeekdayIndexMonFirst = (isoDate) => {
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return 0;
+  const jsDay = d.getDay();
+  return jsDay === 0 ? 6 : jsDay - 1;
+};
 
 export default function TodayPage({
   language,
@@ -40,16 +60,204 @@ export default function TodayPage({
   renderTodayAppointmentCard,
 }) {
   const todayIso = getLocalDateString();
-  const weekDays = getWeekDaysForDate(selectedDate);
   const weekdayLabels = WEEKDAY_SHORT_LABELS[language] || WEEKDAY_SHORT_LABELS.uz;
-  const anchorDate = new Date(`${selectedDate}T00:00:00`);
+
+  const [stripAnchorMonday, setStripAnchorMonday] = useState(() => getMondayIso(selectedDate));
+  const [visibleWeekIndex, setVisibleWeekIndex] = useState(CENTER_WEEK_INDEX);
+
+  const stripRef = useRef(null);
+  const visibleWeekIndexRef = useRef(CENTER_WEEK_INDEX);
+  const scrollSettleTimerRef = useRef(null);
+  const programmaticScrollRef = useRef(false);
+  const programmaticResetTimerRef = useRef(null);
+  const mouseDragRef = useRef({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+    dragged: false,
+  });
+
+  const rawWeeks = useMemo(
+    () =>
+      Array.from({ length: WEEKS_RADIUS * 2 + 1 }, (_, idx) =>
+        getWeekDaysForDate(addDaysIso(stripAnchorMonday, (idx - CENTER_WEEK_INDEX) * 7))
+      ),
+    [stripAnchorMonday]
+  );
+  const selectedInRaw = rawWeeks.some((week) => week.some((day) => day.iso === selectedDate));
+  const activeAnchorMonday = selectedInRaw ? stripAnchorMonday : getMondayIso(selectedDate);
+  const weeks = useMemo(
+    () =>
+      selectedInRaw
+        ? rawWeeks
+        : Array.from({ length: WEEKS_RADIUS * 2 + 1 }, (_, idx) =>
+            getWeekDaysForDate(addDaysIso(activeAnchorMonday, (idx - CENTER_WEEK_INDEX) * 7))
+          ),
+    [selectedInRaw, rawWeeks, activeAnchorMonday]
+  );
+
+  const visibleWeekDays = weeks[visibleWeekIndex] || weeks[CENTER_WEEK_INDEX] || [];
+  const visibleWeekHasToday = visibleWeekDays.some((day) => day.iso === todayIso);
+  const visibleContainsSelected = visibleWeekDays.some((day) => day.iso === selectedDate);
+  const labelIso = visibleContainsSelected
+    ? selectedDate
+    : visibleWeekDays[3]?.iso || selectedDate;
+  const anchorDate = new Date(`${labelIso}T00:00:00`);
   const monthYearLabel = Number.isNaN(anchorDate.getTime())
-    ? formatDate(selectedDate)
+    ? formatDate(labelIso)
     : anchorDate.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
-  const shiftWeek = (daysDelta) => {
-    const next = new Date(`${selectedDate}T00:00:00`);
-    next.setDate(next.getDate() + daysDelta);
-    setSelectedDate(getLocalDateString(next));
+
+  // Center the scroll strip instantly whenever the anchor monday changes
+  useLayoutEffect(() => {
+    const el = stripRef.current;
+    if (!el || !el.clientWidth) return;
+    el.scrollLeft = CENTER_WEEK_INDEX * el.clientWidth;
+    visibleWeekIndexRef.current = CENTER_WEEK_INDEX;
+    setVisibleWeekIndex(CENTER_WEEK_INDEX);
+  }, [activeAnchorMonday]);
+
+  // Keep the active week centered across container resizes
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (!el.clientWidth) return;
+      el.scrollLeft = visibleWeekIndexRef.current * el.clientWidth;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Sync external selectedDate changes (date picker / back-to-today / midnight rollover)
+  useEffect(() => {
+    const targetIdx = weeks.findIndex((week) => week.some((day) => day.iso === selectedDate));
+    if (targetIdx === -1) return;
+    const el = stripRef.current;
+    if (!el || !el.clientWidth) return;
+    if (targetIdx !== visibleWeekIndexRef.current) {
+      programmaticScrollRef.current = true;
+      window.clearTimeout(programmaticResetTimerRef.current);
+      visibleWeekIndexRef.current = targetIdx;
+      setVisibleWeekIndex(targetIdx);
+      el.scrollTo({ left: targetIdx * el.clientWidth, behavior: 'smooth' });
+      programmaticResetTimerRef.current = window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+      }, 420);
+    }
+  }, [selectedDate, weeks]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(scrollSettleTimerRef.current);
+      window.clearTimeout(programmaticResetTimerRef.current);
+    },
+    []
+  );
+
+  const scheduleSettleCheck = (delay = 150) => {
+    window.clearTimeout(scrollSettleTimerRef.current);
+    scrollSettleTimerRef.current = window.setTimeout(() => {
+      const el = stripRef.current;
+      if (!el || !el.clientWidth) return;
+      const idx = Math.max(0, Math.min(weeks.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+      const settledWeek = weeks[idx];
+      if (!settledWeek || settledWeek.length === 0) return;
+
+      if (idx !== visibleWeekIndexRef.current) {
+        visibleWeekIndexRef.current = idx;
+        setVisibleWeekIndex(idx);
+      }
+
+      if (!settledWeek.some((day) => day.iso === selectedDate)) {
+        const dayIdx = getWeekdayIndexMonFirst(selectedDate);
+        const targetDay = settledWeek[dayIdx] || settledWeek[0];
+        if (targetDay?.iso) {
+          setSelectedDate(targetDay.iso);
+        }
+      }
+
+      if (idx <= 1 || idx >= weeks.length - 2) {
+        setStripAnchorMonday(settledWeek[0].iso);
+      }
+    }, delay);
+  };
+
+  const handleStripScroll = () => {
+    const el = stripRef.current;
+    if (!el || !el.clientWidth) return;
+    const nearestIdx = Math.max(
+      0,
+      Math.min(weeks.length - 1, Math.round(el.scrollLeft / el.clientWidth))
+    );
+    if (nearestIdx !== visibleWeekIndexRef.current) {
+      visibleWeekIndexRef.current = nearestIdx;
+      setVisibleWeekIndex(nearestIdx);
+    }
+    if (programmaticScrollRef.current || mouseDragRef.current.active) return;
+    scheduleSettleCheck(150);
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = stripRef.current;
+    if (!el) return;
+    window.clearTimeout(scrollSettleTimerRef.current);
+    mouseDragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      dragged: false,
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    if (e.pointerType !== 'mouse' || !mouseDragRef.current.active) return;
+    const el = stripRef.current;
+    if (!el) return;
+    const deltaX = e.clientX - mouseDragRef.current.startX;
+    if (Math.abs(deltaX) > 6) {
+      mouseDragRef.current.dragged = true;
+    }
+    if (mouseDragRef.current.dragged) {
+      el.scrollLeft = mouseDragRef.current.startScrollLeft - deltaX;
+    }
+  };
+
+  const handlePointerEnd = (e) => {
+    if (e.pointerType !== 'mouse' || !mouseDragRef.current.active) return;
+    const el = stripRef.current;
+    const wasDragged = mouseDragRef.current.dragged;
+    mouseDragRef.current.active = false;
+    if (el && el.clientWidth && wasDragged) {
+      const nearestIdx = Math.max(
+        0,
+        Math.min(weeks.length - 1, Math.round(el.scrollLeft / el.clientWidth))
+      );
+      el.scrollTo({ left: nearestIdx * el.clientWidth, behavior: 'smooth' });
+      scheduleSettleCheck(220);
+      window.setTimeout(() => {
+        mouseDragRef.current.dragged = false;
+      }, 0);
+    } else {
+      mouseDragRef.current.dragged = false;
+    }
+  };
+
+  const handleBackToToday = () => {
+    window.clearTimeout(scrollSettleTimerRef.current);
+    setSelectedDate(todayIso);
+    const todayWeekIdx = weeks.findIndex((week) => week.some((day) => day.iso === todayIso));
+    const el = stripRef.current;
+    if (todayWeekIdx !== -1 && el && el.clientWidth && todayWeekIdx !== visibleWeekIndexRef.current) {
+      programmaticScrollRef.current = true;
+      window.clearTimeout(programmaticResetTimerRef.current);
+      visibleWeekIndexRef.current = todayWeekIdx;
+      setVisibleWeekIndex(todayWeekIdx);
+      el.scrollTo({ left: todayWeekIdx * el.clientWidth, behavior: 'smooth' });
+      programmaticResetTimerRef.current = window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+      }, 420);
+    }
   };
 
   const activeDoctors = clinicMembers.filter(
@@ -72,109 +280,112 @@ export default function TodayPage({
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
           </div>
-          <div className="flex items-center gap-1.5">
-            {selectedDate !== todayIso && (
-              <button
-                type="button"
-                onClick={() => setSelectedDate(todayIso)}
-                className="rounded-full border border-sky-200/80 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/20 active:scale-95 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
-              >
-                {t('backToToday')}
-              </button>
-            )}
+          {(selectedDate !== todayIso || !visibleWeekHasToday) && (
             <button
               type="button"
-              onClick={() => shiftWeek(-7)}
-              aria-label={t('previousDay')}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
+              onClick={handleBackToToday}
+              className="rounded-full border border-sky-200/80 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/20 active:scale-95 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
             >
-              <ChevronLeft className="h-4 w-4" />
+              {t('backToToday')}
             </button>
-            <button
-              type="button"
-              onClick={() => shiftWeek(7)}
-              aria-label={t('nextDay')}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-teal-100/90 bg-white/80 text-slate-600 shadow-2xs transition hover:bg-white active:scale-95 dark:border-teal-300/15 dark:bg-[#0b1c25]/85 dark:text-slate-300"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+          )}
         </div>
 
-        <div className="glass-card grid grid-cols-7 gap-1 rounded-[28px] px-2 py-2.5">
-          {weekDays.map((day) => {
-            const isSelected = day.iso === selectedDate;
-            const isToday = day.iso === todayIso;
-            const cachedDayCount = isSelected
-              ? Number(todayData?.count ?? todayData?.results?.length ?? 0)
-              : Number(getCachedDashboard(day.iso)?.todayData?.count ?? 0);
-            const dotCount = Math.min(2, cachedDayCount);
+        <div
+          ref={stripRef}
+          onScroll={handleStripScroll}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onPointerLeave={handlePointerEnd}
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
+          className="glass-card flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-auto no-scrollbar rounded-[28px] select-none"
+        >
+          {weeks.map((week) => (
+            <div
+              key={week[0]?.iso}
+              className="grid w-full shrink-0 snap-center grid-cols-7 gap-1 px-2 py-2.5"
+            >
+              {week.map((day) => {
+                const isSelected = day.iso === selectedDate;
+                const isToday = day.iso === todayIso;
+                const cachedDayCount = isSelected
+                  ? Number(todayData?.count ?? todayData?.results?.length ?? 0)
+                  : Number(getCachedDashboard(day.iso)?.todayData?.count ?? 0);
+                const dotCount = Math.min(2, cachedDayCount);
 
-            return (
-              <button
-                key={day.iso}
-                type="button"
-                onClick={() => setSelectedDate(day.iso)}
-                aria-pressed={isSelected}
-                className={`flex flex-col items-center justify-center rounded-full py-2.5 transition-all duration-200 active:scale-95 ${
-                  isSelected
-                    ? 'bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:text-white dark:shadow-teal-950/50'
-                    : isToday
-                      ? 'bg-sky-50/90 text-sky-800 ring-1 ring-sky-300/70 hover:bg-sky-100/75 dark:bg-sky-400/12 dark:text-sky-200 dark:ring-sky-400/25 dark:hover:bg-sky-400/20'
-                      : 'text-slate-700 hover:bg-sky-50/80 dark:text-slate-200 dark:hover:bg-white/8'
-                }`}
-              >
-                <span
-                  className={`text-[11px] font-medium leading-none ${
-                    isSelected
-                      ? 'text-white/85'
-                      : isToday
-                        ? 'font-semibold text-sky-600 dark:text-sky-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  {weekdayLabels[day.dayIdx]}
-                </span>
-                <span
-                  className={`mt-1.5 text-[16px] font-bold leading-none ${
-                    isSelected
-                      ? 'text-white'
-                      : isToday
-                        ? 'text-sky-700 dark:text-sky-300'
-                        : 'text-slate-900 dark:text-white'
-                  }`}
-                >
-                  {day.dayNum}
-                </span>
-                <span className="mt-1.5 flex h-1.5 items-center justify-center gap-1">
-                  {dotCount > 0 ? (
-                    Array.from({ length: dotCount }).map((_, idx) => (
-                      <span
-                        key={idx}
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected
-                            ? idx === 0
-                              ? 'bg-white'
-                              : 'bg-white/55'
-                            : idx === 0
-                              ? 'bg-sky-600 dark:bg-sky-400'
-                              : 'bg-sky-300 dark:bg-sky-400/45'
-                        }`}
-                      />
-                    ))
-                  ) : isToday ? (
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    onClick={() => {
+                      if (mouseDragRef.current.dragged) return;
+                      window.clearTimeout(scrollSettleTimerRef.current);
+                      setSelectedDate(day.iso);
+                    }}
+                    aria-pressed={isSelected}
+                    className={`flex flex-col items-center justify-center rounded-full py-2.5 transition-all duration-200 active:scale-95 ${
+                      isSelected
+                        ? 'bg-linear-to-b from-teal-500 via-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25 dark:from-sky-500 dark:via-teal-500 dark:to-cyan-600 dark:text-white dark:shadow-teal-950/50'
+                        : isToday
+                          ? 'bg-sky-50/90 text-sky-800 ring-1 ring-sky-300/70 hover:bg-sky-100/75 dark:bg-sky-400/12 dark:text-sky-200 dark:ring-sky-400/25 dark:hover:bg-sky-400/20'
+                          : 'text-slate-700 hover:bg-sky-50/80 dark:text-slate-200 dark:hover:bg-white/8'
+                    }`}
+                  >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
+                      className={`text-[11px] font-medium leading-none ${
                         isSelected
-                          ? 'bg-white/85'
-                          : 'bg-sky-500/60 dark:bg-sky-400/60'
+                          ? 'text-white/85'
+                          : isToday
+                            ? 'font-semibold text-sky-600 dark:text-sky-400'
+                            : 'text-slate-500 dark:text-slate-400'
                       }`}
-                    />
-                  ) : null}
-                </span>
-              </button>
-            );
-          })}
+                    >
+                      {weekdayLabels[day.dayIdx]}
+                    </span>
+                    <span
+                      className={`mt-1.5 text-[16px] font-bold leading-none ${
+                        isSelected
+                          ? 'text-white'
+                          : isToday
+                            ? 'text-sky-700 dark:text-sky-300'
+                            : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {day.dayNum}
+                    </span>
+                    <span className="mt-1.5 flex h-1.5 items-center justify-center gap-1">
+                      {dotCount > 0 ? (
+                        Array.from({ length: dotCount }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isSelected
+                                ? idx === 0
+                                  ? 'bg-white'
+                                  : 'bg-white/55'
+                                : idx === 0
+                                  ? 'bg-sky-600 dark:bg-sky-400'
+                                  : 'bg-sky-300 dark:bg-sky-400/45'
+                            }`}
+                          />
+                        ))
+                      ) : isToday ? (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isSelected
+                              ? 'bg-white/85'
+                              : 'bg-sky-500/60 dark:bg-sky-400/60'
+                          }`}
+                        />
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 
