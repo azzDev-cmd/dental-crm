@@ -3141,18 +3141,22 @@ export default function App() {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base leading-snug font-semibold text-slate-900 dark:text-white">{item.patient?.full_name}</h3>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
-              <span className="inline-flex items-center">
-                <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">{formatUzbekPhoneDisplay(item.patient?.phone)}</span>
-              </span>
-              {item.doctor?.full_name && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-400/15 dark:text-teal-300">
-                  <Stethoscope className="h-3 w-3 shrink-0" />
-                  <span className="truncate max-w-[120px]">{item.doctor.full_name}</span>
-                </span>
-              )}
-            </div>
+            {(item.patient?.phone?.trim() || item.doctor?.full_name) && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
+                {item.patient?.phone?.trim() && (
+                  <span className="inline-flex items-center">
+                    <Phone className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">{formatUzbekPhoneDisplay(item.patient.phone)}</span>
+                  </span>
+                )}
+                {item.doctor?.full_name && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-400/15 dark:text-teal-300">
+                    <Stethoscope className="h-3 w-3 shrink-0" />
+                    <span className="truncate max-w-[120px]">{item.doctor.full_name}</span>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <span className="shrink-0 whitespace-nowrap rounded-xl border border-sky-200/70 bg-sky-500/10 px-2.5 py-1 text-sm font-semibold text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300">
             {showDate
@@ -3830,7 +3834,9 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-xs text-slate-600 dark:text-slate-300">{t('phone')}</p>
-                      <p className="mt-0.5 font-medium text-slate-900 dark:text-white">{formatUzbekPhoneDisplay(patientDetails.phone)}</p>
+                      <p className="mt-0.5 font-medium text-slate-900 dark:text-white">
+                        {patientDetails.phone?.trim() ? formatUzbekPhoneDisplay(patientDetails.phone) : t('notEntered')}
+                      </p>
                     </div>
                     <div>
                       <p className="text-xs text-slate-600 dark:text-slate-300">{t('birthDate')}</p>
@@ -4030,7 +4036,6 @@ export default function App() {
                 <div>
                   <ProfileAccordionSection
                     title={t('toothChart')}
-                    subtitle={t('toothChartSubtitle')}
                     icon={<Stethoscope className="h-4.5 w-4.5" />}
                     iconTone="sky"
                     badge={`${(patientDetails.teeth || []).filter((item) => item?.status && item.status !== 'healthy').length}/32`}
@@ -4052,7 +4057,6 @@ export default function App() {
 
                   <ProfileAccordionSection
                     title={t('appointments')}
-                    subtitle={t('personalAndServices')}
                     icon={<CalendarDays className="h-4.5 w-4.5" />}
                     iconTone="indigo"
                     badge={
@@ -4112,7 +4116,6 @@ export default function App() {
 
                   <ProfileAccordionSection
                     title={t('services')}
-                    subtitle={`${t('plannedServices')}: ${patientTreatments.filter((treatment) => treatment.status === 'PLANNED' && !treatment.is_completed).length} • ${t('providedServices')}: ${patientTreatments.filter((treatment) => treatment.status === 'COMPLETED' || Boolean(treatment.is_completed)).length}`}
                     icon={<ClipboardList className="h-4.5 w-4.5" />}
                     iconTone="emerald"
                     badge={String(patientTreatments.length)}
@@ -4202,7 +4205,7 @@ export default function App() {
                                   </div>
                                 </div>
 
-                                <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/75 pt-2.5 dark:border-white/10">
+                                <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200/75 pt-2.5 dark:border-white/10">
                                   {!treatment.is_paid && (
                                     <button
                                       type="button"
@@ -4214,7 +4217,7 @@ export default function App() {
                                       }
                                       aria-label={t('giveDiscount')}
                                       title={t('giveDiscount')}
-                                      className="inline-flex items-center gap-1 rounded-xl border border-amber-200/90 bg-amber-50/85 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100/90 active:scale-95 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-amber-200/90 bg-amber-50/85 px-2.5 py-1.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-100/90 active:scale-95 disabled:opacity-50 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
                                     >
                                       <Percent className="h-3 w-3 shrink-0" />
                                       <span>{t('giveDiscount')}</span>
@@ -4229,7 +4232,7 @@ export default function App() {
                                         isSavingDiscount ||
                                         isSavingPayment
                                       }
-                                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600/95 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-emerald-600/95 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
                                     >
                                       {serviceActionId === treatment.id
                                         ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -4238,7 +4241,7 @@ export default function App() {
                                     </button>
                                   )}
                                   {treatment.is_paid ? (
-                                    <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                                       <CheckCircle2 className="h-3.5 w-3.5" />
                                       {t('paid')}
                                     </span>
@@ -4253,7 +4256,7 @@ export default function App() {
                                         serviceActionId !== null ||
                                         isSavingDiscount
                                       }
-                                      className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-700 active:scale-[0.99] disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-600"
                                     >
                                       <Wallet className="h-3.5 w-3.5" />
                                       {t('pay')}
@@ -4278,7 +4281,6 @@ export default function App() {
 
                   <ProfileAccordionSection
                     title={t('paymentHistory')}
-                    subtitle={patientPayments.length ? `${patientPayments.length} ta to'lov` : t('noPaymentsYet')}
                     icon={<Receipt className="h-4.5 w-4.5" />}
                     iconTone="slate"
                     badge={String(patientPayments.length)}

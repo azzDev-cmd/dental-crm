@@ -1075,7 +1075,6 @@ export default function PatientPortal({
             {/* Accordion 1: Patient Card (personal details & doctor notes) */}
             <ProfileAccordionSection
               title={t('portalPersonalInfoTitle')}
-              subtitle={t('portalPersonalInfoSubtitle')}
               icon={<FileText className="h-4.5 w-4.5" />}
               iconTone="sky"
               isOpen={openProfileSection === 'card'}
@@ -1224,7 +1223,6 @@ export default function PatientPortal({
             {/* Accordion 2: Interactive Read-Only Dental Chart (32 teeth) */}
             <ProfileAccordionSection
               title={t('toothChart')}
-              subtitle={t('portalToothChartSubtitle')}
               icon={<Stethoscope className="h-4.5 w-4.5" />}
               iconTone="emerald"
               badge={`${markedTeethCount}/32`}
@@ -1237,7 +1235,6 @@ export default function PatientPortal({
             {/* Accordion 3: Upcoming & Past Appointments */}
             <ProfileAccordionSection
               title={t('portalStatVisits')}
-              subtitle={t('portalAppointmentsTabSubtitle')}
               icon={<Calendar className="h-4.5 w-4.5" />}
               iconTone="indigo"
               badge={String(appointments.length)}
@@ -1357,7 +1354,6 @@ export default function PatientPortal({
             {/* Accordion 4: Services / Treatments History */}
             <ProfileAccordionSection
               title={t('portalProvidedServices')}
-              subtitle={t('portalServicesTabSubtitle')}
               icon={<ClipboardList className="h-4.5 w-4.5" />}
               iconTone="slate"
               badge={String(treatments.length)}

@@ -124,9 +124,11 @@ export default function PatientsPage({
                 <p className="truncate text-[15px] leading-snug font-semibold text-slate-900 dark:text-white">
                   {p.full_name}
                 </p>
-                <p className="mt-1 whitespace-nowrap text-sm leading-snug text-slate-600 dark:text-slate-300">
-                  {formatUzbekPhoneDisplay(p.phone)}
-                </p>
+                {p.phone?.trim() && (
+                  <p className="mt-1 whitespace-nowrap text-sm leading-snug text-slate-600 dark:text-slate-300">
+                    {formatUzbekPhoneDisplay(p.phone)}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 flex-col items-end text-right">
                 <span className="mb-1 text-xs leading-none text-slate-500 dark:text-slate-400">

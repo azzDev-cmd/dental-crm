@@ -213,7 +213,6 @@ export default function ProfilePage({
 
       <ProfileAccordionSection
         title={t('workingHoursTitle')}
-        subtitle={t('workingHoursSubtitle')}
         icon={<Clock className="h-4.5 w-4.5" />}
         iconTone="sky"
         badge={`${sharedProfile?.work_start_time || '09:00'}–${sharedProfile?.work_end_time || '19:00'}`}
@@ -234,7 +233,6 @@ export default function ProfilePage({
       {staffRole === 'CLINIC_ADMIN' && (
         <ProfileAccordionSection
           title={t('staffAndDoctors')}
-          subtitle={t('staffAndDoctorsSubtitle')}
           icon={<Users className="h-4.5 w-4.5" />}
           iconTone="emerald"
           badge={clinicMembers.length > 0 ? String(clinicMembers.length) : null}
@@ -539,7 +537,6 @@ export default function ProfilePage({
       {staffRole === 'CLINIC_ADMIN' && (
         <ProfileAccordionSection
           title={t('subscriptionTitle')}
-          subtitle={t('subscriptionSubtitle')}
           icon={<Crown className="h-4.5 w-4.5" />}
           iconTone="indigo"
           badge={
@@ -563,7 +560,6 @@ export default function ProfilePage({
       {staffRole === 'CLINIC_ADMIN' && (
         <ProfileAccordionSection
           title={t('integrationsTitle')}
-          subtitle={t('integrationsSubtitle')}
           icon={<Link2 className="h-4.5 w-4.5" />}
           iconTone="sky"
           isOpen={openProfileSection === 'integrations'}
@@ -593,7 +589,6 @@ export default function ProfilePage({
 
       <ProfileAccordionSection
         title={t('aboutApp')}
-        subtitle={t('appVersion', { version: APP_VERSION })}
         icon={<Sparkles className="h-4.5 w-4.5" />}
         iconTone="slate"
         isOpen={openProfileSection === 'about'}
